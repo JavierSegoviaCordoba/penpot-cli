@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build
+.cpcache/
+.shadow-cljs/
+build/
+classes/
+dist/
+target/
+
+# IDE
+.calva/
+.clj-kondo/.cache/
+.idea/
+.lsp/
+.vscode/
+*.iml
+
+# Local data: never committed
+.env
+.env.*
+*.local.*
+*.log
+*.penpot
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
