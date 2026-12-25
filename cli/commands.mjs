@@ -1,0 +1,223 @@
+// Every command: what it takes, what it says and what it asks to the program.
+import fs from 'node:fs';
+import path from 'node:path';
+import * as accounts from './account.mjs';
+import { Refusal, exits, looks, pieces, report, say, state, table } from './print.mjs';
+
+const slashes = file => path.resolve(file).replaceAll('\\', '/');
+const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) { throw new Refusal(`${file}: ${error.message}`); } };
+const seconds = n => `${(n || 0).toFixed(1)} s`;
+const list = text => (text || '').split(',').map(x => x.trim()).filter(Boolean);
+const pairs = text => text && Object.fromEntries(list(text).map(x => { const i = x.indexOf('='); if (i < 1) throw new Refusal(`"${x}" is not property=value`); return [x.slice(0, i), x.slice(i + 1)]; }));
+const variant = v => (v ? ` ${Object.entries(v).map(x => x.join('=')).join(', ')}` : '');
+/** An answer that only reads: a mistake is said and nothing else. */
+const read = r => { if (r.error) throw new Refusal(r.error); return r; };
+
+/** Pictures and drawings are written from where the list of operations is. */
+function beside(value, folder) {
+  if (Array.isArray(value)) return value.map(x => beside(x, folder));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => {
+    if (k === 'image' && typeof v === 'string') return [k, slashes(path.join(folder, v))];
+    if (k === 'svg' && typeof v === 'string' && v.endsWith('.svg')) return [k, fs.readFileSync(path.resolve(folder, v), 'utf8')];
+    return [k, beside(v, folder)];
+  }));
+}
+const operations = file => beside(readJson(file), path.dirname(path.resolve(file)));
+
+/** The names of files of a job are changed for their ids, and the lists that are in other files are read. */
+async function tidyPiece(piece, folder, names) {
+  if (!piece) return piece;
+  const x = { ...piece };
+  if (x.file) x.file = await names.file(x.file);
+  if (x.library) x.library = await names.file(x.library);
+  for (const key of ['ops', 'edits', 'resets']) {
+    const other = typeof x[key] === 'string' && x[key].endsWith('.json') ? path.resolve(folder, x[key]) : null;
+    if (other) x[key] = readJson(other);
+    if (x[key] && key !== 'resets') x[key] = beside(x[key], other ? path.dirname(other) : folder);
+  }
+  if (x.do === 'reset') x.keep = x.keep !== 'none';
+  if (x.pieces) x.pieces = await Promise.all(x.pieces.map(y => tidyPiece(y, folder, names)));
+  return x;
+}
+
+const written = (r, { json }) => {
+  if (json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : 0; }
+  const code = state(r);
+  if (!r.error) { report(r.report); for (const f of r.files || []) if (f.report) report(f.report); say(seconds(r.seconds)); }
+  return code;
+};
+const shown = (r, { json }, print) => { read(r); if (json) say(JSON.stringify(r, null, 1)); else print(r); return 0; };
+
+/** One change of one layer. */
+const edit = (what) => async (c, [file, layer, ...rest]) => {
+  const id = await c.names.file(file), change = what(rest);
+  return written(await c.ask({ cmd: 'edit', file: id, edits: [{ id: await c.names.layer(id, layer, c.page), ...change }], dry: c.dry, allow: c.allow }), c);
+};
+const inCopy = (what) => async (c, [file, layer, ...rest]) => {
+  const id = await c.names.file(file);
+  return written(await c.ask({ cmd: 'copies', file: id, one: { id: await c.names.layer(id, layer, c.page), ...what(rest) }, keep: true, dry: c.dry, allow: c.allow }), c);
+};
+const reading = (what, print) => async (c, [file, name]) => shown(await c.ask({ cmd: 'read', do: what, file: await c.names.file(file), what: name, depth: c.depth && Number(c.depth) }), c, print);
+const onServer = (what, given = () => ({})) => async (c, args) => {
+  if (c.dry) { say('DRY RUN: nothing was asked to the server'); return 0; }
+  const r = await c.ask({ cmd: 'server', do: what, file: await c.names.file(args[0]), ...(await given(c, args)) });
+  if (c.json) say(JSON.stringify(r, null, 1)); else say(r.error ? `${r.state}: ${r.error}` : `${r.state} ${args.join(' ')}${r.bytes ? `: ${(r.bytes / 1e6).toFixed(1)} MB` : ''}`);
+  return r.error ? exits[r.state] || 4 : 0;
+};
+
+function printTree({ layers }) {
+  const line = (l, depth) => {
+    const component = l.main ? ` MAIN ${l.main}${variant(l.variant)}` : l['copy-of'] ? ` = ${l['copy-of']}${variant(l.variant)}` : '';
+    say(`${'  '.repeat(depth)}${l.type} "${l.name}" ${l.width}x${l.height}${l.hidden ? ' HIDDEN' : ''}${component}${l.text ? ` "${l.text.replaceAll('\n', ' / ')}"` : ''}${typeof l.inside === 'number' ? ` (${l.inside} inside)` : ''}  ${l.id}`);
+    if (Array.isArray(l.inside)) l.inside.forEach(x => line(x, depth + 1));
+  };
+  layers.forEach(l => line(l, 0));
+}
+
+function printCheck(r) {
+  say(`${r.state} ${r.file}: ${r.layers} layers, ${r.copies} copies; ${r.moved} layers out of place, ${r.resized} of another size`);
+  const kinds = Object.groupBy(r.faults, x => `${x.kind === 'value' ? 'value of ' : ''}${x.attr}`);
+  for (const [kind, faults] of Object.entries(kinds)) {
+    say(`  ${kind}: ${faults.length}`);
+    for (const x of faults.slice(0, 8)) say(`     ${x.page} > ${x.board || ''} > ${x.copy ? `${x.copy} > ` : ''}${x.name} (${x.id}): ${x.what}`);
+    if (faults.length > 8) say(`     ... and ${faults.length - 8} more (--json)`);
+  }
+  say(`${r.faults.length} faults, ${seconds(r.seconds)}`);
+}
+
+async function job(c, request) {
+  const r = await c.ask({ ...request, dry: c.dry });
+  if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : 0; }
+  const code = state(r.pieces?.some(x => x.problems) ? { ...r, problems: undefined } : r);
+  pieces(r.pieces);
+  looks(r.verify);
+  for (const x of r.reports || []) report(x);
+  if (r.error && r.job && request.cmd !== 'undo') say(`\`penpot-cli resume ${r.job} --fix fix.json\` or \`--without "piece"\` runs it again with only that changed`);
+  if (r.seconds) say(seconds(r.seconds));
+  return code;
+}
+
+const everyone = async (c, file) => (file ? { file: await c.names.file(file) } : { project: c.project });
+const needsOne = (c, file) => { if (!file && !c.all) throw new Refusal('say a file, or --all with or without --project'); };
+
+export const groups = {
+  'The server': {
+    login: {
+      args: '<server>', summary: 'says who you are, once for each computer', options: { token: ['', 'with an access token instead of a password'], email: ['address', 'without asking; the password comes in the standard input'] },
+      async run(c, [server]) { await c.stop(); const { url, name, note } = await accounts.login(server, c); say(`${name ?? 'you'} in ${url}`); if (note) say(`NOTE: ${note}`); return 0; }, alone: true,
+    },
+    logout: { args: '', summary: 'forgets it', alone: true, async run(c) { await c.stop(); say(`forgotten: ${accounts.logout(c.server).url}`); return 0; } },
+    start: {
+      args: '[file...]', summary: 'gets files ready, so that the first command is as fast as the others',
+      async run(c, files) { return shown(await c.ask({ cmd: 'warm', files: await Promise.all(files.map(f => c.names.file(f))) }), c, r => { table(r.warm.map(x => [x.name, seconds(x.seconds)])); say(`ready, ${r.memory} MB`); }); },
+    },
+    stop: { args: '', summary: 'ends the program that stays in memory', alone: true, async run(c) { say(await c.stop() ? 'stopped' : 'it was not running'); return 0; } },
+  },
+  'Looking': {
+    files: { args: '[words]', summary: 'the files, with their team and project', async run(c, [words]) { return shown(await c.ask({ cmd: 'files', words }), c, r => (r.files.length ? table : () => say('no files'))(r.files.map(f => [f.id, `${f.team}/${f.project}/${f.name}`, f.library ? 'library' : '']))); } },
+    find: {
+      args: '<file> <words>', summary: 'layers with those words in their name or their text',
+      async run(c, [file, what]) { return shown(await c.ask({ cmd: 'find', file: await c.names.file(file), what }), c, r => { for (const l of r.layers) say(`${l.id}  ${l.type.padEnd(5)} ${l.hidden ? 'HIDDEN ' : ''}${l.page} > ${l.board} > ... ${l.in} > ${l.name}${l.text ? ` "${l.text}"` : ''}`); say(r.layers.length === 200 ? '200 layers and there are more: use a longer word' : `${r.layers.length} layers`); }); },
+    },
+    tree: { args: '<file> [page or layer]', summary: 'the layers one inside the other', options: { depth: ['levels', '3 if it is not said'] }, run: reading('tree', printTree) },
+    layer: { args: '<file> <layer>', summary: 'everything that Penpot keeps of a layer', async run(c, args) { return reading('layer', r => say(JSON.stringify(r.layers, null, 1)))(c, args); } },
+    components: { args: '<file> [words]', summary: 'the components, their variants and how many copies the file has', run: reading('components', r => table(r.components.map(x => [x.id, `${x.name}${variant(x.variant)}`, `${x.copies} copies`, x.library ? `in ${x.library}` : '']))) },
+    tokens: { args: '<file> [words]', summary: 'the tokens, with their value now, and the themes', run: reading('tokens', r => { table(r.tokens.map(t => [t.set, t.name, t.type, typeof t.value === 'string' ? t.value : JSON.stringify(t.value), t.now !== undefined && String(t.now) !== String(t.value) ? `= ${t.now}` : ''])); for (const t of r.themes) say(`theme ${t.name}: ${t.sets.join(', ')}`); }) },
+    check: {
+      args: '<file>', summary: 'is every copy like its component, and every layer in its place? Exit code 5 if not',
+      async run(c, [file]) { const r = read(await c.ask({ cmd: 'verify', file: await c.names.file(file) })); if (c.json) say(JSON.stringify(r, null, 1)); else printCheck(r); return r.state === 'RIGHT' ? 0 : 5; },
+    },
+    status: {
+      args: '[file]', summary: 'which files have not taken yet what their libraries have new. Exit code 5 if any', options: { all: ['', 'every file'], project: ['name', 'only of that project'] },
+      async run(c, [file]) {
+        needsOne(c, file);
+        const r = read(await c.ask({ cmd: 'status', ...await everyone(c, file) }));
+        if (c.json) say(JSON.stringify(r, null, 1));
+        else {
+          const behind = r.files.filter(f => f.behind.length || f.tokens);
+          for (const f of behind) say(`BEHIND ${f.project ? `${f.project}/` : ''}${f.name}: ${[f.behind.length && `new in ${f.behind.join(', ')}`, f.tokens && `${f.tokens} layers with an old value of their token`].filter(Boolean).join('; ')}`);
+          say(`${r.state}: ${r.files.length} files, ${behind.length} behind`);
+        }
+        return r.state === 'BEHIND' ? 5 : 0;
+      },
+    },
+    picture: {
+      args: '<file> <board...>', summary: 'boards as PNG: by name, by id, or all of a page with "page:Name"', options: { out: ['folder', 'this one if it is not said'], theme: ['names', 'as if those themes were on: "Mode/Dark"'], scale: ['number', '1 if it is not said'] },
+      async run(c, [file, ...what]) {
+        const out = path.resolve(c.out || '.');
+        fs.mkdirSync(out, { recursive: true });
+        return shown(await c.ask({ cmd: 'picture', file: await c.names.file(file), what, out: slashes(out), scale: Number(c.scale || 1), themes: c.theme ? list(c.theme) : ['as-is'] }), c, r => {
+          for (const x of r.pictures) say(`${x.path}${x.incomplete ? '  INCOMPLETE: it has a kind of drawing that is not painted' : ''}`);
+          for (const [theme, tokens] of Object.entries(r.unknown)) for (const [name, why] of Object.entries(tokens)) say(`  WARNING ${theme}: the token ${name} has no value there: ${why.slice(0, 160)}`);
+          say(`${r.pictures.length} pictures, ${seconds(r.seconds)}`);
+        });
+      },
+    },
+  },
+  'Changing': {
+    text: { args: '<file> <layer> <words>', summary: 'the words of a text', writes: true, run: edit(([text]) => ({ text })) },
+    hide: { args: '<file> <layer>', summary: 'hides a layer', writes: true, run: edit(() => ({ hidden: true })) },
+    show: { args: '<file> <layer>', summary: 'shows it', writes: true, run: edit(() => ({ hidden: false })) },
+    size: {
+      args: '<file> <layer> <size>', summary: 'the size of a board or a rectangle: 360x48, 360x or x48', writes: true,
+      run: edit(([size]) => { const m = /^(\d+(?:\.\d+)?)?x(\d+(?:\.\d+)?)?$/.exec(size); if (!m || size === 'x') throw new Refusal(`"${size}" is not a size: 360x48, 360x or x48`); return { ...(m[1] && { width: Number(m[1]) }), ...(m[2] && { height: Number(m[2]) }) }; }),
+    },
+    token: { args: '<file> <layer> <token> <attributes>', summary: 'a token and its value in those attributes: fill, row-gap,p1', writes: true, run: edit(([token, attributes]) => ({ tokens: { [token]: list(attributes) } })) },
+    switch: { args: '<file> <copy> <properties>', summary: 'another variant in the same place: State=Hover,Size=Large', writes: true, run: inCopy(([values]) => ({ values: pairs(values) })) },
+    swap: { args: '<file> <copy> <component> [properties]', summary: 'another component in the same place', writes: true, run: inCopy(([component, values]) => ({ component, values: pairs(values) })) },
+    reset: {
+      args: '<file> <copy...>', summary: 'a copy goes back to the look of its component and keeps its content. "odd": the ones that `check` finds', writes: true, options: { 'keep-nothing': ['', 'its texts, names and swapped pieces go back too'] },
+      async run(c, [file, ...copies]) {
+        const id = await c.names.file(file), resets = copies[0] === 'odd' ? 'odd' : await Promise.all(copies.map(x => c.names.layer(id, x, c.page)));
+        return written(await c.ask({ cmd: 'copies', file: id, resets, keep: !c['keep-nothing'], dry: c.dry, allow: c.allow }), c);
+      },
+    },
+    do: {
+      args: '<file> <operations.json>', summary: 'a list of operations, one after the other, as one write. See docs/operations.md', writes: true,
+      async run(c, [file, from]) { const r = await c.ask({ cmd: 'do', file: await c.names.file(file), ops: operations(from), dry: c.dry, allow: c.allow }); if (!c.json && !r.error) table(Object.entries(r.names || {})); return written(r, c); },
+    },
+    mend: { args: '<file> [page]', summary: 'lays out again what `check` finds out of place', writes: true, async run(c, [file, page]) { return written(await c.ask({ cmd: 'mend', file: await c.names.file(file), pages: page ? [page] : [], dry: c.dry, allow: c.allow }), c); } },
+    themes: { args: '<file> <theme...>', summary: 'turns on exactly those themes: "Mode/Light" "Brand/Blue"', writes: true, async run(c, [file, ...themes]) { return written(await c.ask({ cmd: 'themes', file: await c.names.file(file), themes, dry: c.dry, allow: c.allow }), c); } },
+    update: {
+      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'] },
+      async run(c, [file]) { needsOne(c, file); const what = await everyone(c, file); return file ? written(await c.ask({ cmd: 'update', ...what, dry: c.dry, allow: c.allow }), c) : job(c, { cmd: 'update', ...what }); },
+    },
+  },
+  'Many changes as one': {
+    run: {
+      args: '<job.json>', summary: 'pieces of several files: all of it is saved, or nothing. See docs/jobs.md', writes: true,
+      async run(c, [from]) { const j = readJson(from), folder = path.dirname(path.resolve(from)); return job(c, { cmd: 'run', request: { ...j, allow: [...(j.allow || []), ...c.allow], pieces: await Promise.all((j.pieces || []).map(x => tidyPiece(x, folder, c.names))) } }); },
+    },
+    resume: {
+      args: '<job>', summary: 'runs a job again with only some pieces changed', writes: true, options: { fix: ['fix.json', 'what changes: {"piece": {"ops": {"3": {...}}}}'], without: ['pieces', 'the ones to leave out'] },
+      async run(c, [id]) {
+        const folder = c.fix && path.dirname(path.resolve(c.fix));
+        const fix = c.fix && Object.fromEntries(await Promise.all(Object.entries(readJson(c.fix)).map(async ([k, v]) => [k, await tidyPiece(v, folder, c.names)])));
+        return job(c, { cmd: 'resume', job: id, fix, without: list(c.without) });
+      },
+    },
+    undo: { args: '<job>', summary: 'puts back what a job or a command wrote, in all its files', writes: true, async run(c, [id]) { return job(c, { cmd: 'undo', job: id }); } },
+    history: {
+      args: '[job]', summary: 'what was written, and how each piece of a job ended', options: { last: ['number', '20 if it is not said'] },
+      async run(c, [id]) {
+        if (!id) return shown(await c.ask({ cmd: 'jobs', last: Number(c.last || 20) }), c, r => table(r.jobs.map(x => [x.id, x.undone ? `UNDONE by ${x.undone}` : x.state, x.pieces ? `${x.pieces} pieces${x.bad ? `, ${x.bad} bad` : ''}` : '', `${x.files.join(', ')}${x.why ? `  ${x.why.slice(0, 160)}` : ''}`])));
+        return shown(await c.ask({ cmd: 'job', job: id }), c, ({ record: x }) => { say(`${x.id} "${x.name}": ${x.undone ? `UNDONE by ${x.undone}` : x.state}, ${x.at}${x.why ? `\n  ${x.why}` : ''}`); pieces(x.pieces); looks(x.verify); for (const f of x.files || []) say(`  ${f.state.padEnd(9)} ${f.name}: ${f.layers} layers, version of before ${f.version || '-'}`); });
+      },
+    },
+  },
+  'Files': {
+    create: { args: '<project> <name>', summary: 'a new file', options: { 'new-project': ['', 'and the project, if there is none with that name'] }, async run(c, [project, name]) { if (c.dry) { say('DRY RUN: nothing was asked to the server'); return 0; } const r = read(await c.ask({ cmd: 'server', do: 'new-file', project, name, new: c['new-project'] })); if (c.json) say(JSON.stringify(r, null, 1)); else say(`${r.state} ${project}/${name}: ${r.id}`); return 0; } },
+    rename: { args: '<file> <name>', summary: 'another name for a file', run: onServer('rename-file', (_, [, name]) => ({ name })) },
+    publish: { args: '<file>', summary: 'other files can use it as a library', run: onServer('publish', () => ({ on: true })) },
+    unpublish: { args: '<file>', summary: 'and not any more', run: onServer('publish', () => ({ on: false })) },
+    link: { args: '<file> <library>', summary: 'the file uses that library', run: onServer('link', async (c, [, library]) => ({ library: await c.names.file(library) })) },
+    unlink: { args: '<file> <library>', summary: 'and not any more', run: onServer('unlink', async (c, [, library]) => ({ library: await c.names.file(library) })) },
+    export: { args: '<file> <out.penpot>', summary: 'the file in the format of Penpot', options: { libraries: ['', 'with its libraries'] }, run: onServer('export', (c, [, out]) => ({ out: slashes(out), libraries: Boolean(c.libraries) })) },
+    save: { args: '<file> <name>', summary: 'a version of the file as it is now', run: onServer('version', (_, [, name]) => ({ name })) },
+    versions: { args: '<file>', summary: 'its versions', async run(c, [file]) { return shown(await c.ask({ cmd: 'versions', file: await c.names.file(file) }), c, r => table(r.versions.map(v => [v.id, v.at, `revn ${v.revn}`, v.label || '(automatic)']))); } },
+    restore: { args: '<file> <version>', summary: 'goes back to a version, by its id or "last"', writes: true, async run(c, [file, version]) { if (c.dry) { say('DRY RUN: nothing was restored'); return 0; } const r = await c.ask({ cmd: 'restore', file: await c.names.file(file), version }); if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : 0; } if (r.error) return state(r); say(`${r.state} ${r.file}: it is as in the version "${r.label}"`); return 0; } },
+  },
+};
+
+export const commands = Object.assign({}, ...Object.values(groups));

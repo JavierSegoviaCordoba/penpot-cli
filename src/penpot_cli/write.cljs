@@ -1,0 +1,367 @@
+;; The one door to write: guard, version, history, write, read back, and everything back to how it was if anything is not as it must be.
+;; Every command ends in: SAVED (read back and equal), NOTHING TO CHANGE, NOTHING WRITTEN, ROLLED BACK (all as before) or ROLLBACK FAILED.
+;; What each write changes is on disk before it is sent (history.cljs), so a write that is cut in the middle goes back at the next start.
+(ns penpot-cli.write
+  (:require
+   ["node:fs" :as fs]
+   [app.common.files.changes :as ch]
+   [app.common.transit :as t]
+   [app.common.uuid :as uuid]
+   [cuerdas.core :as str]
+   [penpot-cli.files :as files]
+   [penpot-cli.guard :as guard]
+   [penpot-cli.history :as history]
+   [penpot-cli.log :as log]
+   [penpot-cli.parts :as parts]
+   [penpot-cli.server :as server]
+   [penpot-cli.work :as work]
+   [promesa.core :as p]))
+
+(defonce versioned (atom {}))
+
+;; Only for the proofs: PENPOT_CLI_TEST=what:n,what:n breaks the n-th file of a write. die-before-write, die-while-write (sent, not answered), die-after-write,
+;; die-while-return, lose-answer, refuse (the server gets a change it cannot take), wait-after-write (until there is a file `go` in the history).
+;; For the part i of the file n, "n.i": refuse-part, die-before-part, die-while-part, die-after-part, lose-part, wait-after-part.
+(def ^:private tests (into #{} (.split (or (.. js/process -env -PENPOT_CLI_TEST) "") ",")))
+
+(defn- test? [what n] (contains? tests (str (name what) ":" n)))
+
+(defn- test-hook! [what n] (when (test? what n) (js/process.exit 9)))
+
+(defn stop! [state text & [more]] (throw (ex-info text (merge {:state state} more))))
+
+(defn nothing! [& xs] (stop! "NOTHING WRITTEN" (apply str xs)))
+
+(defn- later [ms] (js/Promise. (fn [ok] (js/setTimeout ok ms))))
+
+(defn- patient
+  "Asks again for a minute while the server does not answer."
+  [f]
+  (p/loop [n 0]
+    (p/let [r (p/catch (f) (fn [e] {::error e}))]
+      (cond (not (::error r)) r
+            (or (> n 60) (re-find #" (400|404) " (str (ex-message (::error r))))) (throw (::error r))
+            :else (p/let [_ (later 1000)] (p/recur (inc n)))))))
+
+(defn- unlike
+  "Layers that are not equal in two states of a page: order, parents and every attribute."
+  [a b]
+  (into []
+        (keep (fn [id]
+                (let [x (get a id) y (get b id)
+                      odd (when (and x y (not= x y)) (into [] (remove #(history/same? (get x %) (get y %))) (into (set (keys x)) (keys y))))]
+                  (cond (nil? y) [id (:name x) :missing] (nil? x) [id (:name y) :extra] (seq odd) [id (:name x) odd]))))
+        (into (set (keys a)) (keys b))))
+
+(defn- differences
+  "What two states of a file have different, whole: pages, layers, components, colours, typographies and tokens."
+  [a b]
+  (let [but #(dissoc % :modified-at) pages (into (set (keys (:pages-index a))) (keys (:pages-index b)))]
+    (-> []
+        (into (mapcat (fn [p] (unlike (get-in a [:pages-index p :objects]) (get-in b [:pages-index p :objects])))) pages)
+        (into (keep (fn [p] (when-not (history/same? (dissoc (get-in a [:pages-index p]) :objects) (dissoc (get-in b [:pages-index p]) :objects)) [p (get-in a [:pages-index p :name]) :page]))) pages)
+        (into (when (not= (:pages a) (:pages b)) [[nil "file" :order-of-pages]]))
+        (into (mapcat (fn [k] (keep (fn [id] (when-not (history/same? (but (get-in a [k id])) (but (get-in b [k id]))) [id (:name (or (get-in a [k id]) (get-in b [k id]))) k])) (into (set (keys (k a))) (keys (k b)))))) [:components :colors :typographies])
+        (into (keep (fn [k] (when-not (history/same? (k a) (k b)) [nil "file" k]))) [:tokens-lib :tokens-status :tokens-source]))))
+
+(defn- read-back
+  "What the server has against `data` where `delta` changed something: only the pages, when nothing else did."
+  [id data delta]
+  (if (and (= [:pages] (keys (dissoc delta :components))) (every? nil? (map :page (vals (:pages delta)))) (empty? (:components delta)))
+    (p/fmap #(into [] (mapcat identity) %)
+            (p/all (mapv (fn [page] (->> (patient #(server/rpc "get-page" {:file-id id :page-id page}))
+                                         (p/fmap (fn [{:keys [objects]}] (unlike (get-in data [:pages-index page :objects]) (into {} objects))))))
+                         (keys (:pages delta)))))
+    (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap (fn [f] (differences data (:data (files/plain f))))))))
+
+(defn- few [bad] (apply str (interpose ", " (map (fn [[_ n k]] (str n " " (pr-str k))) (take 5 bad)))))
+
+(defn open-changes
+  "What is left to put back: marks of date alone do not count."
+  [now' changes]
+  (remove (fn [{:keys [type id operations] :as c}]
+            (case type
+              :mod-obj (let [s (some (fn [p] (get-in p [:objects id])) (vals (:pages-index now')))] (every? #(or (= :position-data (:attr %)) (history/same? (:val %) (get s (:attr %)))) operations))
+              :mod-component (history/same? (dissoc (get-in now' [:components id]) :modified-at) (dissoc c :type :modified-at))
+              false))
+          changes))
+
+(defn- hears? "Whether the server still says who has a file open. After a save too big for it, it does not: it is given most of a minute." [id tries]
+  (->> (files/present id tries) (p/fmap (fn [_] true)) (p/merr (fn [_] (p/resolved false)))))
+
+(defonce ^:private saving (atom (p/resolved nil)))
+
+(defn- save!
+  "The only way changes go to the server: one save at a time in the whole program, and the next one waits until the server has shown that it still hears.
+  Resolves to {:answer :error :hears}."
+  [id body & [tries]]
+  (let [run (->> @saving
+                 (p/fmap (fn [_] (let [t (log/now)] (->> (server/post "update-file" body) (p/fmap (fn [r] {:answer r})) (p/merr (fn [e] (p/resolved {:error e}))) (p/fmap #(assoc % :saved (log/secs t)))))))
+                 (p/mcat identity)
+                 (p/mcat (fn [r] (let [t (log/now)] (p/fmap (fn [ok] (when-not ok (log/log! "the server does not hear" id)) (assoc r :hears ok :heard (log/secs t))) (hears? id (or tries 20)))))))]
+    (reset! saving (p/catch run (fn [_] nil)))
+    run))
+
+(defn- body-of [{:keys [id revn vern]} changes] (t/encode-str {:id id :session-id files/my-session :revn revn :vern vern :changes changes}))
+
+(defn- mb "Of a text that is sent." [body] (/ (js/Buffer.byteLength body) 1e6))
+
+(defn- number-of [name default] (let [n (js/parseFloat (unchecked-get (.-env js/process) name))] (if (pos? n) n default)))
+
+(def part-mb "What is bigger than this goes in parts of whole boards, each up to this size. PENPOT_CLI_MB changes it." (number-of "PENPOT_CLI_MB" 8))
+
+(def most-mb
+  "The biggest message of one save: a board is never cut, so one that is bigger than `part-mb` goes alone, up to this. Penpot sends every save through its
+  Valkey to each page that has the file open, and Valkey cuts off a listener with 32 MB waiting (its own number): half of it is the most. PENPOT_CLI_MAX_MB changes it."
+  (max part-mb (number-of "PENPOT_CLI_MAX_MB" 16)))
+
+(defn- give-parts [f changes]
+  (if (<= (mb (body-of f changes)) part-mb) [changes] (parts/split (:data f) (ch/process-changes (:data f) (vec changes) false) changes (* part-mb 0.95e6))))
+
+(defn- final
+  "What is sent: only how each layer ends. The work says the same layer many times, and Penpot gives all of it to every page that has the file open."
+  [file data redo delta]
+  (let [changes (vec (history/forward (:data file) delta))
+        short?  (history/exact? (ch/process-changes (:data file) changes false) data)]
+    (log/log! "save" (:name file) (count redo) "changes," (if short? (str (count changes) " are enough") "all are sent") (when log/debug? (str (.toFixed (mb (t/encode-str redo)) 2) " -> " (.toFixed (mb (t/encode-str changes)) 2) " MB")))
+    (when-not short? (log/log! "the short form does not give the same file"))
+    (if short? changes redo)))
+
+(defn- give-back!
+  "Puts one file as it was before the write of `delta`. What somebody else changed after, in other places, stays.
+  {:name :ok :was (nothing had been written) :why}. What went in parts goes back with its version: one small message, whole on the server. Only when nobody
+  else saved in between, which the count of saves says: as many as parts are there."
+  [{:keys [id name version revn n]} delta & [lists]]
+  (p/let [_ (test-hook! :die-while-return n)
+          f (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap files/plain))
+          {:keys [changes conflicts]} (history/back (:data f) delta)
+          todo (vec (open-changes (:data f) changes))
+          ours (when (and lists version (seq todo) (empty? conflicts))
+                 (let [there (count (take-while #(history/there? (:data f) delta %) lists))] (= (:revn f) (+ revn there))))
+          _    (when ours (log/log! "back with its version" name) (p/catch (server/rpc "restore-file-snapshot" {:file-id id :id version}) (fn [_] nil)))
+          f    (if ours (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap files/plain)) f)
+          {:keys [changes conflicts]} (if ours (history/back (:data f) delta) {:changes changes :conflicts conflicts})
+          todo (if ours (vec (open-changes (:data f) changes)) todo)]
+    (swap! files/in-memory dissoc id)
+    (cond
+      (and (empty? todo) (empty? conflicts)) {:name name :ok true :was (= revn (:revn f))}
+      (seq conflicts) {:name name :ok false :version version :why (str "somebody changed the same after us: " (apply str (interpose "; " (map #(str (:name %) ", " (:what %)) (take 3 conflicts)))))}
+      :else
+      (p/let [sent  (p/loop [l (map-indexed (fn [i l] (body-of (update f :revn + i) l)) (give-parts f changes))]
+                  (if (empty? l) nil (p/let [r (save! id (first l) 3)] (if (:error r) (:error r) (p/recur (next l))))))
+              again (fn [] (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap (fn [g] (let [g (files/plain g) r (history/back (:data g) delta)] [(:revn g) (open-changes (:data g) (:changes r)) (:conflicts r)])))))
+              [now-revn left bad] (again)
+              ;; When the changes were not taken and nobody else wrote, the version of before does it.
+              [_ left bad] (if (and version (or (seq left) (seq bad)) (<= now-revn (+ 2 revn)))
+                             (p/let [_ (p/catch (server/rpc "restore-file-snapshot" {:file-id id :id version}) (fn [_] nil))] (again))
+                             [now-revn left bad])]
+        (if (and (empty? left) (empty? bad)) {:name name :ok true}
+            {:name name :ok false :version version :why (str (count left) " changes could not go back" (when sent (str ": " (ex-message sent))))})))))
+
+(defonce ^:private live (atom {}))
+
+(defn- live! [id] (history/beat! id) (swap! live assoc id (js/setInterval #(history/beat! id) 3000)))
+
+(defn- ended! [id] (some-> (get @live id) js/clearInterval) (swap! live dissoc id) (history/quiet! id))
+
+(defn- return!
+  "All the files of a record that were touched go back, last one first. Resolves to the record, with its last word."
+  [record why]
+  (p/let [out (p/loop [l (reverse (filter #(contains? #{"sent" "saved"} (:state %)) (:files record))) out []]
+                (if-let [{:keys [n] :as e} (first l)]
+                  (p/let [r (p/catch (give-back! (assoc e :id (uuid/uuid (:id e)) :version (some-> (:version e) uuid/uuid)) (history/read-delta (:id record) n) (history/read-parts (:id record) n))
+                              (fn [e'] {:name (:name e) :ok false :version (:version e) :why (ex-message e')}))]
+                    (p/recur (rest l) (conj out (assoc r :n n))))
+                  out))]
+    (let [ok? (every? :ok out) by-n (into {} (map (juxt :n identity)) out)]
+      (ended! (:id record))
+      (history/put-record!
+       (-> record
+           (assoc :state (cond (not ok?) "ROLLBACK FAILED" (or (empty? out) (every? :was out)) "NOTHING WRITTEN" :else "ROLLED BACK")
+                  :why (if ok? (str why (when (some (complement :was) out) (str ". As it was before: " (apply str (interpose ", " (map :name out))))))
+                           (str why ". Could not put back: " (apply str (interpose "; " (map #(str (:name %) " (" (:why %) "), version " (:version %)) (remove :ok out)))))))
+           (update :files (partial mapv (fn [e] (if-let [r (by-n (:n e))] (assoc e :state (if (:ok r) "as before" "not back")) e)))))))))
+
+(defn- end-with! [{:keys [state why id]}] (stop! state why {:job id}))
+
+(defn- send-all!
+  "The messages of one file, one after another. Before each one but the first, nobody may have the file open. Without an answer the server is asked what it
+  has; nothing is sent twice. Resolves to {:hears :others} or {:stop why}."
+  [file n bodies mark!]
+  (let [total (count bodies) say (fn [i text] (cond->> text (> total 1) (str "part " (inc i) " of " total ": ")))]
+    (p/loop [i 0 others nil hears true sizes []]
+      (if (= i total)
+        {:hears hears :others (seq others) :sizes sizes}
+        (p/let [why   (when (pos? i) (if-not hears "after the part before, the server does not say who has a file open any more"
+                                             (->> (files/check-free! file) (p/fmap (fn [_] nil)) (p/merr (fn [e] (p/resolved (ex-message e)))))))
+                k     (str n "." (inc i)) _ (test-hook! :die-before-part k) t (log/now)
+                sent  (when-not why
+                        (let [r (save! (:id file) (if (test? :refuse-part k) (body-of (update file :revn + i) [{:type :mod-page :id "no"}]) (nth bodies i)))]
+                          (when (or (test? :die-while-write n) (test? :die-while-part k)) (js/setTimeout #(js/process.exit 9) 15))
+                          r))
+                sent  (if (and (:answer sent) (or (test? :lose-answer n) (test? :lose-part k))) (-> (dissoc sent :answer) (assoc :error (ex-info "the answer was lost" {}))) sent)
+                _     (test-hook! :die-after-part k)
+                _     (when (test? :wait-after-part k) (p/loop [t 0] (when-not (or (> t 300) (fs/existsSync (str history/dir "/go"))) (p/let [_ (later 100)] (p/recur (inc t))))))
+                row   (when (:error sent) (p/catch (patient #(files/row-of file)) (fn [_] nil)))]
+          (cond why {:stop (say i why)}
+                (and (:error sent) (nil? row)) {:stop (say i "the server does not answer")}
+                (and (:error sent) (= (:revn row) (+ i (:revn file)))) {:stop (say i (let [m (ex-message (:error sent))] (str "the server did not take it: " (subs m 0 (min 300 (count m))))))}
+                :else (p/do (when (> total 1) (mark! {:part (str (inc i) " of " total)}))
+                            (p/recur (inc i) (into (vec others) (remove #(= files/my-session (:session-id %))) (:lagged (:answer sent))) (:hears sent)
+                                     (conj sizes {:mb (mb (nth bodies i)) :seconds (:saved sent) :hears (:heard sent)})))))))))
+
+(defn- write-one!
+  "One file: version, write, read back. Resolves to {:revn ...} or to {:failed why}."
+  [{:keys [file data redo delta what n bodies mb]} mark!]
+  (p/let [id    (:id file)
+          snap  (server/rpc "create-file-snapshot" {:file-id id :label (str "before penpot-cli: " (when what (str what " ")) (subs (.toISOString (js/Date.)) 0 16))})
+          _     (mark! {:state "sent" :version (str (:id snap))})
+          _     (test-hook! :die-before-write n)
+          sent  (send-all! file n (cond-> bodies (test? :refuse n) (assoc 0 (body-of file (conj redo {:type :mod-page :id "no"})))) mark!)
+          _     (test-hook! :die-after-write n)
+          _     (when (test? :wait-after-write n) (p/loop [k 0] (when-not (or (> k 300) (fs/existsSync (str history/dir "/go"))) (p/let [_ (later 100)] (p/recur (inc k))))))
+          t     (log/now)
+          ;; Without an answer the server is asked what it has; nothing is sent twice.
+          row   (p/catch (patient #(files/row-of file)) (fn [_] nil))]
+    (cond
+      (nil? row) {:failed "the server does not answer"}
+      (:stop sent) {:failed (:stop sent)}
+      :else
+      (p/let [bad    (p/catch (read-back id data delta) (fn [e] [[nil (ex-message e) :unread]]))
+              others (or (seq (:others sent)) (> (:revn row) (+ (:revn file) (count bodies))))
+              ours   (into #{} (keep :id) redo)
+              bad    (if others (filterv #(contains? ours (first %)) bad) bad)]
+        (log/log! "read back" (:name file) (log/secs t) (pr-str (take 5 bad)))
+        (if (seq bad)
+          {:failed (str (count bad) " layers are not on the server as they were sent (" (few bad) ")")}
+          (do (if others (swap! files/in-memory dissoc id) (swap! files/in-memory assoc id (assoc file :data data :revn (:revn row) :vern (:vern row))))
+              {:now (:revn row) :read-back (log/secs t) :mb mb :parts (:sizes sent) :hears (:hears sent) :note (when others "somebody else saved the same file at the same time; both changes are there")}))))))
+
+(defn- with-libs
+  "The files of `jobs` as they would be, and every library that they use, as the job `w` has them now or as the server does. Only the last files stay in
+  memory, so a library is asked for by its name and not looked for there: without it no copy has a component to be compared with."
+  [jobs w]
+  (let [mine (into {} (map (fn [{:keys [file data]}] [(:id file) (assoc file :data data)])) jobs) w (update w :now merge mine)]
+    (p/loop [l (vals mine) libs (:now w)]
+      (if-let [f (first l)] (p/let [more (work/libs-of f w)] (p/recur (next l) (merge more libs))) libs))))
+
+(defn guarded
+  "What the guard finds in all the files, without the kinds allowed by name. `w`: the job in memory, when it goes on."
+  [jobs allow w]
+  (p/let [libs (with-libs jobs w)]
+    (into []
+          (comp (mapcat (fn [{:keys [file data asked]}] (map #(assoc % :file (:name file)) (guard/problems file (assoc file :data data) libs asked))))
+                (remove #(guard/allowed? allow %))
+                (map #(dissoc % :in)))
+          jobs)))
+
+(defn finish-history!
+  "Writes that did not end (the program was killed, or the PC): their files go back to how they were. Says what it did, or nil."
+  []
+  (p/loop [l (filterv #(and (= "WRITING" (:state %)) (not (history/alive? (:id %)))) (history/records)) out []]
+    (if-let [r (first l)]
+      (p/let [r' (return! r "the program was stopped while it wrote")] (p/recur (rest l) (conj out r')))
+      (when (seq out) (str "a write of before was cut in the middle: " (apply str (interpose "; " (map #(str (:id %) " " (:state %) ", " (:why %)) out))))))))
+
+(defn- in-parts
+  "The messages of a file: one, or as many as the limit asks for. {:bodies :mb :lists (the layers of each part) :cannot}"
+  [{:keys [file data redo delta] :as job} libs]
+  (let [changes (final file data redo delta) body (body-of file changes) name' (str "\"" (:name file) "\"") say #(str (.toFixed % 1) " MB")]
+    (if (<= (mb body) part-mb)
+      (assoc job :bodies [body] :mb (mb body))
+      (let [t      (log/now)
+            cut    (parts/split (:data file) data changes (* part-mb 0.95e6))
+            bodies (vec (map-indexed (fn [i l] (body-of (update file :revn + i) l)) cut))
+            seen   (parts/check file data cut libs)
+            huge   (apply max (map mb bodies))]
+        (log/log! "parts" (:name file) (say (mb body)) (count cut) (pr-str (mapv say (map mb bodies))) (pr-str (:bad seen)) (log/secs t) "s")
+        (assoc job :bodies bodies :mb (reduce + (map mb bodies)) :lists (mapv (fn [l] (into #{} (keep (fn [c] (when (and (:page-id c) (:id c)) [(:page-id c) (:id c)]))) l)) cut)
+               :cannot (cond (> huge most-mb) (str "too big for one save: " name' " has one board that is " (say huge) "; the limit is " most-mb " MB")
+                             (seq (:bad seen)) (str name' " cannot be cut in parts: " (first (:bad seen)))
+                             (not (history/exact? (:data seen) data)) (str name' " cannot be cut in parts: together they do not give the same file")))))))
+
+(defn- prepared
+  "What a write would send, looked at by the guard and counted: {:jobs :problems :too-big}."
+  [jobs allow]
+  (p/let [jobs   (mapv (fn [{:keys [file data redo] :as job}]
+                         (let [back (when (seq redo) (history/still (:data file) data))]
+                           (cond-> job (seq back) (assoc :data (ch/process-changes data back false) :redo (into (vec redo) back))))) jobs)
+        problems (guarded jobs allow nil)
+        jobs     (into [] (comp (filter #(seq (:redo %))) (map #(assoc % :delta (history/delta (:data (:file %)) (:data %)))) (remove #(history/nothing? (:delta %)))) jobs)
+        libs     (with-libs jobs nil)
+        jobs     (vec (map-indexed (fn [i j] (assoc (in-parts j libs) :n (inc i))) jobs))]
+    {:jobs jobs :problems problems :too-big (not-empty (str/join "; " (keep :cannot jobs)))}))
+
+(defn write-all!
+  "Writes one file or several as one thing: all are looked at before the first is written and, if one fails, the ones already written go back.
+  `jobs`: [{:file as it was read, :data, :redo, :asked {id #{kinds}}, :what}]. `allow`: kinds of the guard that may happen anywhere.
+  `after`: what is done once everything is saved and read back (the mark of a library). `record`: more to keep in the history."
+  [jobs & {:keys [allow after record]}]
+  (p/let [{:keys [jobs problems too-big]} (prepared jobs allow)
+          _     (when (seq problems) (throw (ex-info (str "it would do " (count problems) " things that nobody asked for") {:state "NOTHING WRITTEN" :problems problems})))
+          _     (when too-big (nothing! too-big))]
+    (if (empty? jobs)
+      (p/let [_ (when after (after))] {:state "NOTHING TO CHANGE" :written []})
+      (p/let [ids   (into #{} (map (comp str :id :file)) jobs)
+              cut   (some (fn [r] (and (= "WRITING" (:state r)) (not (history/alive? (:id r))) (some #(ids (:id %)) (:files r)) r)) (history/records))
+              _     (when cut (p/let [r (return! cut "the program was stopped while it wrote")] (nothing! "a write of before had been cut in the middle (" (:id r) " " (:state r) "): run it again")))
+              _     (p/all (mapv (comp files/check-free! :file) jobs))
+              rows  (p/all (mapv (comp files/row-of :file) jobs))
+              _     (doseq [[{:keys [file]} row] (map vector jobs rows)]
+                      (when-not (files/as-read? file row) (swap! files/in-memory dissoc (:id file)) (nothing! "\"" (:name file) "\" was saved by somebody else meanwhile, run it again")))
+              t     (log/now)
+              id    (or (:id record) (history/new-id (or (:name record) (:what (first jobs)))))
+              state (atom (merge {:id id :name (or (:name record) (:what (first jobs)) "change")} record
+                                 {:state "WRITING" :at (.toISOString (js/Date.)) :why nil
+                                  :files (mapv (fn [{:keys [file n delta]}] {:n n :id (str (:id file)) :name (:name file) :revn (:revn file) :state "not yet" :layers (reduce + (map (comp count :objects) (vals (:pages delta))))}) jobs)}))
+              _     (doseq [{:keys [n delta lists]} jobs] (history/put-delta! id n delta) (when lists (history/put-parts! id n lists)))
+              _     (live! id)
+              _     (history/put-record! @state)
+              mark  (fn [n m] (swap! state update-in [:files (dec n)] merge m) (history/put-record! @state))]
+        (p/loop [todo jobs]
+          (if-let [{:keys [file n] :as job} (first todo)]
+            (p/let [r (->> (p/do (write-one! job #(mark n %))) (p/merr (fn [e] (p/resolved {:failed (ex-message e)}))))]
+              (if-let [why (or (:failed r) (when (and (false? (:hears r)) (next todo)) "after its save the server does not say who has a file open any more"))]
+                (p/fmap end-with! (return! @state (str (:name file) ": " why)))
+                (do (mark n {:state "saved" :now (:now r) :read-back (:read-back r) :mb (:mb r) :parts (:parts r)
+                                   :note (not-empty (apply str (interpose "; " (remove nil? [(:note r) (when (false? (:hears r)) "after this save the server does not say who has a file open: nothing more can be written until it does")]))))}) (p/recur (rest todo)))))
+            (p/let [bad (when after (p/catch (p/fmap (fn [_] nil) (after)) (fn [e] (str "the library could not be marked as taken: " (ex-message e)))))]
+              (if bad
+                (p/fmap end-with! (return! @state bad))
+                (do
+                  (swap! state assoc :state "SAVED" :seconds (log/secs t)) (history/put-record! @state) (ended! id) (history/prune!)
+                  ;; The version of a small change is let go when there is another one of the last half hour; its history stays.
+                  (doseq [{:keys [file redo n what]} jobs :let [fid (:id file) version (:version (nth (:files @state) (dec n)))]]
+                    (if (and (nil? what) (< (count (into #{} (keep :id) redo)) 9) (< (- (js/Date.now) (get @versioned fid 0)) (* 30 60000)))
+                      (p/catch (server/rpc "delete-file-snapshot" {:file-id fid :id (uuid/uuid version)}) (fn [_] nil))
+                      (swap! versioned assoc fid (js/Date.now))))
+                  {:state "SAVED" :job id :written (mapv (fn [e] {:name (:name e) :revn (:now e) :version (:version e) :read-back (:read-back e) :mb (:mb e) :parts (:parts e) :note (:note e)}) (:files @state))})))))))))
+
+(defn finish
+  "The end of every command that changes files. With `dry` the guard looks and nothing is written."
+  [jobs {:keys [dry allow after record]}]
+  (let [allow (into #{} (map keyword) allow)]
+    (when-let [bad (seq (remove guard/known? allow))] (nothing! "--allow does not know " (pr-str bad) "; it has " (pr-str guard/kinds)))
+    (if dry
+      (p/let [{:keys [jobs problems too-big]} (prepared jobs allow)]
+        (cond-> {:state "DRY RUN" :problems problems :sends (mapv (fn [j] {:name (:name (:file j)) :mb (:mb j) :parts (count (:bodies j))}) jobs)} too-big (assoc :note (str "IT WOULD BE REFUSED: " too-big))))
+      (write-all! jobs :allow allow :after after :record record))))
+
+(defn versions [{:keys [file]}]
+  (p/fmap (fn [l] {:versions (mapv (fn [v] {:id (str (:id v)) :label (:label v) :at (.toISOString (js/Date. (.valueOf (:created-at v)))) :revn (:revn v)}) l)}) (server/rpc "get-file-snapshots" {:file-id (uuid/uuid file)})))
+
+(defn restore
+  "Puts a file back to one of its versions, after a version of how it is now."
+  [{:keys [file version]}]
+  (p/let [f (files/read-file (uuid/uuid file)) _ (files/check-free! f)
+          l (server/rpc "get-file-snapshots" {:file-id (:id f)})
+          v (or (first (filter #(or (= version (str (:id %))) (and (= version "last") (.startsWith (or (:label %) "") "before penpot-cli"))) l)) (nothing! "no version " version))
+          _ (server/rpc "create-file-snapshot" {:file-id (:id f) :label (str "before penpot-cli: restore " (subs (.toISOString (js/Date.)) 0 16))})
+          asked (server/rpc "get-file-snapshot" {:file-id (:id f) :id (:id v)})
+          _ (server/rpc "restore-file-snapshot" {:file-id (:id f) :id (:id v)})
+          _ (swap! files/in-memory dissoc (:id f))
+          g (files/read-file (:id f))]
+    (let [data (:data (files/plain asked))
+          bad (into [] (mapcat (fn [p] (unlike (get-in data [:pages-index p :objects]) (get-in g [:data :pages-index p :objects])))) (into (set (keys (:pages-index data))) (keys (get-in g [:data :pages-index]))))]
+      (if (seq bad) (stop! "ROLLBACK FAILED" (str (count bad) " layers are not as in the version " (pr-str (take 5 bad))))
+          {:state "SAVED" :file (:name f) :label (:label v) :revn (:revn g)}))))

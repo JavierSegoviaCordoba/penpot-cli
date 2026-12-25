@@ -1,0 +1,70 @@
+// The program stays in memory between commands: files, fonts and the renderer are ready, so a change takes tenths of a second.
+// It is started by the first command and ends by itself after an hour without work. One for each server.
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { data } from './account.mjs';
+import { fullSpeed } from './full-speed.mjs';
+import { Refusal } from './print.mjs';
+
+const built = path.join(import.meta.dirname, '..', 'build', 'program');
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export function program(account) {
+  const id = createHash('sha256').update([data, account.url, built, process.env.PENPOT_CLI_TOKEN, process.env.PENPOT_CLI_SESSION].join(' ')).digest('hex').slice(0, 16);
+  const folder = path.join(os.tmpdir(), `penpot-cli-${os.userInfo().uid}`);
+  const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\penpot-cli-${id}` : path.join(folder, `${id}.sock`);
+  const connect = () => new Promise((resolve, reject) => { const socket = net.connect(pipe); socket.once('connect', () => resolve(socket)); socket.once('error', reject); });
+
+  async function start() {
+    try { return await connect(); } catch { /* it is not running */ }
+    if (!fs.existsSync(path.join(built, 'program.js'))) throw new Refusal('the program is not built: `npm install` and `npm run build`');
+    if (process.platform !== 'win32') { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); fs.rmSync(pipe, { force: true }); }
+    const env = { ...process.env, PENPOT_CLI_SERVER: account.url, ...(account.file && { PENPOT_CLI_ACCOUNT: account.file }), PENPOT_CLI_PIPE: pipe, PENPOT_CLI_RENDERER: path.join(built, 'renderer'), PENPOT_CLI_HISTORY: path.join(data, 'history', account.slug) };
+    // A ceiling, not what it takes: a job with many files keeps all of them until it is saved.
+    const running = spawn(process.execPath, ['--max-old-space-size=12288', path.join(built, 'program.js')], { cwd: os.tmpdir(), detached: true, stdio: 'ignore', windowsHide: true, env });
+    running.unref();
+    fullSpeed(running.pid);
+    for (let i = 0; i < 150; i += 1) { await wait(100); try { return await connect(); } catch { /* not yet */ } }
+    throw new Error('the program did not start');
+  }
+
+  async function send(request) {
+    const socket = await start();
+    socket.setEncoding('utf8');
+    socket.write(JSON.stringify(request) + '\n');
+    return new Promise((resolve, reject) => {
+      let text = '';
+      const ended = () => reject(new Error('the program ended'));
+      socket.on('data', chunk => { text += chunk; const end = text.indexOf('\n'); if (end >= 0) { socket.end(); resolve(JSON.parse(text.slice(0, end))); } });
+      socket.on('close', ended);
+      socket.on('error', ended);
+    });
+  }
+
+  return {
+    /** When it ends without an answer it is started again: it puts back what was cut, and says how this command ended. */
+    async ask(request) {
+      const name = `${process.pid}-${Date.now()}`;
+      try { return await send({ ...request, ask: name }); } catch (error) { if (error.message !== 'the program ended') throw error; delete process.env.PENPOT_CLI_TEST; }
+      for (let i = 0; ; i += 1) {
+        await wait(200 * (i + 1));
+        try { return await send({ cmd: 'after-crash', ask: name }); } catch (error) {
+          if (i === 5) return { state: 'ROLLBACK FAILED', error: `the program does not stay up (${error.message}); run it again and \`history\` says how the last writes ended` };
+        }
+      }
+    },
+    async stop() {
+      try { const socket = await connect(); socket.write('stop\n'); await new Promise(resolve => socket.on('close', resolve)); return true; } catch { return false; }
+    },
+    /** Built with the code of one version of Penpot: with another one it does not write. */
+    async sameVersion() {
+      const { version } = JSON.parse(fs.readFileSync(path.join(built, 'penpot.json'), 'utf8'));
+      const page = await (await fetch(`${account.url}/`)).text(), there = /penpotVersion = "([^"]+)"/.exec(page)?.[1];
+      if (there !== version) throw new Refusal(`${account.url} is Penpot ${there ?? 'of a version that it does not say'} and this program is made for ${version}: it only reads there`);
+    },
+  };
+}

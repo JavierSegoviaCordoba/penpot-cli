@@ -1,0 +1,71 @@
+// What is said at the end of each command, and its exit code.
+export const exits = { 'NOTHING WRITTEN': 2, 'ROLLED BACK': 3, 'ROLLBACK FAILED': 4 };
+
+/** The command is not clear, or cannot be done: nothing was sent. */
+export class Refusal extends Error {
+  constructor(message, lines = []) { super(message); this.lines = lines; }
+}
+
+const say = text => console.log(text);
+const size = n => (n < 0.1 ? `${Math.max(1, Math.round(n * 1000))} KB` : `${n.toFixed(1)} MB`);
+const box = ([x, y, width, height]) => `${width}x${height} at ${x},${y}`;
+const more = (list, limit) => { if (list.length > limit) say(`  ... and ${list.length - limit} more (--json)`); };
+
+/** Columns as wide as their longest value; the last one is not cut. */
+export function table(rows) {
+  const widths = [];
+  for (const row of rows) row.forEach((value, i) => { widths[i] = Math.max(widths[i] ?? 0, String(value ?? '').length); });
+  for (const row of rows) say(row.map((value, i) => (i === row.length - 1 ? String(value ?? '') : String(value ?? '').padEnd(widths[i]))).join('  ').trimEnd());
+}
+
+export function problems(list) {
+  list ??= [];
+  for (const x of list.slice(0, 40)) say(`  ${x.kind.padEnd(10)} ${x.page ? `${x.page} > ` : ''}${x.name} (${x.id}): ${x.what}`);
+  more(list, 40);
+}
+
+export function report(r, indent = '  ') {
+  if (!r) return;
+  say(`${indent}${r.file}: ${r['resized-count']} resized, ${r['only-moved']} only moved${r.new || r.gone ? `, ${r.gone} layers gone, ${r.new} new` : ''}`);
+  for (const t of r.texts) say(`${indent}  text   ${t.name}: "${t.from}" -> "${t.to}"`);
+  for (const t of r.hidden) say(`${indent}  ${t.hidden ? 'hidden' : 'shown '} ${t.name}`);
+  for (const t of r.tokens.slice(0, 15)) say(`${indent}  token  ${t.name}: ${[...Object.entries(t.new).map(([k, v]) => `${k} = ${v}`), ...Object.entries(t.lost).map(([k, v]) => `LOST ${k} (${v})`)].join(', ')}`);
+  for (const t of r.resized.slice(0, 25)) say(`${indent}  size   ${t.name}: ${box(t.from)} -> ${box(t.to)}`);
+  if (r['resized-count'] > 25) say(`${indent}  ... and ${r['resized-count'] - 25} more`);
+}
+
+/** The state of a write, one line for each file. Returns the exit code. */
+export function state(r) {
+  if (r.note) say(`NOTE: ${r.note}`);
+  if (r.error) { say(`${r.state}: ${r.error}${r.stack ? `\n${r.stack}` : ''}`); problems(r.problems); return exits[r.state] || 4; }
+  if (r.state === 'DRY RUN') {
+    const sends = () => { for (const x of r.sends ?? []) say(`  ${x.name}: it would send ${size(x.mb)}${x.parts > 1 ? ` in ${x.parts} parts` : ''}`); };
+    if (!r.problems?.length) { say('DRY RUN: it can be written; nothing was'); sends(); return 0; }
+    say(`DRY RUN: it would be refused, ${r.problems.length} things that nobody asked for`);
+    problems(r.problems);
+    return 2;
+  }
+  if (r.written?.length) for (const w of r.written) {
+    say(`${r.state} ${w.name}: read back and equal; ${w.mb === undefined ? '' : `${size(w.mb)} sent${w.parts?.length > 1 ? ` in ${w.parts.length} parts` : ''}; `}version of before ${w.version}${w.note ? `; ${w.note}` : ''}`);
+    if (w.parts?.length > 1) w.parts.forEach((x, i) => say(`  part ${i + 1}: ${size(x.mb)}, saved in ${x.seconds.toFixed(1)} s, the server hears ${x.hears.toFixed(1)} s after`));
+  } else say(r.state === 'NOTHING TO CHANGE' ? 'NOTHING TO CHANGE: it is already so' : r.state);
+  if (r.crash) say('the program ended before it could answer, but all was saved and read back');
+  if (r.job) say(`\`penpot-cli undo ${r.job}\` puts it back`);
+  return 0;
+}
+
+export function pieces(list) {
+  for (const x of list ?? []) {
+    say(`  ${(x.again === false ? 'as before' : x.state).padEnd(9)} ${x.piece} (${x.do}${x.name ? `, ${x.name}` : ''})${x.state === 'good' ? ` ${(x.seconds || 0).toFixed(1)} s` : `: ${x.why}`}${x.stack ? `\n${x.stack}` : ''}`);
+    if (x.problems) problems(x.problems);
+  }
+}
+
+export function looks(list) {
+  for (const x of list ?? []) {
+    say(`  ${x.state} ${x.file}: ${x.faults.count} faults, ${x.moved} layers out of place, ${x.resized} of another size${x.library ? `; values of its own ${x.library.before} -> ${x.library.now}, ${x.library.new} that were not there` : ''}`);
+    for (const y of x.faults.first.slice(0, 15)) say(`     ${y.page} > ${y.copy ? `${y.copy} > ` : ''}${y.name} (${y.id}): ${y.what}`);
+  }
+}
+
+export { say };

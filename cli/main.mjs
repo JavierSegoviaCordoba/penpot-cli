@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+import { parseArgs } from 'node:util';
+import { account } from './account.mjs';
+import { commands, groups } from './commands.mjs';
+import { names } from './names.mjs';
+import { Refusal, say, table } from './print.mjs';
+import { program } from './program.mjs';
+
+const common = { json: ['', 'the whole answer, for programs'], server: ['address', 'another one than the last of `login`'], help: ['', 'this'] };
+const writing = { dry: ['', 'says what it would do and writes nothing'], allow: ['kinds', 'things that nobody asked for and may happen: texts, tokens, layers, order, components, names, hidden, sizes, outside, content, links; or only "layers:Name" and "content:Text"'], page: ['name', 'where to look for the layer, when several have its name'] };
+
+const optionsOf = command => ({ ...command.options, ...(command.writes && writing), ...common });
+
+function help(name) {
+  if (name) {
+    const command = commands[name];
+    say(`penpot-cli ${name} ${command.args}`.trim());
+    say(`\n${command.summary}\n`);
+    table(Object.entries(optionsOf(command)).map(([key, [value, what]]) => [`  --${key}${value ? ` <${value}>` : ''}`, what]));
+    return;
+  }
+  say('Reads and changes Penpot files, with the same result as its page.\n\n  penpot-cli <command> "Project/File" ...');
+  for (const [title, group] of Object.entries(groups)) { say(`\n${title}`); table(Object.entries(group).map(([key, { args, summary }]) => [`  ${key} ${args}`, summary])); }
+  say('\n`penpot-cli <command> --help` says its options. Files and layers go by their name, "Project/File" and "Board > Row > Label", or by their id.');
+  say('Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back, 5 `check` or `status` found something.');
+}
+
+async function main([name, ...rest]) {
+  if (!name || name === 'help' || name === '--help') { help(commands[rest[0]] && rest[0]); return 0; }
+  const command = commands[name];
+  if (!command) throw new Refusal(`there is no command "${name}": \`penpot-cli --help\``);
+  const options = { ...optionsOf(command), dry: writing.dry };
+  let parsed;
+  try {
+    parsed = parseArgs({ args: rest, allowPositionals: true, options: Object.fromEntries(Object.entries(options).map(([key, [value]]) => [key, { type: value ? 'string' : 'boolean' }])) });
+  } catch (error) { throw new Refusal(`${error.message.split('. ')[0]}: \`penpot-cli ${name} --help\``); }
+  const { values, positionals } = parsed;
+  if (values.help) { help(name); return 0; }
+  const needed = command.min ?? (command.args.match(/<[^>]+>/g) || []).length, open = /\.\.\.[>\]]$/.test(command.args), most = (command.args.match(/<[^>]+>|\[[^\]]+\]/g) || []).length;
+  if (positionals.length < needed || (positionals.length > most && !open)) throw new Refusal(`it is \`penpot-cli ${name} ${command.args}\``);
+
+  const context = { ...values, allow: (values.allow || '').split(',').map(x => x.trim()).filter(Boolean) };
+  if (command.alone) return command.run({ ...context, async stop() { try { return await program(account(name === 'login' ? positionals[0] : values.server)).stop(); } catch { return false; } } }, positionals);
+  const running = program(account(values.server));
+  if (command.writes && !values.dry) await running.sameVersion();
+  return command.run({ ...context, ask: running.ask, names: names(running.ask) }, positionals);
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (error) {
+  if (!(error instanceof Refusal)) throw error;
+  console.error(error.message);
+  for (const line of error.lines) console.error(line);
+  process.exitCode = 1;
+}
