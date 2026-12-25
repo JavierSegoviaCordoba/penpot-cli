@@ -52,4 +52,19 @@
                       :output-wrapper false}
    :release {:compiler-options {:fn-invoke-direct true
                                 :optimizations :simple
+                                :pretty-print false}}}
+
+  ;; The tests that need no server: `npm test`.
+  :unit
+  {:target :esm
+   :runtime :node
+   :output-dir "build/unit"
+   :modules {:unit {:entries []
+                    :init-fn penpot-cli.unit/main
+                    :prepend-js ";if (typeof globalThis.navigator?.userAgent === 'undefined') { globalThis.navigator = { userAgent: '' }; };"}}
+   :js-options {:js-provider :import}
+   :compiler-options {:output-feature-set :es2020
+                      :output-wrapper false}
+   :release {:compiler-options {:load-tests true
+                                :optimizations :simple
                                 :pretty-print false}}}}}

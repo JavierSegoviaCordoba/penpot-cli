@@ -1,0 +1,13 @@
+;; Runs the tests of the program that need no server.
+(ns penpot-cli.unit
+  (:require
+   [cljs.test :as test]
+   [penpot-cli.guard-test]
+   [penpot-cli.history-test]
+   [penpot-cli.jobs-test]
+   [penpot-cli.numbers-test]
+   [penpot-cli.parts-test]))
+
+(defmethod test/report [::test/default :end-run-tests] [result] (set! (.-exitCode js/process) (if (and (pos? (:test result)) (test/successful? result)) 0 1)))
+
+(defn main [] (test/run-tests 'penpot-cli.guard-test 'penpot-cli.history-test 'penpot-cli.jobs-test 'penpot-cli.numbers-test 'penpot-cli.parts-test))
