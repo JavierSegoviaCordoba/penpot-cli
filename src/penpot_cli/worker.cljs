@@ -472,11 +472,27 @@
               (page/settle!)
               (p/recur (next l)))))))
 
+;; The update takes a piece that was swapped as a copy on its own: what the copy never said about its place (that it is hidden, that it fills it, its
+;; size, its name) comes from the component of the piece, and not from the layer whose place it has. So an icon that nobody sees is seen again.
+(defn- in-their-place!
+  "The swapped pieces that the update took out of their place have again what the layer of that place says."
+  [before]
+  (let [wants (seen/out-of-place before (get (all-files) (file-id)) (all-files))]
+    (say "in their place" (count wants))
+    (p/loop [l (seq (group-by #(:page (get wants %)) (keys wants)))]
+      (when-let [[page-id ids] (first l)]
+        (p/do (goto! page-id)
+              (st/emit! (dwsh/update-shapes ids (fn [s] (reduce-kv (fn [s k v] (if (nil? v) (dissoc s k) (assoc s k v))) s (:own (get wants (:id s))))) {:ignore-touched true}))
+              (page/settle!)
+              (doseq [id ids [k v] (:size (get wants id))] (st/emit! (dwt/update-dimensions [id] k v {:ignore-touched true})))
+              (page/settle!)
+              (p/recur (next l)))))))
+
 (defn- run-update! "\"Update\" of the page, for each library, and then the values of the tokens, as its button does. `keep`: see `carry!`; `follow`: see `follow!`." [{:keys [libraries keep follow]}]
   (p/loop [l libraries before (data-now) n (count (:commits @done))]
     (if-let [lib (first l)]
       (p/do (->> (page/event! (dwl/sync-file (file-id) (uuid/uuid lib))) (p/fmap take!)) (p/recur (next l) before n))
-      (p/let [followed (when follow (follow!)) _ (->> (page/event! (dwtp/propagate-workspace-tokens)) (p/fmap take!))]
+      (p/let [_ (in-their-place! before) followed (when follow (follow!)) _ (->> (page/event! (dwtp/propagate-workspace-tokens)) (p/fmap take!))]
             (p/let [asked (when (seq keep) (carry! before (into #{} (map {"text" :text "component" :swap "hidden" :hidden}) keep))) _ (->> (page/end!) (p/fmap take!))
                     _     (lay-out-again! n follow)
                     ;; a piece that was just put in its place has the size of its component on its own, and a frame of another size leaves its drawing as it was

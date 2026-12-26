@@ -1,8 +1,12 @@
 (ns penpot-cli.guard-test
   (:require
+   [app.common.test-helpers.compositions :as tho]
+   [app.common.test-helpers.files :as thf]
+   [app.common.test-helpers.ids-map :as thi]
    [cljs.test :refer [deftest is testing]]
-   [penpot-cli.example :refer [after file id page-id set-of]]
-   [penpot-cli.guard :as guard]))
+   [penpot-cli.example :refer [after file id layer page-id set-of]]
+   [penpot-cli.guard :as guard]
+   [penpot-cli.seen :as seen]))
 
 (defn- kinds [f data & [asked]] (let [f' (assoc f :data data)] (map :kind (guard/problems f f' {(:id f) f'} asked))))
 (defn- gone [f label] {:type :del-obj :id (id label) :page-id (page-id f)})
@@ -27,3 +31,28 @@
   (is (guard/known? :texts))
   (is (guard/known? (keyword "content:Sample text")))
   (is (not (guard/known? :everything))))
+
+(defn- with-a-hidden-swapped-piece
+  "A chip with a hidden icon, and a copy of it whose icon was swapped: the only thing that it has of its own is the mark of its place."
+  []
+  (thi/reset-idmap!)
+  (let [f     (-> (thf/sample-file :file) (tho/add-nested-component-with-copy :icon :icon-main :icon-child :chip :chip-main :place :copy))
+        f     (assoc f :data (after f (set-of f :place {:hidden true})))
+        piece (first (:shapes (layer (:data f) f :copy)))]
+    [(update-in f [:data :pages-index (page-id f) :objects piece] assoc :hidden true :shape-ref (id :icon-main) :touched #{(keyword (str "swap-slot-" (id :place)))}) piece]))
+(defn- shown [f piece] (update-in f [:data :pages-index (page-id f) :objects piece] dissoc :hidden))
+
+(deftest a-swapped-piece-that-was-hidden-does-not-come-back-in-silence
+  (let [[f piece] (with-a-hidden-swapped-piece) f' (shown f piece) said (fn [f' & [asked]] (map (juxt :kind :what) (guard/problems f f' {(:id f) f'} asked)))]
+    (is (= [[:hidden "it is shown"]] (said f')))
+    (is (empty? (said f' {piece #{:hidden}})))
+    (testing "with the layer of its place it may"
+      (is (empty? (filter #(= (str piece) (:id %)) (guard/problems f (assoc f' :data (after f' (set-of f' :place {:hidden false}))) {(:id f) (assoc f' :data (after f' (set-of f' :place {:hidden false})))} {(id :place) #{:hidden}})))))))
+
+(deftest what-an-update-took-out-of-its-place
+  (let [[f piece] (with-a-hidden-swapped-piece) f' (shown f piece)]
+    (is (empty? (seen/out-of-place (:data f) f {(:id f) f})))
+    (is (= {piece {:page (page-id f) :own {:hidden true} :size {}}} (seen/out-of-place (:data f) f' {(:id f) f'})))
+    (testing "it follows the layer of its place, not what it was"
+      (let [now (assoc f' :data (after f' (set-of f' :place {:hidden false})))]
+        (is (not (get-in (seen/out-of-place (:data f) now {(:id f) now}) [piece :own :hidden])))))))

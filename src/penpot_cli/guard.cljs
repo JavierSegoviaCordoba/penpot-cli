@@ -85,7 +85,11 @@
                                     (say a :components "the swapped piece or variant changes"))
                                   (when (and (not= (:name a) (:name b)) (not (allowed? id :names)) (or (not (copy? a)) (contains? (:touched a) :name-group)))
                                     (say a :names (brief (:name a)) " -> " (brief (:name b))))
-                                  (when (and (not= (boolean (:hidden a)) (boolean (:hidden b))) (not (allowed? id :hidden)) (or (not (copy? a)) (contains? (:touched a) :visibility-group)))
+                                  (when (and (not= (boolean (:hidden a)) (boolean (:hidden b))) (not (allowed? id :hidden)) (or (not (copy? a)) (contains? (:touched a) :visibility-group)
+                                                 ;; a swapped piece has no mark of its own for this: it may only change with the layer of its place
+                                                 (and (ctk/get-swap-slot a) (= (:component-id a) (:component-id b))
+                                                      (let [m (try (seen/near-main {:file file :libs libs} {:page-id page-id :objects new} b) (catch :default _ nil))]
+                                                        (or (nil? m) (not= (boolean (:hidden m)) (boolean (:hidden b))))))))
                                     (say a :hidden (if (:hidden b) "it is hidden" "it is shown")))
                                   (when (and (seq gone) (not (allowed? id :tokens)) own?)
                                     (let [m (when (copy? b) (main b)) lost (remove #(and m (not (contains? (:applied-tokens m) %))) gone)]

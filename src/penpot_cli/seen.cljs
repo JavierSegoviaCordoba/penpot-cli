@@ -43,6 +43,21 @@
         (when ref (room f c libs shape ref)))
       (ctf/find-ref-shape f c libs shape :include-deleted? true :with-context? true))))
 
+(defn out-of-place
+  "The swapped pieces that an update left without what the layer of their place says, when nothing marks it as theirs: id -> {:page :own :size}, with what
+  each of them has to have. `before`: the data of the file before the update."
+  [before file libs]
+  (into {} (for [[page-id page] (get-in file [:data :pages-index]) :let [objects (:objects page)]
+                 [id s] objects :when (ctk/get-swap-slot s)
+                 :let [b (get-in before [:pages-index page-id :objects id])] :when (and b (= (:component-id b) (:component-id s)))
+                 :let [differs (into [] (remove #(= (get b %) (get s %))) [:name :hidden :layout-item-h-sizing :layout-item-v-sizing])
+                       resized (into [] (filter #(> (abs (- (get-in b [:selrect %]) (get-in s [:selrect %]))) 0.01)) [:width :height])]
+                 :when (or (seq differs) (seq resized))
+                 :let [to (try (near-main {:file file :libs libs} {:page-id page-id :objects objects} s) (catch :default _ nil))]]
+             [id {:page page-id
+                  :own  (into {} (map (fn [k] [k (get (if (and to (not= k :name)) to b) k)])) differs)
+                  :size (into {} (keep (fn [k] (when (contains? #{nil :fix} (get (or to b) (if (= k :width) :layout-item-h-sizing :layout-item-v-sizing))) [k (get-in (or to b) [:selrect k])]))) resized)}])))
+
 (defn content
   "What a copy says: layer by layer from the bottom, its name, text, whether it is seen, its component and its links."
   [libs objects id]

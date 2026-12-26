@@ -193,6 +193,32 @@ try {
     assert.ok(!fs.readFileSync(day.path).equals(fs.readFileSync(night.path)), 'the theme changes nothing');
   });
 
+  await proof('the update leaves a swapped piece as its place says: hidden, filling it and with its size', async () => {
+    run(['create', project, 'Chips']); run(['create', project, 'Uses chips']);
+    const lib = `${project}/Chips`, uses = `${project}/Uses chips`, row = id => ({ op: 'layout', id, type: 'flex', layout: { 'layout-flex-dir': 'row' } });
+    const chip = (extra, library) => [
+      { op: 'board', ...extra, as: '$chip', width: 200, height: 40, fills: ['#dddddd'] }, row('$chip'),
+      { op: 'copy', component: 'Check', ...library, to: '$chip', as: '$icon', name: 'icon' }, { op: 'set', id: '$icon', width: 16, height: 16, hidden: true },
+      { op: 'copy', component: 'Check', ...library, to: '$chip', as: '$bar', name: 'bar' }, { op: 'set', id: '$bar', layout: { 'layout-item-h-sizing': 'fill' } }];
+    does(lib, [
+      { op: 'board', page: 'Page 1', as: '$check', name: 'Check', x: 0, y: 0, width: 24, height: 24, fills: ['#eeeeee'] }, { op: 'component', id: '$check', as: '$k' },
+      ...chip({ page: 'Page 1', name: 'Chip', x: 0, y: 100 }), { op: 'component', id: '$chip', as: '$c' },
+    ]);
+    run(['publish', lib]); run(['link', uses, lib]);
+    does(uses, [{ op: 'copy', component: 'Chip', library: 'Chips', page: 'Page 1', name: 'status', x: 0, y: 0 }]);
+    does(uses, [{ op: 'detach', id: (await layer(uses, 'status')).id }]);
+    // the pieces come in with the mark of having been swapped
+    does(uses, [{ op: 'replace', id: (await layer(uses, 'status')).id, component: 'Chip', library: 'Chips' }]);
+    const pieces = async () => (await layers(uses)).filter(l => ['icon', 'bar', 'Check'].includes(l.name));
+    const seen = async () => (await pieces()).map(l => [l.name, !!l.hidden, l.layoutItemHSizing ?? 'fix', Math.round(l.width), Math.round(l.height)]).sort();
+    const before = await seen();
+    does(lib, [{ op: 'set', id: (await layers(lib)).find(l => l.name === 'Check' && l.mainInstance).id, corners: 7 }]);
+    run(['update', uses]);
+    assert.deepEqual(await seen(), before);
+    assert.ok((await pieces()).every(l => l.r1 === 7), 'what changed in the component reaches it');
+    run(['check', uses]);
+  });
+
   await proof('a piece drawn by hand gives its place to a copy of its component, with all that it has', async () => {
     run(['create', project, 'Lists']);
     const file = `${project}/Lists`, column = id => ({ op: 'layout', id, type: 'flex', layout: { 'layout-flex-dir': 'column' } });

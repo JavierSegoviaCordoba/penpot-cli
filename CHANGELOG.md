@@ -23,6 +23,12 @@ Nothing here is a release yet: the repository has no tags.
   that piece), a drawing painted out of its box, and a copy that lost the token of its component and kept its value. A piece that is not made as its component is only said.
 - The operation `follow-again`: a piece of a copy follows its component again, and keeps all that it has.
 
+### Fixed
+
+- `update` left some swapped pieces as their component is and not as their place says: a hidden icon was seen again, and another one lost its width. They have again what
+  the layer of their place says, and a write that shows a hidden swapped piece without being asked is refused.
+- `to-variants` keeps the whole name of a component with a path.
+
 ### Changed
 
 - `swap` makes sure that the piece keeps its links, the name that a person gave it and that it fills its place, and fails when Penpot takes the piece away.
