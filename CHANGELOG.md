@@ -6,6 +6,8 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Added
 
+- `replace`, an operation: a copy of a component takes the place of a board drawn by hand and keeps its words, links, icons and the changes of each copy inside. What the
+  component has no place for is refused, and nothing is written.
 - `--design <folder>` in `files`, `find`, `tree`, `layer`, `components`, `tokens`, `check`, `picture` and `fixes`: files that were downloaded before, with no account and
   no server. See `docs/design-folder.md`.
 - `fixes`: the faults of a design, each with an id, the reason and, when there is a right answer, its fix and a picture of before and after. `faults.json` with `--out`.

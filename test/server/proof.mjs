@@ -45,7 +45,10 @@ const layer = async (file, name) => { const found = (await layers(file)).filter(
 const revisions = () => Promise.all([library, screens, more].map(async f => { await layers(f); return (await server('get-file', { id: ids[f] })).revn; }));
 
 let wrong = 0, done = 0;
+/** ONLY="some words": the first proof, that makes the project, and the ones with those words in their name. */
+const only = process.env.ONLY; let first = true;
 async function proof(name, work) {
+  if (only && !first && !name.includes(only)) return; first = false;
   const start = Date.now();
   try { await work(); done += 1; console.log(`ok     ${name} (${((Date.now() - start) / 1000).toFixed(1)} s)`); } catch (error) { wrong += 1; console.log(`WRONG  ${name}\n${error.message}`); }
 }
@@ -188,6 +191,55 @@ try {
     assert.deepEqual([...fs.readFileSync(day.path).subarray(0, 4)], [137, 80, 78, 71]);
     const [night] = json(['picture', screens, 'Checkout', '--out', 'night', '--theme', 'Mode/Night']).pictures;
     assert.ok(!fs.readFileSync(day.path).equals(fs.readFileSync(night.path)), 'the theme changes nothing');
+  });
+
+  await proof('a piece drawn by hand gives its place to a copy of its component, with all that it has', async () => {
+    run(['create', project, 'Lists']);
+    const file = `${project}/Lists`, column = id => ({ op: 'layout', id, type: 'flex', layout: { 'layout-flex-dir': 'column' } });
+    const list_ = (name, extra, rows) => [
+      { op: 'board', ...extra, as: '$list', name, width: 200, height: 100, fills: ['#ffffff'] }, column('$list'),
+      { op: 'board', to: '$list', as: '$rows', name: 'rows[]', width: 200, height: 100 }, column('$rows'),
+      ...rows.map((n, i) => ({ op: 'copy', component: 'Row', to: '$rows', as: `$r${i}`, name: n })),
+    ];
+    does(file, [
+      { op: 'board', page: 'Page 1', as: '$row', name: 'Row', width: 200, height: 30, fills: ['#eeeeee'] }, column('$row'),
+      { op: 'text', to: '$row', name: 'Label', text: 'Label', fontSize: '16' },
+      { op: 'component', id: '$row', as: '$c' },
+      ...list_('List', { page: 'Page 1', x: 300, y: 0 }, ['row 1', 'row 2', 'row 3']),
+      { op: 'set', id: '$r2', hidden: true },
+      { op: 'component', id: '$list', as: '$l' },
+      { op: 'board', page: 'Page 1', as: '$home', name: 'Home', x: 700, y: 0, width: 400, height: 400 }, column('$home'),
+      { op: 'text', to: '$home', name: 'Before', text: 'Before', fontSize: '16' },
+      ...list_('trips @navigate: Home', { to: '$home' }, ['first @data', 'second']),
+      { op: 'set', id: '$list', layout: { 'layout-item-h-sizing': 'fill' } },
+      { op: 'text', to: '$home', name: 'After', text: 'After', fontSize: '16' },
+    ]);
+    const label = async (row, words) => { const all = await layers(file), r = all.find(l => l.name === row); does(file, [{ op: 'set', id: all.find(l => l.name === 'Label' && l.parentId === r.id).id, text: words }, { op: 'link', id: r.id, action: { type: 'navigate-to', destination: all.find(l => l.name === 'Home').id } }]); };
+    await label('first @data', 'Jane Doe'); await label('second', 'John Doe');
+    const loose = await layer(file, 'trips @navigate: Home'), seen = async () => { const all = await layers(file), home = all.find(l => l.name === 'Home'), at = Object.fromEntries(all.map(l => [l.id, l])); return { home, at, now: home.shapes.map(i => at[i]) }; };
+    const before = await seen();
+    assert.equal(does(file, [{ op: 'replace', id: loose.id, component: 'List' }]).state, 'SAVED');
+    const { at, now } = await seen(), copy = now.find(l => l.name === loose.name), rows = at[copy.shapes[0]].shapes.map(i => at[i]).reverse();
+    assert.deepEqual(now.map(l => l.name), before.now.map(l => l.name), 'it is in the same place');
+    assert.ok(copy.componentRoot && copy.id !== loose.id && copy.layoutItemHSizing === 'fill');
+    assert.equal(copy.width, loose.width);
+    assert.deepEqual(rows.map(r => [r.name, !!r.hidden, !!r.componentRoot, r.interactions?.length ?? 0]).slice(0, 2), [['first @data', false, false, 1], ['second', false, false, 1]]);
+    assert.ok(rows.length === 3 && rows[2].hidden, 'the row that is left over is hidden');
+    assert.match(run(['find', file, 'Jane Doe']), /Jane Doe/);
+    run(['check', file]);
+    // what changes in the components still reaches it
+    const main = async name => (await layers(file)).find(l => l.name === name && l.mainInstance);
+    does(file, [{ op: 'set', id: (await main('List')).id, corners: 9 }, { op: 'set', id: (await main('Row')).id, corners: 5 }]);
+    const after = await seen(); assert.deepEqual([after.at[copy.id].r1, ...rows.map(r => after.at[r.id].r1)], [9, 5, 5, 5]);
+    // the place can be chosen
+    does(file, list_('one', { to: after.home.id }, ['last']));
+    does(file, [{ op: 'replace', id: (await layer(file, 'one')).id, component: 'List', into: { [(await layer(file, 'last')).id]: 'row 3' } }]);
+    const chosen = await seen(), one = chosen.now.find(l => l.name === 'one');
+    assert.deepEqual(chosen.at[one.shapes[0]].shapes.map(i => [chosen.at[i].name, !!chosen.at[i].hidden]).reverse(), [['row 1', true], ['row 2', true], ['last', false]]);
+    // four rows do not go in three places: nothing is written
+    does(file, list_('many', { to: after.home.id }, ['a', 'b', 'c', 'd']));
+    assert.match(JSON.stringify(does(file, [{ op: 'replace', id: (await layer(file, 'many')).id, component: 'List' }], { code: 2 })), /no place for the copy .*d.*it has 3 of them/);
+    assert.match(JSON.stringify(does(file, [{ op: 'replace', id: copy.id, component: 'List' }], { code: 2 })), /is a copy already/);
   });
 
   const card = (await layers(library)).find(l => l.name === 'Card' && l.mainInstance);

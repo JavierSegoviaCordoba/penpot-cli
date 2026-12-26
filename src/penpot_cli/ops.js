@@ -189,6 +189,13 @@ export const operations = {
   async detach(e) { known(e, 'id'); (await ctx.shape(e.id)).detach() },
   async 'update-main'(e) { known(e, 'id'); (await ctx.shape(e.id)).updateMain() },
   async swap(e) { known(e, 'id', 'component', 'props', 'library'); const s = await ctx.shape(e.id), c = ctx.component(e.component, { library: e.library, props: e.props, like: e.id }); if (c.id !== s.component()?.id) await change(s, c) },
+  // A piece drawn by hand that is what a component draws: a copy takes its place, with all that the piece has inside.
+  async replace(e) {
+    known(e, 'id', 'component', 'props', 'library', 'into', 'as'); const s = await ctx.shape(e.id), up = s.parent; if (s.component()) no(s.name, ' is a copy already: use swap');
+    const c = ctx.component(e.component, { library: e.library, props: e.props }), at = up.children.findIndex(k => k.id === s.id), n = c.instance(); await ctx.settle();
+    up.insertChild(at, n); await ctx.settle(); if (n.parent?.id !== up.id) no('Penpot has not put the copy in ', up.name);
+    await ctx.takePlaces(s.id, n.id, e.into || {}); (await ctx.shape(s.id)).remove(); await ctx.settle(); ctx.name(e.as, n.id);
+  },
   // A piece that follows a layer that its component does not have anymore: it follows the one that it has now. Penpot takes such a piece away when it is swapped.
   async 'follow-again'(e) { known(e, 'id'); await ctx.pageOf(e.id); ctx.followAgain(e.id) },
   async switch(e) {

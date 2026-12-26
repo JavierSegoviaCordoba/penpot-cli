@@ -60,6 +60,7 @@ Values of `set`:
 | `component` | `id` or `ids`, `as`: `"$x"` is the component and `"$x.main"` its layer |
 | `edit-component` | `component`, `name`, `annotation` |
 | `copy` | `component`: name or id, `props` `{"State": "Hover"}`, `library`, `to` or `page`, `index`, `as`, and whatever `set` takes |
+| `replace` | `id` of a board drawn by hand, `component`, `props`, `library`, `as`, `into`: a copy of the component takes its place, with everything that the board has: its name, links and place, the words of its texts (by the name of the text) and each copy inside, with its own changes, in the next place of that component. A place that is left over is hidden. What has no place is refused. `into` `{"<id of a copy inside>": "<name of the place>"}` chooses the place |
 | `detach` | `id` |
 | `update-main` | `id` of a copy: its changes go to its component |
 | `to-variants` | `component`, `as`: `"$x"` the group, `"$x.second"` and `"$x.second.main"` the variant that Penpot adds |
