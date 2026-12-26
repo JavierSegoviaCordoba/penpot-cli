@@ -18,8 +18,10 @@
    [promesa.core :as p]))
 
 (declare mb part-mb)
-(defn- hears? "Whether the server still says who has a file open. After a save too big for it, it does not: it is given most of a minute." [id tries]
-  (->> (files/present id tries) (p/fmap (fn [_] true)) (p/merr (fn [_] (p/resolved false)))))
+(defn- hears? "Whether the server still says who has a file open. After a save too big for it, it does not: it is given most of a minute.
+  With an access token alone nobody can be seen, before a save or after it, and that is not a server that does not hear." [id tries]
+  (if-not (server/session?) (p/resolved true)
+    (->> (files/present id tries) (p/fmap (fn [_] true)) (p/merr (fn [_] (p/resolved false))))))
 
 (defonce ^:private saving (atom (p/resolved nil)))
 

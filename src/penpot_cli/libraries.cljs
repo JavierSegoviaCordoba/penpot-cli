@@ -58,12 +58,13 @@
   [file libs library]
   (p/let [answer (pages/run! {:file (str (:id file)) :given (into {} (map (fn [f] [(str (:id f)) (disk/path-of f)])) (cons file (vals libs))) :names {} :rules (work/rules) :dry true :was {}
                               :steps [{:do "update" :libraries [(str (:id library))]}] :verify nil})
-          {:keys [failed redo]} (first (:rows answer))]
-    (when (or failed (:failed answer)) (throw (ex-info (str "refused: it could not be tried whether \"" (:name file) "\" is behind \"" (:name library) "\": " (or failed (:failed answer))) {})))
-    ;; what the layout puts back is not a change
-    (and (seq redo)
-         (let [data (ch/process-changes (:data file) redo false) back (history/still (:data file) data) data (if (seq back) (ch/process-changes data back false) data)]
-           (not (history/nothing? (history/delta (:data file) data)))))))
+          {:keys [failed problems redo]} (first (:rows answer))]
+    (when (and (empty? problems) (or failed (:failed answer))) (throw (ex-info (str "refused: it could not be tried whether \"" (:name file) "\" is behind \"" (:name library) "\": " (or failed (:failed answer))) {})))
+    ;; what the guard would refuse is a change: the update itself says it, with its reasons. What the layout puts back is not one
+    (or (boolean (seq problems))
+        (and (seq redo)
+             (let [data (ch/process-changes (:data file) redo false) back (history/still (:data file) data) data (if (seq back) (ch/process-changes data back false) data)]
+               (not (history/nothing? (history/delta (:data file) data))))))))
 
 (defn behind
   "The libraries with changes that `file` has not taken yet, as the page knows it and once laid out: [{:id :name}]."
