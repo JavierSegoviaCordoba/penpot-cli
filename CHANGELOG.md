@@ -28,6 +28,8 @@ Nothing here is a release yet: the repository has no tags.
 - `update` left some swapped pieces as their component is and not as their place says: a hidden icon was seen again, and another one lost its width. They have again what
   the layer of their place says, and a write that shows a hidden swapped piece without being asked is refused.
 - `to-variants` keeps the whole name of a component with a path.
+- `add-variant` with `props` left the new variant with a value that Penpot makes up, as `Value 6`, in the properties that were not said. It has now the ones of the
+  variant that it copies, and it is refused if another one has them.
 
 ### Changed
 

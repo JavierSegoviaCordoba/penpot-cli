@@ -229,8 +229,15 @@ export const operations = {
   async combine(e) { known(e, 'components', 'as'); const l = (e.components || []).map(c => ctx.component(c, { own: true }).mainInstance()); if (l.length < 2) no('it takes two or more components'); await ctx.pageOf(l[0].id); const s = l[0].combineAsVariants(l.slice(1).map(x => x.id)); await ctx.settle(); ctx.name(e.as, s.id) },
   async 'add-variant'(e) {
     known(e, 'component', 'id', 'props', 'as'); const c = ctx.component(e.component || ctx.componentOf(e.id), { own: true }); if (!c.isVariant()) no(c.name, ' is not a variant: use to-variants first'); await ctx.pageOf(c.mainInstance().id);
-    const was = new Set(c.variants.variantComponents().map(x => x.id)); c.addVariant(); await ctx.settle(); const n = c.variants.variantComponents().find(x => !was.has(x.id)) || no('the page did not make the variant');
-    ctx.name(e.as, n.id); ctx.name(e.as && e.as + '.main', n.mainInstance().id); if (e.props) await values(n, e.props);
+    const from = { ...c.variantProps }, was = new Set(c.variants.variantComponents().map(x => x.id)); c.addVariant(); await ctx.settle(); const n = c.variants.variantComponents().find(x => !was.has(x.id)) || no('the page did not make the variant');
+    ctx.name(e.as, n.id); ctx.name(e.as && e.as + '.main', n.mainInstance().id);
+    // Penpot gives the new one a value of its own, as `Value 2`: with `props` it is the copied one with those values, and nothing else
+    if (e.props) {
+      const asked = Object.fromEntries(Object.entries(e.props).map(([k, x]) => [ctx.properties(c.id).find(p => p.toLowerCase() === k.toLowerCase()) || k, x]));
+      await values(n, { ...from, ...asked });
+      const same = x => JSON.stringify(ctx.properties(c.id).map(p => String(x.variantProps[p])));
+      if (c.variants.variantComponents().some(x => x.id !== n.id && same(x) === same(n))) no('there is a variant with those values already: say in props what is new');
+    }
   },
   async property(e) {
     known(e, 'id', 'component', 'add', 'remove', 'rename', 'value'); const c = ctx.component(e.component || ctx.componentOf(e.id), { own: true }), v = c.variants || no('no variants there'); await ctx.pageOf(c.mainInstance().id);

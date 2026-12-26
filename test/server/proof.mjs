@@ -122,6 +122,18 @@ try {
     run(['check', screens]);
   });
 
+  await proof('a new variant has the values of the one that it copies, and the ones asked', async () => {
+    const file = more;
+    const values = () => json(['components', file]).components.filter(c => c.name === 'Chips / chip').map(c => Object.values(c.variant).join()).sort();
+    does(file, [{ op: 'board', page: 'Page 1', as: '$x', name: 'Chips / chip', x: 1600, y: 0, width: 50, height: 50 }, { op: 'component', id: '$x', as: '$xc' },
+      { op: 'to-variants', component: '$xc', as: '$xs' }, { op: 'property', id: '$xs', rename: [0, 'State'] }, { op: 'property', id: '$xs', add: 'Size' },
+      { op: 'property', component: '$xc', value: { State: 'On', Size: 'Small' } }, { op: 'property', component: '$xs.second', value: { State: 'Off', Size: 'Small' } },
+      { op: 'add-variant', component: '$xc', props: { Size: 'Large' } }]);
+    assert.deepEqual(values(), ['Off,Small', 'On,Large', 'On,Small']);
+    const one = json(['components', file]).components.find(c => c.name === 'Chips / chip' && Object.values(c.variant).join() === 'On,Large');
+    assert.match(JSON.stringify(does(file, [{ op: 'add-variant', component: one.id, props: { Size: 'Small' } }], { code: 2 })), /variant with those values already/);
+  });
+
   await proof('a text, by the name of its layer', async () => {
     const before = await layer(screens, 'Pay');
     run(['text', screens, 'Checkout > Pay > Label', 'Pay 20 euros now']);
