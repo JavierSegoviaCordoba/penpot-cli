@@ -215,7 +215,7 @@
                                          comp (dp/set-plugin-data fid :component (uuid/uuid comp) space key value) :else (dp/set-plugin-data fid :file space key value)))))}))
 
 (def AsyncFunction (.-constructor (js/eval "(async function(){})")))
-(def operations (delay ((js/Function. "penpot" "ctx" (str (.replace (rc/inline "./ops.js") "export const operations" "const operations") "\nreturn operations;")) @the-api ctx)))
+(def operations (delay ((js/Function. "penpot" "ctx" (str (.replace (rc/inline "./ops.js") (js/RegExp. "^export " "gm") "") "\nreturn operations;")) @the-api ctx)))
 
 (defn- whole-key [k] (if (keyword? k) (subs (str k) 1) (str k)))
 (defn- run-op!

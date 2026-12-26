@@ -8,6 +8,7 @@ import test from 'node:test';
 import { commands } from '../../cli/commands.mjs';
 import { names } from '../../cli/names.mjs';
 import { looks, state } from '../../cli/print.mjs';
+import { checkAction } from '../../src/penpot_cli/ops.js';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-test-'));
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
@@ -107,4 +108,12 @@ test('a design in a folder: read with no account, faults with their fixes, and w
     run('stop', '--design', design);
     fs.rmSync(design, { recursive: true, force: true });
   }
+});
+
+test('a link says an action that Penpot knows, and where it goes', () => {
+  for (const right of [{ type: 'navigate-to', destination: '1' }, { type: 'previous-screen' }, { type: 'close-overlay' }, { type: 'open-url', url: 'https://example.com' }]) assert.equal(checkAction(right), right);
+  assert.throws(() => checkAction({ 'action-type': 'navigate', destination: '1' }), /has a type: navigate-to/);
+  assert.throws(() => checkAction(undefined), /has a type/);
+  assert.throws(() => checkAction({ type: 'navigate-to' }), /needs destination/);
+  assert.throws(() => checkAction({ type: 'navigate-to', destination: '1', url: 'x' }), /does not take url/);
 });

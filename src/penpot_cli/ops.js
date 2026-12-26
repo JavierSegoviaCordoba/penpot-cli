@@ -103,6 +103,20 @@ const where = async e => e.to !== undefined && e.to !== 'page' ? await ctx.shape
 const shapes = async ids => { const l = []; for (const i of ids || no('ids are missing')) l.push(await ctx.shape(i)); return l };
 const only = (e, s) => e.name === undefined ? place(s, { as: e.as }) : place(s, { as: e.as, name: e.name });
 
+/** What each action of a link takes, besides its `type`; the first one is needed. */
+const actions = {
+  'navigate-to': ['destination', 'preserveScrollPosition', 'animation'],
+  'open-overlay': ['destination', 'relativeTo', 'position', 'manualPositionLocation', 'closeWhenClickOutside', 'addBackgroundOverlay', 'animation'],
+  'toggle-overlay': ['destination', 'relativeTo', 'position', 'manualPositionLocation', 'closeWhenClickOutside', 'addBackgroundOverlay', 'animation'],
+  'close-overlay': ['destination', 'animation'], 'previous-screen': [], 'open-url': ['url'],
+};
+/** Penpot keeps an action that it does not understand as a link to nowhere, and says nothing. */
+export const checkAction = a => {
+  const takes = a && Object.hasOwn(actions, a.type) ? actions[a.type] : no('the action of a link has a type: ', Object.keys(actions).join(', '));
+  const odd = Object.keys(a).filter(k => k !== 'type' && !takes.includes(k)); if (odd.length) no('the action ', a.type, ' does not take ', odd.join(', '));
+  if (takes.length && a.type !== 'close-overlay' && !a[takes[0]]) no('the action ', a.type, ' needs ', takes[0]);
+  return a;
+};
 const target = async a => a && { ...a, ...(a.destination && { destination: await ctx.shape(a.destination, true) }), ...(a.relativeTo && { relativeTo: await ctx.shape(a.relativeTo, true) }) };
 const track = ['percent', 'flex', 'auto', 'fixed'];
 
@@ -194,7 +208,7 @@ export const operations = {
     else if (e.remove !== undefined) v.removeProperty(pos(e.remove)); else if (e.rename) v.renameProperty(pos(e.rename[0]), e.rename[1]); else if (e.value) await values(c, e.value); else no('property: add, remove, rename or value');
   },
 
-  async link(e) { known(e, 'id', 'event', 'delay', 'action'); const s = await ctx.shape(e.id), n = s.interactions.length; if (ctx.linked(e.id, e)) return; s.addInteraction(e.event || 'click', await target(e.action), e.delay); await ctx.settle(); if (s.interactions.length === n) no('the page did not take the link') },
+  async link(e) { known(e, 'id', 'event', 'delay', 'action'); checkAction(e.action); const s = await ctx.shape(e.id), n = s.interactions.length; if (ctx.linked(e.id, e)) return; s.addInteraction(e.event || 'click', await target(e.action), e.delay); await ctx.settle(); if (s.interactions.length === n) no('the page did not take the link') },
   async unlink(e) { known(e, 'id', 'index'); const s = await ctx.shape(e.id), i = s.interactions[e.index] || no('there are ', s.interactions.length, ' links, from 0'); s.removeInteraction(i) },
 
   async 'new-page'(e) { known(e, 'name', 'background', 'index', 'as'); const p = penpot.currentFile.createPage(); await ctx.settle(); ctx.name(e.as || '$page', p.id); await page(p.id, e) },

@@ -22,6 +22,7 @@ Nothing here is a release yet: the repository has no tags.
 - It runs the page of Penpot, without a screen, in page processes of its own, instead of calling its functions one by one. A job takes the files that use
   a library in by itself, and says its pieces `File: update`.
 - A big save goes in parts of whole boards from 24 MB (`PENPOT_CLI_MB`), and a board that is bigger is cut by what it has inside.
+- `link` refuses an action without a type that Penpot knows, or without its destination: it was saved as a link to nowhere.
 - A value that Penpot does not take is an error, not a silent no: a layer asked to go inside itself is refused.
 - A job that is saved and has faults ends with `SAVED BUT NOT RIGHT`.
 - `"ops": []`, `"edits": []` and `"resets": []` are refused.

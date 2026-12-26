@@ -39,7 +39,7 @@ The file is a list of operations. They run one after the other, each sees what t
 | `layout` | `id`, `type`: flex or grid, `layout` |
 | `track` | `id` of a grid, `kind`: row or column, `do`: add, change, remove, move; `index`, `type`: fixed, flex, auto, percent; `value`, `to` |
 | `cell` | `id` of a layer in a grid, and `row`, `column`, `rowSpan`, `columnSpan`, `areaName`, `alignSelf`, `justifySelf`, `position` |
-| `link`, `unlink` | `id`, `event`, `delay`, `action`; `unlink`: `index` |
+| `link`, `unlink` | `id`, `event`, `delay`, `action`, as `{"type": "navigate-to", "destination": "<id of a board>"}`; the types are `navigate-to`, `open-overlay`, `toggle-overlay`, `close-overlay`, `previous-screen` and `open-url` (with `url`); `unlink`: `index` |
 
 Values of `set`:
 
