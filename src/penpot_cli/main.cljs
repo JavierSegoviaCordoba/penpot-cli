@@ -7,6 +7,7 @@
    [app.common.logging :as l]
    [app.wasm :as wasm]
    [penpot-cli.commands :as commands]
+   [penpot-cli.pages :as pages]
    [penpot-cli.write :as write]
    [promesa.core :as p]))
 
@@ -20,7 +21,7 @@
   [line reply]
   (let [json  (js->clj (js/JSON.parse line) :keywordize-keys true)
         ;; A job can have any file: it waits for all the ones before it, and the ones after wait for it.
-        alone? (contains? #{"run" "resume" "undo" "after-crash" "edit" "do" "themes" "mend" "accept" "copies" "update" "restore" "server"} (:cmd json)) ; a write may reach other files: one at a time
+        alone? (contains? #{"run" "fix" "resume" "undo" "after-crash" "edit" "ops" "script" "themes" "mend" "accept" "reset" "switch" "swap" "update" "restore" "server" "tag"} (:cmd json)) ; a write may reach other files: one at a time
         keys' (if alone? #{:all} (into #{} (remove nil?) (cons (:file json) (:files json))))
         before (p/all (into [@started] (if alone? (vals @queues) (map #(get @queues % (p/resolved nil)) (cons :all keys')))))
         run   (->> before
@@ -48,6 +49,7 @@
                                        (->> (p/all (vals @queues)) (p/fmap (fn [_] (js/process.exit 0))))
                                        (run-line line (fn [r] (reset! last (js/Date.now)) (when (.-writable socket) (.write socket (str r "\n")))))))))))]
     (.on server "error" (fn [_] (js/process.exit 0)))
+    (pages/ready!)
     (.listen server pipe (fn [] (reset! started (p/catch (write/finish-history!) (fn [e] (str "the write that was cut could not be looked at: " (ex-message e)))))))
     (when (pos? idle) (js/setInterval #(when (> (- (js/Date.now) @last) (* idle 60000)) (js/process.exit 0)) 60000))))
 

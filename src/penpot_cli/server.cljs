@@ -1,13 +1,17 @@
-;; The door to a Penpot server: who we are, its commands, its files and its notifications.
+;; The door to a Penpot server: who we are, its commands, its files and its notifications. With --design there is no server: the answers come from the
+;; folder (design.cljs) and nothing goes out.
 (ns penpot-cli.server
   (:require
    ["node:fs" :as fs]
    ["undici" :as undici]
    [app.common.transit :as t]
-   ;; these two only teach transit to read what a file has inside
+   ;; these only teach transit to read what a file has inside
    [app.common.types.fills.impl]
    [app.common.types.objects-map]
+   [app.common.types.path.impl]
+   [app.common.types.shape]
    [cuerdas.core :as str]
+   [penpot-cli.design :as design]
    [penpot-cli.log :as log]
    [promesa.core :as p]))
 
@@ -35,22 +39,31 @@
       (when account-file (fs/writeFileSync account-file (js/JSON.stringify (clj->js (dissoc @known :at)) nil 1) #js {:mode 0600})))
     answer))
 
+(def ^:private fetch' "The page process gives another one to the page." js/globalThis.fetch)
 (defn ask "One request, with the account." [path & [{:keys [method headers body]}]]
-  (->> (js/fetch (str (url) path) #js {:method (or method "GET") :body body :headers (clj->js (merge (who) headers))})
+  (when design/folder (throw (ex-info "refused: with --design nothing is asked to a server" {})))
+  (->> (fetch' (str (url) path) #js {:method (or method "GET") :body body :headers (clj->js (merge (who) headers))})
        (p/fmap keep-session!)))
 
 (def ^:private transit {"content-type" "application/transit+json" "accept" "application/transit+json"})
 
-(defn post "A command with its body ready to send." [cmd body]
+(defn- post-text [cmd body]
   (p/let [^js r (ask (str "/api/rpc/command/" cmd) {:method "POST" :body body :headers transit})
           text  (.text r)]
-    (when-not (.-ok r) (no cmd " " (.-status r) " " (subs text 0 400)))
-    (when (seq text) (t/decode-str text))))
+    (when-not (.-ok r) (no cmd " " (.-status r) " " (subs text 0 (min 400 (count text)))))
+    text))
 
-(defn rpc "A command of the server." [cmd params] (log/log! cmd) (post cmd (t/encode-str params)))
+(defn post "A command with its body ready to send." [cmd body] (p/fmap (fn [text] (when (seq text) (t/decode-str text))) (post-text cmd body)))
 
-(defn asset "The bytes of something that the server keeps." [path what]
-  (p/let [^js r (ask path)] (if (.-ok r) (.arrayBuffer r) (no what " " (.-status r)))))
+(defn- from-folder [cmd params] (p/do (design/answer cmd params)))
+(defn rpc "A command of the server." [cmd params] (log/log! cmd) (if design/folder (from-folder cmd params) (post cmd (t/encode-str params))))
+
+(defn file-text "A file as the server says it: {:text :file}, so that the page processes are given the same text." [id]
+  (if design/folder (p/fmap (fn [f] {:text (t/encode-str f) :file f}) (from-folder "get-file" {:id id}))
+      (p/fmap (fn [text] {:text text :file (t/decode-str text)}) (post-text "get-file" (t/encode-str {:id id})))))
+
+(defn asset "The bytes of something that the server keeps, by its address there." [path what]
+  (p/let [bytes (when design/folder (design/asset path)) ^js r (if bytes (js/Response. bytes) (ask path))] (if (.-ok r) (.arrayBuffer r) (no what " " (.-status r)))))
 
 (defn upload "Sends a form to a command." [cmd form what]
   (p/let [^js r (ask (str "/api/rpc/command/" cmd) {:method "POST" :body form :headers {"accept" "application/transit+json"}}) text (.text r)]
@@ -70,6 +83,6 @@
     (when-not (.-ok r) (no cmd " " (.-status r) " " (subs text 0 300)))
     (event-stream text)))
 
-(defn session? "The notifications take the session of a person, not an access token." [] (some? (:session (account))))
+(defn session? "The notifications take the session of a person, not an access token." [] (and (not design/folder) (some? (:session (account)))))
 (defn notifications "A socket with the notifications of the server." [session-id]
   (undici/WebSocket. (str (.replace (url) #"^http" "ws") "/ws/notifications?session-id=" session-id) #js {:headers #js {"cookie" (:session (account))}}))

@@ -15,5 +15,9 @@ Also downloaded and compiled in the build:
 
 - datoteka (https://github.com/funcool/datoteka, BSD 2-Clause)
 - tubax (https://github.com/funcool/tubax, Apache License 2.0)
+- potok (https://github.com/funcool/potok, MPL 2.0), rumext (https://github.com/funcool/rumext, MPL 2.0) and tokenscript-interpreter
+  (https://github.com/penpot/tokenscript-interpreter, MPL 2.0): what the page of Penpot is made with, at the commits that its own deps.edn has
+- beicon (https://github.com/funcool/beicon, BSD 2-Clause), the same
+- garden (https://github.com/noprompt/garden, Eclipse Public License 1.0), the same. Its source is not changed here.
 
 The packages of package.json and shadow-cljs.edn keep their own licences.

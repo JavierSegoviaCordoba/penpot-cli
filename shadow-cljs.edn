@@ -1,6 +1,5 @@
-;; The versions of the libraries are the ones of Penpot 2.20.0 (common/deps.edn): its code must run here as it runs there.
+;; The versions of the libraries are the ones of Penpot 2.20.0 (common/deps.edn and frontend/deps.edn): its code must run here as it runs there.
 {:source-paths ["src"
-                "src/stand_in"
                 "test/unit"
                 "build/penpot/page"
                 "build/penpot/classes"
@@ -9,7 +8,14 @@
                 "build/penpot/source/exporter/src"
                 "build/penpot/source/exporter/vendor"
                 "build/penpot/datoteka/src"
-                "build/penpot/tubax/src"]
+                "build/penpot/tubax/src"
+                "build/penpot/source/frontend/src"
+                "build/penpot/potok/src"
+                "build/penpot/beicon/src"
+                "build/penpot/rumext/src"
+                "build/penpot/tokenscript/src"
+                "build/penpot/tokenscript/resources"
+                "build/penpot/garden/src"]
 
  :cache-root "build/shadow-cljs"
 
@@ -37,7 +43,11 @@
   [org.clojure/tools.cli "1.4.256"]
   [org.la4j/la4j "0.6.0"]
   [org.slf4j/slf4j-api "2.0.20"]
-  [selmer "1.13.5"]]
+  [selmer "1.13.5"]
+  [cljs-bean "1.9.0"]
+  [funcool/okulary "2022.04.11-16"]
+  [instaparse "1.5.0"]
+  [metosin/reitit-core "0.11.0"]]
 
  :builds
  {:program
@@ -49,7 +59,26 @@
                        :prepend-js ";if (typeof globalThis.navigator?.userAgent === 'undefined') { globalThis.navigator = { userAgent: '' }; };"}}
    :js-options {:js-provider :import}
    :compiler-options {:output-feature-set :es2020
-                      :output-wrapper false}
+                      :output-wrapper false
+                      :warnings {:fn-deprecated false}
+                      :warnings-as-errors true}
+   :release {:compiler-options {:fn-invoke-direct true
+                                :optimizations :simple
+                                :pretty-print false}}}
+
+  ;; One page of Penpot open in a process of its own (worker.cljs). `http://page` is the address that the page believes to be at.
+  :page
+  {:target :esm
+   :runtime :node
+   :output-dir "build/program"
+   :modules {:page {:entries []
+                    :init-fn penpot-cli.worker/main
+                    :prepend-js ";if (typeof globalThis.navigator?.userAgent === 'undefined') { globalThis.navigator = { userAgent: '' }; }; globalThis.penpotPublicURI = 'http://page';"}}
+   :js-options {:js-provider :import}
+   :compiler-options {:output-feature-set :es2020
+                      :output-wrapper false
+                      :warnings {:fn-deprecated false}
+                      :warnings-as-errors true}
    :release {:compiler-options {:fn-invoke-direct true
                                 :optimizations :simple
                                 :pretty-print false}}}
@@ -64,7 +93,9 @@
                     :prepend-js ";if (typeof globalThis.navigator?.userAgent === 'undefined') { globalThis.navigator = { userAgent: '' }; };"}}
    :js-options {:js-provider :import}
    :compiler-options {:output-feature-set :es2020
-                      :output-wrapper false}
+                      :output-wrapper false
+                      :warnings {:fn-deprecated false}
+                      :warnings-as-errors true}
    :release {:compiler-options {:load-tests true
                                 :optimizations :simple
                                 :pretty-print false}}}}}

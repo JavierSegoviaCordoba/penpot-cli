@@ -10,7 +10,7 @@
    [app.common.types.text :as txt]
    [app.common.uuid :as uuid]
    [clojure.string :as str]
-   [penpot-cli.copies :as copies]))
+   [penpot-cli.seen :as seen]))
 
 (def ^:private margins #{:m1 :m2 :m3 :m4 :layout-item-min-w :layout-item-max-w :layout-item-min-h :layout-item-max-h})
 (def ^:private place-attrs [:layout-item-margin :layout-item-align-self :layout-item-absolute :layout-item-min-w :layout-item-max-w :layout-item-min-h :layout-item-max-h])
@@ -47,7 +47,10 @@
   [{:keys [s m place given root? swapped? parent mparent]}]
   (let [ts (:applied-tokens s) tm (:applied-tokens m) tp (:applied-tokens place)
         own-size (set given)
-        want (fn [k] (cond (and root? (or (margins k) (= k :width) (and (= k :height) (= :fill (:layout-item-v-sizing s))))) ::own
+        ;; a piece that was put there and has the size of the place is right, also when on its own it has another one: a link as tall as the button it replaces
+        as-place? (fn [k] (and swapped? place (= (get ts k) (get tp k)) (or (get ts k) (< (abs (- (get-in s [:selrect k]) (get-in place [:selrect k]))) 0.6))))
+        want (fn [k] (cond (and (#{:width :height} k) (as-place? k)) ::own
+                           (and root? (or (margins k) (= k :width) (and (= k :height) (= :fill (:layout-item-v-sizing s))))) ::own
                            (and swapped? (margins k)) (get tp k)
                            (and swapped? (contains? own-size k) (not= :fix (sizing s (if (= k :width) :layout-item-h-sizing :layout-item-v-sizing)))) ::own
                            (and swapped? (contains? own-size k)) (get tp k)
@@ -82,16 +85,34 @@
                  :let [mode (sizing s (if (= axis :width) :layout-item-h-sizing :layout-item-v-sizing))
                        from (if (and swapped? (contains? own-size axis)) place m)
                        w (get-in s [:selrect axis]) mw (get-in from [:selrect axis])]
-                 :when (and (= mode :fix) (not (cfh/text-shape? s)) (not (and root? (= axis :width))) (not (same? axis)) (not (contains? odd-tokens axis))
+                 :when (and (= mode :fix) (not (cfh/text-shape? s)) (not (and root? (= axis :width))) (not (as-place? axis)) (not (same? axis)) (not (contains? odd-tokens axis))
                             (or root? swapped? (and (:layout parent) (not (:layout-item-absolute s)))
                                 (and mparent (< (abs (- (get-in parent [:selrect axis]) (get-in mparent [:selrect axis]))) 0.6))))
                  :when (> (abs (- w mw)) 0.6)]
              [axis [(tidy w) (tidy mw)]]))))))
 
+(defn- as-component
+  "What a layer has to take to be as its component says, {attribute of the layer: value, nil when it goes away}; nil when that is not one plain value.
+  A size only when nothing else can have given it: not to a whole copy, a swapped piece or a piece of a row, that a person has to look at."
+  [k b m place swapped? sized?]
+  (let [p (if swapped? place m) n (name k)]
+    (cond ;; with the token goes the number, so that it is right also where the page does not work it out again
+          (str/starts-with? n "token-") (let [t (keyword (subs n 6))]
+                                          (cond (#{:m1 :m2 :m3 :m4} t) {:layout-item-margin (get p :layout-item-margin)} (#{:p1 :p2 :p3 :p4} t) {:layout-padding (:layout-padding m)}
+                                                (#{:row-gap :column-gap} t) {:layout-gap (:layout-gap m)} (#{:r1 :r2 :r3 :r4 :opacity} t) {t (get m t)}
+                                                (cfh/text-shape? m) nil
+                                                (= :fill t) {:fills (:fills m)} (= :shadow t) {:shadow (:shadow m)} (str/starts-with? (name t) "stroke") {:strokes (:strokes m)}))
+          (#{:width :height} k) (when sized? {k b})
+          (some #{k} box-attrs) {k (get m k)}
+          (some #{k} place-attrs) {k (get p k)}
+          (#{:r1 :r2 :r3 :r4 :opacity} k) {k (get m k)}
+          :else (case k :width-mode {:layout-item-h-sizing (get p :layout-item-h-sizing)} :height-mode {:layout-item-v-sizing (get p :layout-item-v-sizing)}
+                      :grow {:grow-type (:grow-type m)} :fill {:fills (:fills m)} :stroke {:strokes (:strokes m)} nil))))
+
 (defn- own-content [s m]
   (cond-> []
     (ctk/get-swap-slot s) (conj :pieces)
-    (and m (not= (copies/letters s) (copies/letters m))) (conj :texts)
+    (and m (not= (seen/letters s) (seen/letters m))) (conj :texts)
     (and m (not= (boolean (:hidden s)) (boolean (:hidden m)))) (conj :hidden)
     (and m (not= (:name s) (:name m))) (conj :names)
     (seq (:interactions s)) (conj :links)))
@@ -100,22 +121,24 @@
   "The gap comes from the first component up that has its own: the copies in between can have an old one (a fault of Penpot)."
   [file c libs s m]
   (if (or (not (:layout s)) (ctk/get-swap-slot s)) m
-      (let [g (copies/gap-source file c libs s)]
+      (let [g (seen/gap-source file c libs s)]
         (if (or (nil? g) (identical? g s)) m
             (with-meta (-> m (assoc :layout-gap (:layout-gap g))
                            (update :applied-tokens #(merge (dissoc % :row-gap :column-gap) (select-keys (:applied-tokens g) [:row-gap :column-gap]))))
               (meta m))))))
 
 (defn faults
-  "`declared`: id -> attributes that the job gave to that layer. What a main leaves to its place (`@own`, see copies.cljs) is content too.
-  Returns {:copies n :layers n :content {kind n} :faults [{:kind :id :page :name :what :copy}]}."
-  [file libs tokens declared]
-  (let [libs (assoc libs (:id file) file)]
+  "`declared`: id -> attributes that the job gave to that layer. Differences that are content in this design are marked in it with `@own` (seen.cljs) or, without
+  touching it, in `rules`: {:drawn [component] :families [regex] :own [{:component name :path regex :attrs [names]}]}, tokens of one family, sizes that each screen gives. Returns {:copies n :layers n :content {kind n} :faults [{:kind :id :page :name :what :copy}]}."
+  [file libs tokens declared rules]
+  (let [libs (assoc libs (:id file) file)
+        rule? (fn [comp path k what] (or (contains? (seen/ruled rules comp path) k)
+                                         (when-let [[_ a b] (re-find #"is \"([^\"]+)\", its component says \"([^\"]+)\"" what)] (seen/same-family? rules a b))))]
     (reduce
      (fn [total {:keys [name objects] :as page}]
        (let [c    (ctn/make-container page :page)
              ref  (memoize (fn [id] (try (ctf/find-ref-shape file c libs (get objects id) :include-deleted? true :with-context? true) (catch :default _ nil))))
-             room (fn [s] (when-let [r (ref (:parent-id s))] (copies/room file c libs s r)))
+             room (fn [s] (when-let [r (ref (:parent-id s))] (seen/room file c libs s r)))
              path (fn [s copy] (loop [p s out ()] (if (or (nil? p) (= (:id p) copy)) (str/join " > " out) (recur (get objects (:parent-id p)) (cons (:name p) out)))))
              board (fn [s] (loop [p s] (if (or (nil? p) (= (:parent-id p) uuid/zero)) (:name p) (recur (get objects (:parent-id p))))))
              walk (fn walk [total id copy]
@@ -126,25 +149,24 @@
                         (reduce #(walk %1 %2 nil) (update total :layers inc) (:shapes s))
                         (let [swapped? (some? (ctk/get-swap-slot s)) root? (nil? copy) copy (or copy id)
                               place (when swapped? (room s))
-                              comp  (when swapped? (copies/component-of libs s))
+                              comp  (when swapped? (seen/component-of libs s))
                               m     (if-not swapped? (when-let [m (ref id)] (with-gap file c libs s m)) (when comp (ctf/get-component-root (get-in libs [(:component-file s) :data]) comp)))
                               total (-> total (update :layers inc) (cond-> root? (update :copies inc)))
                               total (reduce #(update-in %1 [:content %2] (fnil inc 0)) total (own-content s (if swapped? place m)))
                               up    (get objects (:parent-id s))
-                              free  (copies/free-attributes (copies/chosen libs s m))
                               hug?  (fn [k] (when-let [q (get {:width-mode :layout-item-h-sizing :height-mode :layout-item-v-sizing} k)]
                                               (and (= copy (:id up)) (= :auto (q up)) (= :fill (q m)) (not= :auto (q (ref copy))))))
-                              say   (fn [t k what] (if (or (hug? k) (contains? (get declared (str id)) k) (contains? free k)) (update-in t [:content :declared] (fnil inc 0))
-                                                       (update t :faults conj {:kind :own :attr k :id (str id) :page name :board (board s) :copy (:name (get objects copy)) :copy-id (str copy) :name (path s copy) :what what})))]
+                              say   (fn [t k what & [want own]] (if (or (hug? k) (contains? (get declared (str id)) k) (contains? (seen/free-attributes (seen/chosen libs s m)) k) (rule? (:name (seen/component-of libs s)) (path s copy) k what)) (update-in t [:content :declared] (fnil inc 0))
+                                                       (update t :faults conj {:kind :own :attr k :id (str id) :page name :board (board s) :copy (:name (get objects copy)) :copy-id (str copy) :name (path s copy) :what what :want want :take own})))]
                           (cond
                             (nil? m) (say total :lost "its component has no such layer")
                             (and swapped? (nil? place)) (reduce #(walk %1 %2 copy) total (:shapes s))
                             :else
                             (let [mbox (if swapped? (:objects (ctf/get-component-page (get-in libs [(:component-file s) :data]) comp)) (get-in (meta m) [:container :objects]))
-                                  drawn? (and swapped? (copies/as-it-is? libs s))
+                                  drawn? (and swapped? (seen/as-it-is? libs s rules))
                                   total (if drawn? total
-                                            (reduce (fn [t [k [a b]]] (say t k (str (clojure.core/name k) " is " (pr-str a) ", its component says " (pr-str b)))) total
-                                                    (against {:s s :m m :place (or place m) :given (when swapped? (copies/given-axes libs place)) :root? root? :swapped? swapped? :parent (get objects (:parent-id s)) :mparent (get mbox (:parent-id m))})))
+                                            (reduce (fn [t [k [a b]]] (say t k (str (clojure.core/name k) " is " (pr-str a) ", its component says " (pr-str b)) b (as-component k b m (or place m) swapped? (not (or root? swapped? (:layout (get objects (:parent-id s)))))))) total
+                                                    (against {:s s :m m :place (or place m) :given (when swapped? (seen/given-axes libs place)) :root? root? :swapped? swapped? :parent (get objects (:parent-id s)) :mparent (get mbox (:parent-id m))})))
                                   kids  (:shapes s)
                                   total (cond drawn? total
                                               (not= (count kids) (count (:shapes m))) (say total :layers (str (count kids) " layers, its component has " (count (:shapes m))))
@@ -152,13 +174,21 @@
                                                       (if (or (= at (vec (:shapes m))) (some nil? at)) total (say total :order "its pieces are in another order"))))]
                               (if drawn? total (reduce #(walk %1 %2 copy) total kids))))))))
              ;; every drawing, also inside the icons that wear what their place gives them: is it painted where its box is?
-             drawings (fn [total] (reduce (fn [t s] (if-let [[x y] (when (and (= :path (:type s)) (:shape-ref s)) (copies/drawing-off s (ref (:id s))))]
+             drawings (fn [total] (reduce (fn [t s] (if-let [[x y] (when (and (= :path (:type s)) (:shape-ref s)) (seen/drawing-off s (ref (:id s))))]
                                                       (if (or (> (abs x) 0.5) (> (abs y) 0.5))
                                                         (let [top (loop [p s h s] (if (or (nil? p) (= (:id p) uuid/zero)) h (recur (get objects (:parent-id p)) (if (:shape-ref p) p h))))]
-                                                          (update t :faults conj {:kind :own :attr :drawing :id (str (:id s)) :page name :board (board s) :copy (:name top) :copy-id (str (:id top)) :name (path s (:id top))
+                                                          (update t :faults conj {:kind :own :attr :drawing :id (str (:id s)) :page name :board (board s) :copy (:name top) :copy-id (str (:id top)) :name (path s (:id top)) :take {:drawing [x y]}
                                                                                   :what (str "its drawing is painted " (tidy x) ", " (tidy y) " away from its box")}))
                                                         t) t))
-                                          total (vals objects)))]
-         (drawings (reduce #(walk %1 %2 nil) total (:shapes (get objects uuid/zero))))))
+                                          total (vals objects)))
+             ;; what goes with the size of its frame, also inside the drawings: a photo of 20 with a drawing of 600 is not right
+             scales (fn [total] (reduce (fn [t s] (if-let [to (seen/out-of-scale objects s (fn [s] (if (ctk/get-swap-slot s) (room s) (ref (:id s)))))]
+                                                    (let [top (loop [p s h s] (if (or (nil? p) (= (:id p) uuid/zero)) h (recur (get objects (:parent-id p)) (if (:shape-ref p) p h)))) is (:selrect s)
+                                                          box (fn [b] (str (tidy (:width b)) "x" (tidy (:height b)) " at " (tidy (- (:x b) (:x (:selrect (get objects (:parent-id s)))))) ", " (tidy (- (:y b) (:y (:selrect (get objects (:parent-id s))))))))]
+                                                      (update t :faults conj {:kind :own :attr :scale :id (str (:id s)) :page name :board (board s) :copy (:name top) :copy-id (str (:id top)) :name (path s (:id top))
+                                                                              :what (str "it is " (box is) " in its frame; with the size of the frame it goes " (box to))}))
+                                                    t))
+                                        total (vals objects)))]
+         (scales (drawings (reduce #(walk %1 %2 nil) total (:shapes (get objects uuid/zero)))))))
      {:copies 0 :layers 0 :content {} :faults []}
      (vals (get-in file [:data :pages-index])))))

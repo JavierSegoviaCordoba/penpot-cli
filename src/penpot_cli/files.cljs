@@ -3,6 +3,8 @@
   (:require
    [app.common.transit :as t]
    [app.common.uuid :as uuid]
+   [penpot-cli.design :as design]
+   [penpot-cli.disk :as disk]
    [penpot-cli.server :as server]
    [promesa.core :as p]))
 
@@ -71,8 +73,8 @@
 (defn seems-free! "What is known without asking again: it says no before doing work that could not be saved." [{:keys [id name]}]
   (when (some-> (watch-file! id) :others deref seq) (check-free! {:id id :name name})))
 
-;; Files stay in memory. Before using one, its number of changes on the server is asked (some ms);
-;; it is read again only when somebody else saved it.
+;; Files stay in memory, and on disk for the page processes. Before using one, its number of changes on the server is asked (some ms);
+;; it is read again only when somebody else saved it. The ones of a folder are read again when they are written again.
 (defonce in-memory (atom {}))
 
 (defonce font-variants (atom {}))
@@ -86,19 +88,22 @@
   [id]
   (let [l (conj (into [] (remove #{id}) @recent) id) old (drop-last most-files l)]
     (reset! recent (vec (take-last most-files l)))
-    (doseq [o old] (swap! in-memory dissoc o) (some-> (get @watchers o) :ws (.close)))))
+    (doseq [o old] (swap! in-memory dissoc o) (disk/forget! o) (some-> (get @watchers o) :ws (.close)))))
+
+(defonce ^:private stamps (atom {}))
+(defn- same? "Whether what is in memory is what there is now." [{:keys [id project-id revn vern]}]
+  (if design/folder
+    (= (get @stamps id) (design/stamp design/folder))
+    (p/let [rows (server/rpc "get-project-files" {:project-id project-id}) row (first (filter #(= id (:id %)) rows))] (= [revn vern] [(:revn row) (:vern row)]))))
 
 (defn read-file [id]
   (forget-old! id)
   (watch-file! id)
-  (p/let [old  (get @in-memory id)
-          rows (when old (server/rpc "get-project-files" {:project-id (:project-id old)}))
-          row  (first (filter #(= id (:id %)) rows))]
-    (if (and old (= (:revn old) (:revn row)) (= (:vern old) (:vern row)))
-      old
-      (p/let [file (server/rpc "get-file" {:id id}) vs (server/rpc "get-font-variants" {:file-id id})]
+  (p/let [old (get @in-memory id) same (when old (same? old))]
+    (if same old
+      (p/let [{:keys [text file]} (server/file-text id) vs (server/rpc "get-font-variants" {:file-id id})]
         (swap! font-variants assoc id (vec vs))
-        (let [file (plain file)] (swap! in-memory assoc id file) file)))))
+        (let [now (plain file)] (when design/folder (swap! stamps assoc id (design/stamp design/folder))) (disk/put! id (:data now) text) (swap! in-memory assoc id now) now)))))
 
 (defn row-of [{:keys [id project-id]}] (p/fmap (fn [l] (first (filter #(= id (:id %)) l))) (server/rpc "get-project-files" {:project-id project-id})))
 

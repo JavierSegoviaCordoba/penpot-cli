@@ -1,5 +1,6 @@
 ;; A save that is too big goes in parts. Each part is a set of whole boards (a board and everything inside), small enough, and leaves a file that is
 ;; right for Penpot by itself. The parts one after another give exactly what the whole gives.
+;; A board that alone is bigger than that is cut inside, by its sections. One change that is bigger goes alone.
 (ns penpot-cli.parts
   (:require
    [app.common.files.changes :as ch]
@@ -33,22 +34,62 @@
         at    (memoize (fn [page] (into {} (map-indexed (fn [i id] [id i])) (distinct (mapcat #(get-in % [:pages-index page :objects uuid/zero :shapes]) [after before])))))]
     (sort-by (fn [[k _]] (cond (= k :first) [-1 0] (= k :file) [1e9 0] :else (let [[page b] k] [(get pages page 1e8) (if (= b :page) 1e9 (get (at page) b 1e8))]))) units)))
 
+(defn- unit-of [rows] (let [l (mapv :c (sort-by :n rows))] {:changes l :size (js/Buffer.byteLength (t/encode-str l))}))
+
 (defn units
   "The changes in pieces that cannot be cut: [{:changes :size}], in the order they are sent."
   [before after changes]
-  (let [rows (mapv (fn [c] (let [p (places before after c)] {:c c :in (if (seq p) p [:file])})) changes)
+  (let [rows (into [] (map-indexed (fn [n c] (let [p (places before after c)] {:n n :c c :in (if (seq p) p [:file])}))) changes)
         up   (reduce (fn [up {:keys [in]}] (join up in)) {} rows)]
     (->> (group-by #(find-root up (first (:in %))) rows)
          (in-order before after)
-         (mapv (fn [[_ rows]] (let [l (mapv :c rows)] {:changes l :size (js/Buffer.byteLength (t/encode-str l))}))))))
+         (mapv (fn [[_ rows]] (unit-of rows))))))
+
+(defn- way "The layers from the board of the page down to this one, both counted." [objs id]
+  (loop [id id out () n 0]
+    (if (or (= id uuid/zero) (not (contains? objs id)) (> n 500)) (vec out) (recur (:parent-id (get objs id)) (cons id out) (inc n)))))
+
+(defn- section-places
+  "Where a change belongs inside a board that is cut: the layer at `depth` that has it inside or, for the layers above, :start (they are made before
+  what goes inside) and :end (their size and the order of what they have, when it is all there)."
+  [before after depth {:keys [type page-id id] :as change}]
+  (let [objs  (fn [data page-id] (get-in data [:pages-index page-id :objects]))
+        above (if (contains? #{:add-obj :add-component} type) :start :end)
+        of    (fn [page-id id]
+                (into [] (comp (mapcat (fn [data]
+                                         (let [o (objs data page-id) l (way o id)]
+                                           (cond (empty? l) nil
+                                                 (<= (count l) depth) [above]
+                                                 :else (let [top (nth l depth) p (get o (:parent-id (get o top)))]
+                                                         ;; in a copy, the layer that goes and the one that comes in its place are one thing
+                                                         (cond-> [top] (and (:shape-ref p) (not= (contains? (objs before page-id) top) (contains? (objs after page-id) top))) (conj [:swap (:id p)])))))))
+                               (distinct))
+                      [before after]))]
+    (case type
+      (:mod-obj :add-obj :del-obj) (of page-id id)
+      (:add-component :mod-component :del-component :restore-component :purge-component)
+      (some (fn [data] (let [c (get-in data [:components id])] (not-empty (of (:main-instance-page c) (:main-instance-id c))))) [after before])
+      nil)))
+
+(defn- sections "The changes of a board that is too big, section by section." [before after changes depth]
+  (let [rows (into [] (map-indexed (fn [n c] {:n n :c c :in (or (seq (section-places before after depth c)) [:end])})) changes)
+        up   (reduce (fn [up {:keys [in]}] (join up in)) {} rows)
+        root #(find-root up (first (:in %))) start (find-root up :start) end (find-root up :end)]
+    (->> (group-by root rows)
+         (sort-by (fn [[k rows]] [(cond (= k start) 0 (= k end) 2 :else 1) (:n (first rows))]))
+         (mapv (fn [[_ rows]] (unit-of rows))))))
+
+(defn- small-enough [before after limit depth u]
+  (if (or (<= (:size u) limit) (> depth 40) (= 1 (count (:changes u)))) [u]
+      (into [] (mapcat #(small-enough before after limit (inc depth) %)) (sections before after (:changes u) depth))))
 
 (defn split
-  "Lists of changes, none bigger than `most` bytes unless one piece alone is."
-  [before after changes most]
+  "Lists of changes, none bigger than `most` bytes unless one change alone is. A board bigger than that is cut into its sections."
+  [before after changes most & [limit]]
   (let [[out now] (reduce (fn [[out now] u]
                             (if (and now (> (+ (:size now) (:size u)) most)) [(conj out now) u]
                                 [out (if now {:changes (into (:changes now) (:changes u)) :size (+ (:size now) (:size u))} u)]))
-                          [[] nil] (units before after changes))]
+                          [[] nil] (into [] (mapcat #(small-enough before after (or limit most) 1 %)) (units before after changes)))]
     (mapv :changes (cond-> out now (conj now)))))
 
 (defn- faults [file libs changes] (into {} (map (fn [e] [[(:code e) (:page-id e) (:shape-id e)] e])) (cfv/validate-file-affected file libs changes)))

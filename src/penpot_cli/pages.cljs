@@ -1,0 +1,67 @@
+;; The page processes: each one opens one file as the page of Penpot does (worker.cljs). As many at once as this computer has memory for, always one at least.
+(ns penpot-cli.pages
+  (:refer-clojure :exclude [run!])
+  (:require
+   ["node:child_process" :as cp]
+   ["node:fs" :as fs]
+   ["node:os" :as os]
+   ["node:path" :as path]
+   [app.common.transit :as t]
+   [penpot-cli.disk :as disk]
+   [promesa.core :as p]))
+
+(def ^:private env (.. js/process -env))
+(def ^:private code (or (.-PENPOT_CLI_WORKER env) (path/join (path/dirname (aget (.-argv js/process) 1)) "page.js")))
+(def ^:private cores (let [n (js/parseInt (or (.-PENPOT_CLI_PAGES env) ""))] (if (pos? n) n (max 1 (quot (.-length (os/cpus)) 2)))))
+
+(defn- start! []
+  (let [child (cp/fork code #js [] #js {:execArgv #js ["--max-old-space-size=12288"] :windowsHide true :env env
+                                        :stdio #js ["ignore" "ignore" (if (.-DEBUG env) "inherit" "ignore") "ipc"]})]
+    (.on child "error" (fn [_] nil))
+    ;; Windows leaves a program without a window on its slow cores (cli/full-speed.mjs)
+    (when-let [lines (and (= "win32" (.-platform js/process)) (.-PENPOT_CLI_FULL_SPEED env))]
+      (.unref (.on (cp/spawn "powershell" #js ["-NoProfile" "-NonInteractive" "-Command" (.replace lines "PID" (str (.-pid child)))] #js {:stdio "ignore" :windowsHide true}) "error" (fn [_] nil))))
+    child))
+
+(defonce ^:private spare (atom nil)) ;; one that has its renderer ready, so that a small change does not wait for it
+(defn ready! "Leaves one page process ready." []
+  (when-not @spare (let [c (start!)] (reset! spare c) (.once c "exit" (fn [] (when (identical? c @spare) (reset! spare nil)))))))
+(defn- take-one! [] (let [c @spare] (reset! spare nil) (if (and c (.-connected c)) c (start!))))
+
+(defonce ^:private busy (atom 0))
+(defn run!
+  "Gives a task to a page process. Resolves to its answer, or to {:failed why :stack}: a process that ends by itself is an answer too."
+  [task]
+  (swap! busy inc)
+  (let [out (disk/fresh "answer")]
+    (p/create (fn [ok _]
+                (let [^js c (take-one!) done (volatile! false)
+                      end (fn [v] (when-not @done (vreset! done true) (disk/drop! out)
+                                               (when (zero? (swap! busy dec)) (js/setTimeout #(when (zero? @busy) (ready!)) 200)) (ok v)))]
+                  (.once c "message" (fn [^js m] (end (if (.-failed m) {:failed (.-failed m) :stack (.-stack m)}
+                                                          (try (t/decode-str (fs/readFileSync out "utf8")) (catch :default e {:failed (str "its answer cannot be read: " (ex-message e))}))))))
+                  (.once c "exit" (fn [n s] (js/setTimeout #(end {:failed (str "the page process ended in the middle (" (or s n) ")")}) 50)))
+                  (.send c (clj->js (assoc task :out out) :keyword-fn (fn [k] (subs (str k) 1)))))))))
+
+;; --- memory
+
+(defonce ^:private used (atom {})) ;; file -> bytes that its process had at the end, the last time
+(defn used! [id mb] (when mb (swap! used assoc id (* mb 1e6))))
+(defn needs "How much memory the process of a file will take." [id with] (or (some-> (get @used id) (* 1.2)) (+ 1.5e9 (* 30 (reduce + (map disk/bytes-of (cons id with)))))))
+
+(defonce ^:private promised (atom {:at 0 :free js/Infinity}))
+(defn- free-memory
+  "Windows also ends a program when the memory that it has promised to all of them is over, long before the real one is: the smaller of both."
+  []
+  (if (not= "win32" (.-platform js/process)) (p/resolved (os/freemem))
+      (p/let [free (if (< (- (js/Date.now) (:at @promised)) 5000) (:free @promised)
+                       (p/create (fn [ok _] (cp/execFile "powershell" #js ["-NoProfile" "-Command" "(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory"] #js {:windowsHide true :timeout 8000}
+                                                         (fn [e out] (let [kb (js/parseFloat out) v (if (or e (js/isNaN kb)) js/Infinity (* 1024 kb))] (reset! promised {:at (js/Date.now) :free v}) (ok v)))))))]
+        (min free (os/freemem)))))
+
+(defn room?
+  "Whether one more fits. `running`: [{:need :at}]; the ones that have just started have not taken theirs yet."
+  [running need]
+  (cond (empty? running) (p/resolved true)
+        (>= (count running) cores) (p/resolved false)
+        :else (p/let [free (free-memory)] (> (- free (reduce + (keep (fn [{:keys [need at]}] (when (< (- (js/Date.now) at) 40000) need)) running))) (+ need 6e9)))))

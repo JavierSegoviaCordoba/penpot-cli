@@ -1,8 +1,7 @@
-;; The changes asked by hand, written as the page writes them (frontend/src/app/main/data/workspace: shapes, shape_layout,
-;; transforms, tokens/application, colors). Every step is one `update-shapes` of the page: it decides which tokens are
-;; dropped and what is marked as changed in a copy.
-(ns penpot-cli.edit
+;; The values of the tokens and the fonts, which layers have an old one, and a page in memory with the values of another theme (for the pictures).
+(ns penpot-cli.values
   (:require
+   [beicon.v2.core :as rx]
    [app.common.data :as d]
    [app.common.files.changes-builder :as pcb]
    [app.common.files.helpers :as cfh]
@@ -24,8 +23,155 @@
    [app.main.data.tinycolor :as tinycolor]
    [clojure.set :as set]
    [cuerdas.core :as str]
-   [penpot-page.attributes :as page]
    [promesa.core :as p]))
+
+;; --- copied from the page
+
+(defn fix-parent-sizing
+  [parent objects ids-set changes]
+
+  (let [auto-width? (ctl/auto-width? parent)
+        auto-height? (ctl/auto-height? parent)
+        grid? (ctl/grid-layout? parent)
+        col? (and (not grid?) (ctl/col? parent))
+        row? (and (not grid?) (ctl/row? parent))
+
+        all-children
+        (->> parent :shapes
+             (map (d/getf objects))
+             (map (fn [shape]
+                    (if (contains? ids-set (:id shape))
+                      (d/deep-merge shape changes)
+                      shape)))
+             (remove ctl/position-absolute?))]
+
+    (cond-> parent
+      ;; Grid layout and parent is hug if any children is fill on that axis
+      ;; change parent to fixed
+      (and grid? auto-width? (some ctl/fill-width? all-children))
+      (assoc :layout-item-h-sizing :fix)
+
+      (and grid? auto-height? (some ctl/fill-height? all-children))
+      (assoc :layout-item-v-sizing :fix)
+
+      ;; Col layout and parent is hug-width if all children are fill-width
+      ;; change parent to fixed
+      (and col? auto-width? (every? ctl/fill-width? all-children))
+      (assoc :layout-item-h-sizing :fix)
+
+      ;; Col layout and parent is hug-height if any children is fill-height
+      ;; change parent to fixed
+      (and col? auto-height? (some ctl/fill-height? all-children))
+      (assoc :layout-item-v-sizing :fix)
+
+      ;; Row layout and parent is hug-width if any children is fill-width
+      ;; change parent to fixed
+      (and row? auto-width? (some ctl/fill-width? all-children))
+      (assoc :layout-item-h-sizing :fix)
+
+      ;; Row layout and parent is hug-height if all children are fill-height
+      ;; change parent to fixed
+      (and row? auto-height? (every? ctl/fill-height? all-children))
+      (assoc :layout-item-v-sizing :fix))))
+
+(defn update-shape-layout
+  "Patch the layout attributes of `shape` with `changes`. A padding always
+  keeps its four sides: after patching, a missing or nil side becomes 0."
+  [shape changes]
+  (let [shape (d/patch-object shape changes)]
+    (cond-> shape
+      (map? (:layout-padding shape))
+      (update :layout-padding #(merge {:p1 0 :p2 0 :p3 0 :p4 0}
+                                      (d/without-nils %))))))
+
+(def ^:private stroke-style-attrs
+  [:stroke-style
+   :stroke-alignment
+   :stroke-width
+   :stroke-dash
+   :stroke-gap
+   :stroke-width-top
+   :stroke-width-right
+   :stroke-width-bottom
+   :stroke-width-left
+   :stroke-cap-start
+   :stroke-cap-end
+   :hidden])
+
+(defn- build-stroke-style-attrs
+  [stroke]
+  (let [attrs (select-keys stroke stroke-style-attrs)]
+    (cond-> attrs
+      (not (contains? attrs :stroke-width))
+      (assoc :stroke-width 1)
+
+      (not (contains? attrs :stroke-style))
+      (assoc :stroke-style :solid)
+
+      (not (contains? attrs :stroke-alignment))
+      (assoc :stroke-alignment :inner)
+
+      :always
+      (d/without-nils))))
+
+(defn update-shape-stroke-color
+  "Given a shape, update color attributes on the stroke on the specified
+  `position`; if no stroke is found a new empty stroke is created."
+  [shape position color]
+  (update shape :strokes
+          (fn [strokes]
+            (let [stroke (if (nil? strokes)
+                           (build-stroke-style-attrs nil)
+                           (build-stroke-style-attrs (get strokes position)))
+                  stroke (cond-> (build-stroke-style-attrs stroke)
+                           (contains? color :color)
+                           (assoc :stroke-color (:color color))
+
+                           (contains? color :ref-id)
+                           (assoc :stroke-color-ref-id (:ref-id color))
+
+                           (contains? color :ref-file)
+                           (assoc :stroke-color-ref-file (:ref-file color))
+
+                           (contains? color :gradient)
+                           (assoc :stroke-color-gradient (:gradient color))
+
+                           (contains? color :opacity)
+                           (assoc :stroke-opacity (:opacity color))
+
+                           (contains? color :image)
+                           (assoc :stroke-image (:image color))
+
+                           :always
+                           (d/without-nils))]
+              (if (nil? strokes)
+                [stroke]
+                (assoc strokes position stroke))))))
+
+(defn value->color
+  "Transform a token color value into penpot color data structure"
+  [color]
+  (when-let [tc (tinycolor/valid-color color)]
+    (let [hex (tinycolor/->hex-string tc)
+          opacity (tinycolor/alpha tc)]
+      {:color hex :opacity opacity})))
+
+(defn value->shadow
+  "Transform a token shadow value into penpot shadow data structure"
+  [value]
+  (mapv (fn [{:keys [offset-x offset-y blur spread color inset]}]
+          {:id (random-uuid)
+           :hidden false
+           :offset-x offset-x
+           :offset-y offset-y
+           :blur (cond-> blur (number? blur) (max 0))
+           :color (value->color color)
+           :spread spread
+           :style
+           (case inset
+             true :inner-shadow
+             :drop-shadow)})
+        value))
 
 ;; --- one step
 
@@ -36,27 +182,8 @@
    (let [changes (cls/generate-update-shapes (pcb/empty-changes nil page-id) (vec ids) f objects (or opts {}))]
      (-> st (assoc :objects (pcb/lookup-objects changes)) (update :redo into (:redo-changes changes))))))
 
-(defn frames [st ids] (update st :frames into (mapcat (fn [id] [id (get-in st [:objects id :parent-id])])) ids))
-
-(defn set-text [st id text]
-  (when-not (cfh/text-shape? (get-in st [:objects id])) (throw (ex-info (str "not a text: " id) {})))
-  (step st [id] #(update % :content txt/change-text text)))
-
-(defn set-hidden [st id hidden]
-  (let [parent (get-in st [:objects id :parent-id])
-        st     (step st [id] #(assoc % :hidden hidden) {:attrs #{:blocked :hidden}})
-        objs   (:objects st)]
-    ;; `fix-hug-parents-sizing`: a parent whose last seen child goes away keeps its size.
-    (step st [parent]
-          (fn [{:keys [id shapes] :as p}]
-            (if (seq (remove (partial ctl/position-absolute? objs) shapes))
-              (cond-> p
-                (ctl/change-h-sizing? id objs shapes) (assoc :layout-item-h-sizing :fix)
-                (ctl/change-v-sizing? id objs shapes) (assoc :layout-item-v-sizing :fix))
-              p)))))
-
 (defn set-layout [st id changes opts]
-  (step st [id] #(page/update-shape-layout % changes)
+  (step st [id] #(update-shape-layout % changes)
         (cond-> opts (seq (:layout-padding changes)) (assoc :changed-sub-attr (set (keys (:layout-padding changes)))))))
 
 (defn set-layout-child [{:keys [objects] :as st} id attrs opts]
@@ -64,7 +191,7 @@
                  (cond-> opts (seq (:layout-item-margin attrs)) (assoc :changed-sub-attr (set (keys (:layout-item-margin attrs))))))
         st (step st (get-in objects [id :shapes]) (partial ctl/fix-child-sizing objects attrs) opts)]
     (step st [(get-in objects [id :parent-id])]
-          (fn [parent objects] (cond-> (page/fix-parent-sizing parent objects #{id} attrs) (ctl/grid-layout? parent) (ctl/assign-cells objects)))
+          (fn [parent objects] (cond-> (fix-parent-sizing parent objects #{id} attrs) (ctl/grid-layout? parent) (ctl/assign-cells objects)))
           (merge opts {:with-objects? true}))))
 
 (defn set-size [st id {:keys [width height touch?]}]
@@ -76,27 +203,16 @@
                :modifiers (ctm/resize-modifiers (gpt/point (/ (or width w) w) (/ (or height h) h)) (first (:points shape))
                                                 (:transform shape (gmt/matrix)) (:transform-inverse shape (gmt/matrix)))})))
 
-(defn resize-by-hand
-  "`resize` of the plugins: a layer that fills or hugs becomes fixed first."
-  [{:keys [objects] :as st} id size]
-  (let [shape (get objects id)
-        layout? (or (ctl/any-layout-immediate-child? objects shape) (ctl/any-layout? shape))
-        sizing (cond-> {}
-                 (and layout? (:width size) (not= (:layout-item-h-sizing shape) :fix)) (assoc :layout-item-h-sizing :fix)
-                 (and layout? (:height size) (not= (:layout-item-v-sizing shape) :fix)) (assoc :layout-item-v-sizing :fix))]
-    (-> (cond-> st (seq sizing) (set-layout id sizing nil))
-        (set-size id (assoc size :touch? true)))))
-
 ;; --- tokens
 
 (defn token-values
-  "All the active tokens of `file` with their values, as the page resolves them (Style Dictionary)."
+  "All the active tokens of `file` with their values, as the page resolves them (Style Dictionary). A promise."
   [file source]
   (let [data   (:data file)
         lib    (cfo/get-tokens-lib (:data source))
         status (cfo/get-tokens-status data)]
     (when-not (and lib status) (throw (ex-info "the file has no tokens" {})))
-    (sd/resolve-tokens (cfo/get-tokens-in-active-sets status lib))))
+    (p/create (fn [ok no] (->> (sd/resolve-tokens (cfo/get-tokens-in-active-sets status lib)) (rx/take 1) (rx/subs! ok no))))))
 
 (defn- installed-fonts
   "Family -> font, of all the fonts that the page offers: its own one, the ones of Google and the ones of the team (`fonts-fetched` of the page)."
@@ -155,19 +271,19 @@
         shape (get-in st [:objects id])]
     (cond-> st
       (has? #{:fill})
-      (step [id] (let [c (or (page/value->color value) (throw (ex-info (str "not a colour: " value) {})))
+      (step [id] (let [c (or (value->color value) (throw (ex-info (str "not a colour: " value) {})))
                        fill {:fill-color (:color c) :fill-opacity (:opacity c)}
                        put  (fn [x] (update x :fills types.fills/assoc 0 fill))]
                    (if (cfh/text-shape? shape)
                      (fn [s] (-> s (dissoc :fills) (d/update-when :content #(txt/transform-nodes (some-fn txt/is-text-node? txt/is-paragraph-node?) put %))))
                      put)) opts)
-      (has? #{:stroke-color}) (step [id] #(page/update-shape-stroke-color % 0 (page/value->color value)) (assoc opts :changed-sub-attr [:stroke-color]))
+      (has? #{:stroke-color}) (step [id] #(update-shape-stroke-color % 0 (value->color value)) (assoc opts :changed-sub-attr [:stroke-color]))
       (has? ctt/border-radius-keys) (step [id] #(ctsr/set-radius-for-corners % (set/intersection attrs ctt/border-radius-keys) pos) (assoc opts :attrs ctt/border-radius-keys))
       (has? ctt/stroke-width-keys)
       (step [id] (fn [s] (let [side (stroke/materialize-stroke-side-widths (first (:strokes s)) (set/intersection attrs ctt/stroke-width-keys) pos)]
                            (if (seq (:strokes s)) (update s :strokes #(into [side] (rest %))) (assoc s :strokes [side])))) (assoc opts :attrs [:strokes]))
       (has? ctt/opacity-keys) (step [id] #(assoc % :opacity value) opts)
-      (has? ctt/shadow-keys) (step [id] #(assoc % :shadow (page/value->shadow value)) (assoc opts :attrs [:shadow]))
+      (has? ctt/shadow-keys) (step [id] #(assoc % :shadow (value->shadow value)) (assoc opts :attrs [:shadow]))
       (has? #{:p1 :p2 :p3 :p4}) (set-layout id {:layout-padding (zipmap (set/intersection attrs #{:p1 :p2 :p3 :p4}) (repeat pos))} opts)
       (has? #{:m1 :m2 :m3 :m4}) (set-layout id {:layout-item-margin (zipmap (set/intersection attrs #{:m1 :m2 :m3 :m4}) (repeat value))} opts)
       (has? #{:row-gap :column-gap}) (set-layout id {:layout-gap (zipmap (set/intersection attrs #{:row-gap :column-gap}) (repeat pos))} opts)
@@ -182,7 +298,9 @@
 
 (defn- close? [a b] (let [n #(cond (number? %) % (and (string? %) (re-matches #"-?[0-9.]+(px)?" %)) (js/parseFloat %) :else nil) x (n a) y (n b)]
                       (if (and x y) (< (abs (- x y)) 0.051) (= (some-> a clj->js str str/lower) (some-> b clj->js str str/lower)))))
-(defn- painted? [value fill] (let [c (page/value->color value)] (or (nil? c) (and (close? (:color c) (:fill-color fill)) (close? (or (:opacity c) 1) (or (:fill-opacity fill) 1))))))
+
+(defn- painted? [value fill] (let [c (value->color value)] (or (nil? c) (and (close? (:color c) (:fill-color fill)) (close? (or (:opacity c) 1) (or (:fill-opacity fill) 1))))))
+
 (def ^:private font-attrs-of [:font-size :font-family :font-weight :font-style :letter-spacing :line-height :text-transform :text-decoration])
 
 (defn stale
@@ -202,7 +320,7 @@
                                (:row-gap :column-gap) (close? v (get-in shape [:layout-gap attr] 0))
                                :width (or (not (fixed? :layout-item-h-sizing)) (< (abs (- v (:width shape))) 0.5)) :height (or (not (fixed? :layout-item-v-sizing)) (< (abs (- v (:height shape))) 0.5))
                                :stroke-width (close? v (:stroke-width (first (:strokes shape))))
-                               :shadow (let [part (fn [l] (mapv (fn [x] (update (select-keys x [:style :offset-x :offset-y :blur :spread]) :color (juxt :color :opacity)) ) l)) a (map part [(page/value->shadow v)]) b (map part [(:shadow shape)])]
+                               :shadow (let [part (fn [l] (mapv (fn [x] (update (select-keys x [:style :offset-x :offset-y :blur :spread]) :color (juxt :color :opacity)) ) l)) a (map part [(value->shadow v)]) b (map part [(:shadow shape)])]
                                          (and (= (count (first a)) (count (first b))) (every? true? (map (fn [x y] (and (every? #(close? (get x %) (get y %)) [:style :offset-x :offset-y :blur :spread]) (every? true? (map close? (:color x) (:color y))))) (first a) (first b)))))
                                :typography (looks v)
                                (:font-size :font-family :font-weight :letter-spacing :line-height :text-case :text-decoration) (looks {attr v})
@@ -210,19 +328,8 @@
                     (when-not ok attr))))
           (:applied-tokens shape))))
 
-(defn set-token [st id name attrs tokens fonts]
-  (let [token (or (get tokens name) (throw (ex-info (str "refused: no active token " name) {})))
-        value (:resolved-value token)
-        attrs (set (map keyword attrs))
-        gone  (cond (ctt/typography-token-keys (:type token)) ctt/typography-keys (ctt/typography-keys (:type token)) ctt/typography-token-keys)]
-    (when (or (nil? value) (seq (:errors token))) (throw (ex-info (str "refused: token without a value: " name) {})))
-    (when-not (ctt/any-appliable-attr-for-shape? attrs (get-in st [:objects id :type]) (get-in st [:objects id :layout]))
-      (throw (ex-info (str name " cannot be used there: " attrs) {})))
-    (-> st
-        (step [id] (fn [s] (cond-> s
-                             gone (update :applied-tokens #(apply dissoc % gone))
-                             :always (update :applied-tokens merge (cfo/attributes-map attrs token)))))
-        (put-value id (:type token) value attrs fonts))))
+(defn- in-order "The tokens of a layer, always in the same order: a typography first, as a token of only its size goes over it." [applied]
+  (sort-by (fn [[_ attrs]] (let [l (sort (map (comp name key) attrs))] [(if (some #{"typography"} l) 0 1) (first l)])) (group-by val applied)))
 
 (defn with-values
   "The layers `ids` with the value that each of their tokens has in `tokens`, only where it is not the one of `was`:
@@ -232,42 +339,14 @@
             (reduce (fn [st [name attrs]]
                       (let [{v :resolved-value type :type} (get tokens name)]
                         (cond-> st (and (some? v) (not= v (:resolved-value (get was name)))) (put-value id type v (into #{} (map key) attrs) fonts))))
-                    st (group-by val (get-in objects [id :applied-tokens]))))
+                    st (in-order (get-in objects [id :applied-tokens]))))
           {:page-id page-id :objects objects :redo [] :frames #{} :resize nil :token-resize nil}
           ids))
 
-(defn drop-tokens [st id attrs]
-  (step st [id] (fn [s] (update s :applied-tokens #(when % (apply dissoc % (map keyword attrs)))))))
+(defn backgrounds "update-canvas-background: the pages whose colour is not the one of its token." [data now]
+  (into [] (keep (fn [[id p]] (let [c (some-> (get-in now [(:background-token p) :resolved-value]) value->color :color)]
+                                (when (and c (not= c (:background p))) {:type :mod-page :id id :background c :background-token (:background-token p)})))) (:pages-index data)))
 
-(defn- keywords [m] (into {} (map (fn [[k v]] [k (cond (string? v) (keyword v) (map? v) (keywords v) :else v)])) m))
-(def ^:private child-keys #{:layout-item-h-sizing :layout-item-v-sizing :layout-item-margin :layout-item-margin-type :layout-item-absolute :layout-item-z-index
-                            :layout-item-align-self :layout-item-min-w :layout-item-max-w :layout-item-min-h :layout-item-max-h})
-
-(def layout-keys
-  "What `layout` may have: the ones compared with the page."
-  #{:layout-padding :layout-gap :layout-item-h-sizing :layout-item-v-sizing :layout-item-margin})
-
-(defn apply-edits
-  "`edits` of one page: {:id :text :hidden :width :height :layout {…} :tokens {name [attributes]} :drop-tokens [attributes]}"
-  [page-id objects edits tokens fonts]
-  (reduce (fn [st {:keys [id text hidden width height layout] :as e}]
-            (when-not (get objects id) (throw (ex-info (str "refused: no layer " id) {})))
-            (let [layout (keywords layout)
-                  ;; As the plugins do: the kind of padding or margin (all sides or in pairs) comes from its values.
-                  shape  (get objects id)
-                  layout (cond-> layout
-                           (:layout-padding layout) (assoc :layout-padding-type (ctl/padding-type-for (merge (:layout-padding shape) (:layout-padding layout))))
-                           (:layout-item-margin layout) (assoc :layout-item-margin-type (ctl/margin-type-for (merge (:layout-item-margin shape) (:layout-item-margin layout)))))
-                  child (select-keys layout child-keys) own (apply dissoc layout child-keys)]
-              (as-> st st
-                (cond-> st
-                  (some? text)     (set-text id text)
-                  (some? hidden)   (set-hidden id hidden)
-                  (seq own)        (set-layout id own nil)
-                  (seq child)      (set-layout-child id child nil)
-                  (seq (:drop-tokens e)) (drop-tokens id (:drop-tokens e)))
-                (reduce (fn [st [name attrs]] (set-token st id (if (keyword? name) (subs (str name) 1) name) attrs tokens fonts)) st (:tokens e))
-                (cond-> st (or width height) (resize-by-hand id (d/without-nils {:width width :height height})))
-                (frames st [id]))))
-          {:page-id page-id :objects objects :redo [] :frames #{} :resize nil :token-resize nil}
-          edits))
+(defn stale-layers "page-id -> ids of the layers with a value that is not the one of their token any more." [data now fonts]
+  (into {} (keep (fn [[page-id {:keys [objects]}]] (let [l (into [] (comp (filter #(seq (:applied-tokens %))) (filter #(seq (stale % now fonts))) (map :id)) (vals objects))] (when (seq l) [page-id l]))))
+        (:pages-index data)))

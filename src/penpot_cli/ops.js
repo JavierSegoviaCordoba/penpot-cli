@@ -1,0 +1,239 @@
+// The operations of `do`, `edit`, `reset`, `switch` and `swap`, each one said with the page's own calls (its plugin API). Nothing is worked out here: the page does it.
+// `penpot` is the plugin API of the page, `ctx` what it does not have (worker.cljs): names, going to another page, and a few events of its panels.
+const no = (...why) => { throw new Error(why.join('')) };
+const known = (e, ...keys) => { const odd = Object.keys(e).filter(k => k !== 'op' && !keys.includes(k)); if (odd.length) no('it does not take ', odd.join(', ')) };
+const camel = k => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+const tidy = e => Object.fromEntries(Object.entries(e).map(([k, v]) => [camel(k), v]));
+const list = v => Array.isArray(v) ? v : [v];
+
+const paint = v => typeof v === 'string' ? { fillColor: v, fillOpacity: 1 } : v.libraryColor ? { ...ctx.color(v.libraryColor, v.library).asFill(), ...(v.opacity !== undefined && { fillOpacity: v.opacity }) } : v;
+// A line can have another thickness at each side, and those ones win: when its thickness is given, they go.
+const sides = ['strokeWidthTop', 'strokeWidthRight', 'strokeWidthBottom', 'strokeWidthLeft', 'strokeWidthType'];
+const without = v => v.strokeWidth === undefined ? v : Object.fromEntries(Object.entries(v).filter(([k]) => !sides.includes(k)));
+const line = v => without(lineOf(v));
+const lineOf = v => v.libraryColor ? { ...ctx.color(v.libraryColor, v.library).asStroke(), ...Object.fromEntries(Object.entries(v).filter(([k]) => !['libraryColor', 'library'].includes(k))) } : v;
+const blur = v => v === null ? null : typeof v === 'number' ? { value: v } : v;
+
+const words = { fontFamily: String, fontWeight: String, fontStyle: String, fontSize: String, lineHeight: String, letterSpacing: String, textTransform: String, textDecoration: String, direction: String, align: String };
+async function style(t, e) { // a text or a part of it; the family first, because the weights are the ones of the family
+  for (const k of Object.keys(words)) if (e[k] !== undefined) { t[k] = words[k](e[k]); if (k === 'fontFamily') await ctx.settle() }
+  if (e.fills) t.fills = e.fills.map(paint);
+}
+
+const plain = { name: 'name', opacity: 'opacity', blocked: 'blocked', proportionLock: 'proportionLock', blendMode: 'blendMode', fixedWhenScrolling: 'fixedWhenScrolling', hidden: 'hidden', growType: 'growType', verticalAlign: 'verticalAlign', flipX: 'flipX', flipY: 'flipY' };
+const settable = new Set([...Object.keys(plain), ...Object.keys(words), 'text', 'runs', 'fills', 'strokes', 'shadows', 'blur', 'backgroundBlur', 'corners', 'clip', 'constraints', 'x', 'y', 'parentX', 'parentY', 'width', 'height', 'rotation', 'tokens', 'dropTokens', 'layout']);
+
+async function set(s, e) {
+  e = tidy(e); const odd = Object.keys(e).filter(k => !settable.has(k)); if (odd.length) no('not supported in set: ', odd.join(', '));
+  if (!Object.keys(e).length) no('no change given');
+  const isText = s.type === 'text', written = ['text', 'runs', 'growType', 'verticalAlign', ...Object.keys(words)].filter(k => e[k] !== undefined);
+  if (written.length && !isText) no(s.name, ' is not a text: ', written.join(', '));
+  if (e.name !== undefined) s.name = e.name;
+  if (e.text !== undefined) { if (typeof e.text !== 'string' || !e.text) no('the text must have letters'); if (s.characters !== e.text) s.characters = e.text }
+  if (e.runs) { if (!e.runs.length || e.runs.some(r => !r.text)) no('each run needs its text'); s.characters = e.runs.map(r => r.text).join('') }
+  if (e.growType) s.growType = e.growType;
+  if (isText) await style(s, e); else if (e.fills) s.fills = e.fills.map(paint);
+  if (e.runs) { let at = 0; for (const { text, ...r } of e.runs) { if (Object.keys(r).length) await style(s.getRange(at, at + text.length), tidy(r)); at += text.length } }
+  if (e.strokes) s.strokes = e.strokes.map(line);
+  if (e.shadows) s.shadows = e.shadows;
+  if (e.blur !== undefined) s.blur = blur(e.blur);
+  if (e.backgroundBlur !== undefined) s.backgroundBlur = blur(e.backgroundBlur);
+  if (Array.isArray(e.corners)) { if (e.corners.length !== 4) no('corners is a number or four numbers'); [s.borderRadiusTopLeft, s.borderRadiusTopRight, s.borderRadiusBottomRight, s.borderRadiusBottomLeft] = e.corners } else if (e.corners !== undefined) s.borderRadius = e.corners;
+  if (e.clip !== undefined) { if (s.type !== 'board') no('clip is only for boards'); s.clipContent = e.clip }
+  if (e.constraints?.h) s.constraintsHorizontal = e.constraints.h;
+  if (e.constraints?.v) s.constraintsVertical = e.constraints.v;
+  for (const [k, to] of Object.entries(plain)) if (!['name', 'growType', 'flipX', 'flipY'].includes(k) && e[k] !== undefined) s[to] = e[k];
+  if (e.dropTokens) ctx.dropTokens(s.id, e.dropTokens);
+  for (const [name, attrs] of Object.entries(e.tokens || {})) { ctx.token(s.id, name, list(attrs)); await ctx.settle() }
+  if (e.layout) { ctx.layout(s.id, e.layout); await ctx.settle() }
+  if (e.width !== undefined || e.height !== undefined) { await ctx.settle(); s.resize(e.width ?? s.width, e.height ?? s.height) }
+  if (e.rotation !== undefined) s.rotation = e.rotation;
+  if (e.flipX !== undefined) s.flipX = e.flipX;
+  if (e.flipY !== undefined) s.flipY = e.flipY;
+  if (['x', 'y', 'parentX', 'parentY'].some(k => e[k] !== undefined)) { await ctx.settle(); for (const k of ['x', 'y', 'parentX', 'parentY']) if (e[k] !== undefined) s[k] = e[k] }
+  await ctx.settle(); const left = ignored(s, e); if (left.length) no('Penpot has not taken it: ', left.join('; '));
+}
+
+// Penpot says nothing when it does not take a value (a width in a text that has the one of its words, a weight that its font does not have): what was
+// asked is read again.
+const number = v => typeof v === 'number' ? v : typeof v === 'string' && /^-?[0-9.]+(px)?$/.test(v) ? parseFloat(v) : null;
+const nothing = v => v === undefined || v === null || v === '' || v === 'none' || v === false || (Array.isArray(v) && !v.length);
+const same = (asked, is) => {
+  if (nothing(asked) && nothing(is)) return true;
+  if (Array.isArray(asked)) return is?.length === asked.length && asked.every((x, i) => same(x, is[i]));
+  if (asked && typeof asked === 'object') return !!is && Object.entries(asked).every(([k, v]) => v === undefined || v === null || typeof v === 'object' || same(v, is[k]));
+  const [a, b] = [number(asked), number(is)]; if (a !== null && b !== null) return Math.abs(a - b) < 0.02;
+  return String(asked).replace(/\s+/g, '').toLowerCase() === String(is).replace(/\s+/g, '').toLowerCase();
+};
+function ignored(s, e) {
+  const out = [], look = (what, asked, is) => { if (!same(asked, is)) out.push(`${what} is ${JSON.stringify(is) ?? 'nothing'} and not ${JSON.stringify(asked)}`) };
+  const given = Object.values(e.tokens || {}).flatMap(list).join(' '); // what a token gives is looked at as a token
+  for (const [k, to] of Object.entries(plain)) if (e[k] !== undefined && !given.includes(k)) look(k, e[k], s[to]);
+  if (e.text !== undefined && !e.runs) look('text', e.text, s.characters);
+  if (e.runs) look('text', e.runs.map(r => r.text).join(''), s.characters);
+  else if (!given.includes('typography')) for (const k of Object.keys(words)) if (e[k] !== undefined && !/font|text|line|letter/.test(given)) look(k, e[k], s[k]);
+  if (e.fills && !e.runs && !given.includes('fill')) look('fills', e.fills.map(paint), s.fills);
+  if (e.strokes && !given.includes('stroke')) look('strokes', e.strokes.map(line), s.strokes);
+  if (e.shadows && !given.includes('shadow')) look('the number of shadows', e.shadows.length, s.shadows.length);
+  if (e.blur !== undefined) look('blur', blur(e.blur)?.value ?? 0, s.blur?.value ?? 0);
+  if (e.corners !== undefined && !/r[1-4]|radius/.test(given)) look('corners', Array.isArray(e.corners) ? e.corners : Array(4).fill(e.corners), [s.borderRadiusTopLeft, s.borderRadiusTopRight, s.borderRadiusBottomRight, s.borderRadiusBottomLeft]);
+  if (e.clip !== undefined) look('clip', e.clip, s.clipContent);
+  if (e.constraints?.h) look('constraints h', e.constraints.h, s.constraintsHorizontal);
+  if (e.constraints?.v) look('constraints v', e.constraints.v, s.constraintsVertical);
+  for (const k of ['width', 'height']) if (e[k] !== undefined && !e.rotation && !given.includes(k)) look(k, e[k], s[k]);
+  for (const k of ['x', 'y', 'parentX', 'parentY']) if (e[k] !== undefined && !e.rotation && !given.includes(k)) look(k, e[k], s[k]);
+  if (e.rotation !== undefined) look('rotation', ((e.rotation % 360) + 360) % 360, ((s.rotation % 360) + 360) % 360);
+  return out.concat(ctx.ignored(s.id, e.tokens || {}, e.layout));
+}
+
+async function move(s, { to, index, row, column }) {
+  const parent = to === undefined ? s.parent : to === 'page' ? penpot.root : await ctx.shape(to); if (parent.$page && !ctx.samePage(s, parent)) no('a layer cannot go to another page');
+  if (row !== undefined || column !== undefined) { if (!parent.grid) no(parent.name, ' has no grid'); parent.grid.appendChild(s, row, column) }
+  else if (index !== undefined) parent.insertChild(index, s); else parent.appendChild(s);
+  await ctx.settle(); if (s.parent?.id !== parent.id) no('Penpot has not put ', s.name, ' in ', parent.name); // inside itself, for one
+}
+
+async function place(s, e, id = s.id) { // a new layer: its name for the next operations, its parent and its other values
+  ctx.name(e.as, id); const { op, as, to, index, row, column, page, component, library, props, type, ids, ...more } = e;
+  if (to !== undefined && to !== 'page') { await move(s, { to, index, row, column }); await ctx.settle() }
+  if (Object.keys(more).length) await set(s, more);
+  return s;
+}
+const where = async e => e.to !== undefined && e.to !== 'page' ? await ctx.shape(e.to) : await ctx.page(e.page);
+const shapes = async ids => { const l = []; for (const i of ids || no('ids are missing')) l.push(await ctx.shape(i)); return l };
+const only = (e, s) => e.name === undefined ? place(s, { as: e.as }) : place(s, { as: e.as, name: e.name });
+
+const target = async a => a && { ...a, ...(a.destination && { destination: await ctx.shape(a.destination, true) }), ...(a.relativeTo && { relativeTo: await ctx.shape(a.relativeTo, true) }) };
+const track = ['percent', 'flex', 'auto', 'fixed'];
+
+export const operations = {
+  async set(e) { const { op, id, as, ...more } = e; await set(await ctx.shape(id), more) },
+  async move(e) { known(e, 'id', 'to', 'index', 'row', 'column'); await move(await ctx.shape(e.id), e) },
+  async order(e) {
+    known(e, 'id', 'at', 'index', 'children'); const s = await ctx.shape(e.id);
+    if (e.children) s.children = await shapes(e.children); else if (e.index !== undefined) s.parent.insertChild(e.index, s);
+    else (({ front: () => s.bringToFront(), back: () => s.sendToBack(), forward: () => s.bringForward(), backward: () => s.sendBackward() })[e.at] || no('at is front, back, forward or backward'))();
+  },
+  async remove(e) { known(e, 'id', 'ids'); for (const s of await shapes(e.ids || [e.id])) s.remove() },
+  async duplicate(e) { known(e, 'id', 'as'); const s = (await ctx.shape(e.id)).clone(); ctx.name(e.as, s.id) },
+  async style(e) {
+    const { op, id, of, from, to, ...more } = e, s = await ctx.shape(id); if (s.type !== 'text') no(s.name, ' is not a text'); const all = s.characters;
+    let a = from, b = to; if (of !== undefined) { a = all.indexOf(of); if (a < 0) no('the text does not have "', of, '"'); if (a !== all.lastIndexOf(of)) no('"', of, '" is more than once in the text: use from and to'); b = a + of.length }
+    if (!(a >= 0 && b > a && b <= all.length)) no('from and to are places in the text (0 to ', all.length, ')');
+    if (!Object.keys(more).length) no('no style given'); await style(s.getRange(a, b), tidy(more));
+  },
+  async board(e) { await where(e); await place(penpot.createBoard(), e) },
+  async rectangle(e) { await where(e); await place(penpot.createRectangle(), e) },
+  async ellipse(e) { await where(e); await place(penpot.createEllipse(), e) },
+  async text(e) { await where(e); const w = e.runs ? e.runs.map(r => r.text).join('') : e.text; if (typeof w !== 'string' || !w) no('a new text needs its words'); const { text, ...more } = e; await place(penpot.createText(w), more) },
+  async path(e) {
+    if (e.id) { known(e, 'id', 'd'); (await ctx.shape(e.id)).d = e.d; return }
+    await where(e); const s = penpot.createPath(); s.d = e.d || no('d is missing'); const { d, ...more } = e; await place(s, more);
+  },
+  async svg(e) { await where(e); const { svg, ...more } = e, s = penpot.createShapeFromSvg(svg || no('svg is missing')); await ctx.settle(); await place(await ctx.shape(s.id), more) },
+  async layout(e) {
+    known(e, 'id', 'type', 'layout'); const s = await ctx.shape(e.id); if (s.type !== 'board') no('only a board can have a layout'); if (s.flex || s.grid) no(s.name, ' has a layout already');
+    if (e.type === 'flex') s.addFlexLayout(); else if (e.type === 'grid') s.addGridLayout(); else no('type is flex or grid');
+    await ctx.settle(); if (e.layout) ctx.layout(s.id, e.layout);
+  },
+  async track(e) {
+    known(e, 'id', 'kind', 'do', 'index', 'type', 'value', 'to', 'content'); const s = await ctx.shape(e.id), g = s.grid || no(s.name, ' has no grid'), row = e.kind === 'row' || (e.kind !== 'column' && no('kind is row or column')), now = row ? g.rows : g.columns;
+    if (e.type && !track.includes(e.type)) no('type is ', track.join(', ')); if (e.do !== 'add' && !(e.index >= 0 && e.index < now.length)) no('there are ', now.length, ' ', e.kind, 's, from 0');
+    if (e.do === 'add') { if (e.index === undefined) row ? g.addRow(e.type, e.value) : g.addColumn(e.type, e.value); else row ? g.addRowAtIndex(e.index, e.type, e.value) : g.addColumnAtIndex(e.index, e.type, e.value) }
+    else if (e.do === 'remove') row ? g.removeRow(e.index) : g.removeColumn(e.index);
+    else if (e.do === 'change') { const t = now[e.index], v = [e.index, e.type || t.type, e.value ?? t.value]; row ? g.setRow(...v) : g.setColumn(...v) }
+    else if (e.do === 'move') ctx.moveTrack(s.id, e.kind, e.index, e.to, e.content !== false); else no('do is add, remove, change or move');
+  },
+  async cell(e) {
+    e = tidy(e); known(e, 'id', 'position', 'row', 'column', 'rowSpan', 'columnSpan', 'areaName', 'alignSelf', 'justifySelf'); const s = await ctx.shape(e.id), c = s.layoutCell || no(s.name, ' has no cell');
+    for (const k of ['position', 'row', 'column', 'rowSpan', 'columnSpan', 'areaName', 'alignSelf', 'justifySelf']) if (e[k] !== undefined) { c[k] = e[k]; await ctx.settle() }
+  },
+  async group(e) { known(e, 'ids', 'name', 'as'); const s = penpot.group(await shapes(e.ids)); await ctx.settle(); await only(e, s) },
+  async mask(e) { known(e, 'id', 'ids', 'name', 'as'); const s = e.ids ? penpot.group(await shapes(e.ids)) : await ctx.shape(e.id); await ctx.settle(); s.makeMask(); await only(e, s) },
+  async unmask(e) { known(e, 'id'); (await ctx.shape(e.id)).removeMask() },
+  async boolean(e) { known(e, 'ids', 'type', 'name', 'as'); const s = penpot.createBoolean(e.type, await shapes(e.ids)); await ctx.settle(); await only(e, s) },
+
+  async copy(e) { await where(e); const s = ctx.component(e.component, { library: e.library, props: e.props }).instance(); await ctx.settle(); await place(s, e) },
+  async detach(e) { known(e, 'id'); (await ctx.shape(e.id)).detach() },
+  async 'update-main'(e) { known(e, 'id'); (await ctx.shape(e.id)).updateMain() },
+  async swap(e) { known(e, 'id', 'component', 'props', 'library'); const s = await ctx.shape(e.id), c = ctx.component(e.component, { library: e.library, props: e.props, like: e.id }); if (c.id !== s.component()?.id) s.swapComponent(c) },
+  async switch(e) {
+    known(e, 'id', 'values'); const has = () => ctx.variant(e.id), at = has(); if (!at) no('it is not a copy of a component with variants');
+    for (const [k, v] of Object.entries(e.values || no('values are missing'))) { const now = has(), pos = now.findIndex(p => p.name.toLowerCase() === k.toLowerCase()); if (pos < 0) no('it has no property ', k, '; it has ', now.map(p => p.name).join(', ')); if (now[pos].value !== v) { (await ctx.shape(e.id)).switchVariant(pos, v); await ctx.settle() } }
+    const end = has(), odd = Object.entries(e.values).find(([k, v]) => end.find(p => p.name.toLowerCase() === k.toLowerCase())?.value !== v); if (odd) no('there is no variant with ', JSON.stringify(e.values));
+  },
+  // As the page does: everything of its own goes. `keep`: the words, what is hidden and the names are put again after it.
+  async reset(e) { known(e, 'id', 'ids', 'keep'); await ctx.reset(e.ids || [e.id], e.keep ? list(e.keep === true ? ['text', 'hidden', 'name'] : e.keep) : []) },
+
+  // The drawing of a copy that is painted away from its box goes back into it: the ones inside of `ids`, or all the file.
+  async redraw(e) { known(e, 'id', 'ids'); await ctx.redraw(e.ids || (e.id ? [e.id] : [])) },
+
+  // A page as it is when a person opens it: the values of its tokens, its texts measured and its boards laid out.
+  async 'lay-out'(e) { known(e, 'page'); await ctx.layOut(e.page || no('page is missing')) },
+
+  async component(e) {
+    known(e, 'id', 'ids', 'as', 'name'); const c = penpot.library.local.createComponent(await shapes(e.ids || [e.id])); await ctx.settle();
+    ctx.name(e.as, c.id); ctx.name(e.as && e.as + '.main', c.mainInstance().id); if (e.name) ctx.rename(c.id, e.name);
+  },
+  async 'edit-component'(e) { known(e, 'component', 'id', 'name', 'annotation'); const c = ctx.component(e.component || ctx.componentOf(e.id), { own: true }); await ctx.pageOf(c.mainInstance().id); if (e.annotation !== undefined) c.annotation = e.annotation || null; if (e.name) ctx.rename(c.id, e.name) },
+  async 'to-variants'(e) {
+    known(e, 'component', 'as'); const c = ctx.component(e.component || no('component is missing'), { own: true }); if (c.isVariant()) no(c.name, ' is a variant already'); await ctx.pageOf(c.mainInstance().id);
+    c.transformInVariant(); await ctx.settle(); const v = c.variants, other = v.variantComponents().find(x => x.id !== c.id);
+    ctx.name(e.as, c.mainInstance().parent.id); ctx.name(e.as && e.as + '.second', other?.id); ctx.name(e.as && e.as + '.second.main', other?.mainInstance().id);
+  },
+  async combine(e) { known(e, 'components', 'as'); const l = (e.components || []).map(c => ctx.component(c, { own: true }).mainInstance()); if (l.length < 2) no('it takes two or more components'); await ctx.pageOf(l[0].id); const s = l[0].combineAsVariants(l.slice(1).map(x => x.id)); await ctx.settle(); ctx.name(e.as, s.id) },
+  async 'add-variant'(e) {
+    known(e, 'component', 'id', 'props', 'as'); const c = ctx.component(e.component || ctx.componentOf(e.id), { own: true }); if (!c.isVariant()) no(c.name, ' is not a variant: use to-variants first'); await ctx.pageOf(c.mainInstance().id);
+    const was = new Set(c.variants.variantComponents().map(x => x.id)); c.addVariant(); await ctx.settle(); const n = c.variants.variantComponents().find(x => !was.has(x.id)) || no('the page did not make the variant');
+    ctx.name(e.as, n.id); ctx.name(e.as && e.as + '.main', n.mainInstance().id); if (e.props) await values(n, e.props);
+  },
+  async property(e) {
+    known(e, 'id', 'component', 'add', 'remove', 'rename', 'value'); const c = ctx.component(e.component || ctx.componentOf(e.id), { own: true }), v = c.variants || no('no variants there'); await ctx.pageOf(c.mainInstance().id);
+    const pos = n => { const l = ctx.properties(c.id), i = typeof n === 'number' ? n : l.findIndex(p => p.toLowerCase() === String(n).toLowerCase()); if (!(i >= 0 && i < l.length)) no('no property ', n); return i };
+    if (e.add) { v.addProperty(); await ctx.settle(); if (typeof e.add === 'string') v.renameProperty(ctx.properties(c.id).length - 1, e.add) }
+    else if (e.remove !== undefined) v.removeProperty(pos(e.remove)); else if (e.rename) v.renameProperty(pos(e.rename[0]), e.rename[1]); else if (e.value) await values(c, e.value); else no('property: add, remove, rename or value');
+  },
+
+  async link(e) { known(e, 'id', 'event', 'delay', 'action'); const s = await ctx.shape(e.id), n = s.interactions.length; if (ctx.linked(e.id, e)) return; s.addInteraction(e.event || 'click', await target(e.action), e.delay); await ctx.settle(); if (s.interactions.length === n) no('the page did not take the link') },
+  async unlink(e) { known(e, 'id', 'index'); const s = await ctx.shape(e.id), i = s.interactions[e.index] || no('there are ', s.interactions.length, ' links, from 0'); s.removeInteraction(i) },
+
+  async 'new-page'(e) { known(e, 'name', 'background', 'index', 'as'); const p = penpot.currentFile.createPage(); await ctx.settle(); ctx.name(e.as || '$page', p.id); await page(p.id, e) },
+  async 'set-page'(e) { known(e, 'page', 'name', 'background', 'index'); await page(ctx.pageId(e.page), e) },
+  async 'remove-page'(e) { known(e, 'page'); await ctx.removePage(ctx.pageId(e.page)) },
+  async 'duplicate-page'(e) { known(e, 'page', 'name', 'background', 'index', 'as'); const id = await ctx.duplicatePage(ctx.pageId(e.page)); ctx.name(e.as || '$page', id); await page(id, e) },
+
+  async color(e) { const c = e.id ? ctx.color(e.id) : penpot.library.local.createColor(); if (!e.id) await ctx.settle(); ctx.name(e.as, c.id); if (e.name) ctx.renameAsset(c, e.name); if (e.color) c.color = e.color; if (e.opacity !== undefined) c.opacity = e.opacity; if (e.gradient) c.gradient = e.gradient },
+  async 'remove-color'(e) { known(e, 'id'); ctx.color(e.id).remove() },
+  async typography(e) { const { op, id, as, name, ...more } = e, t = id ? ctx.typography(id) : penpot.library.local.createTypography(); if (!id) await ctx.settle(); ctx.name(as, t.id); if (name) ctx.renameAsset(t, name); for (const [k, v] of Object.entries(tidy(more))) { if (!(k in words)) no('a typography does not take ', k); t[k] = String(v) } },
+  async 'remove-typography'(e) { known(e, 'id'); ctx.typography(e.id).remove() },
+  async 'apply-typography'(e) { known(e, 'id', 'typography', 'library'); ctx.typography(e.typography, e.library).applyToText(await ctx.shape(e.id)) },
+
+  async token(e) {
+    known(e, 'set', 'name', 'type', 'value', 'description', 'rename', 'remove'); const s = tokenSet(e.set), t = s.tokens.find(t => t.name === e.name);
+    if (e.remove) return (t || no('no token ', e.name, ' in ', e.set)).remove();
+    if (!t) return void s.addToken({ type: e.type || no('type is missing'), name: e.name, value: e.value ?? no('value is missing'), ...(e.description && { description: e.description }) });
+    if (e.type && e.type !== t.type) no('a token does not change its type: remove it and make it again');
+    if (e.rename && ctx.tokenUsed(e.name)) no('"', e.name, '" is used by layers and they would keep the old name: make the new token, change the layers and remove this one');
+    if (e.value !== undefined) t.value = e.value; if (e.description !== undefined) t.description = e.description; if (e.rename) t.name = e.rename;
+  },
+  async 'token-set'(e) {
+    known(e, 'name', 'rename', 'remove', 'on'); const all = penpot.library.local.tokens, s = all.sets.find(s => s.name === e.name);
+    if (e.remove) return tokenSet(e.name).remove(); if (e.rename) return void (tokenSet(e.name).name = e.rename); if (s && e.on === undefined) no('there is a set ', e.name);
+    const n = s || all.addSet({ name: e.name }); await ctx.settle(); if (e.on !== undefined && n.active !== e.on) n.active = e.on;
+  },
+  async 'tokens-from'(e) { known(e, 'library'); ctx.tokensFrom(e.library) },
+  async theme(e) {
+    known(e, 'name', 'sets', 'on', 'rename', 'remove'); const all = penpot.library.local.tokens, cut = n => { const i = n.lastIndexOf('/'); return [i < 0 ? '' : n.slice(0, i).trim(), n.slice(i + 1).trim()] }, [group, name] = cut(e.name), old = all.themes.find(t => t.group === group && t.name === name);
+    if (e.remove) return (old || no('no theme ', e.name)).remove(); if (e.rename && !old) no('no theme ', e.name); const t = old || all.addTheme({ group, name }); await ctx.settle();
+    if (e.rename) { const [g, n] = cut(e.rename); if (g !== t.group) t.group = g; if (n !== t.name) t.name = n; await ctx.settle() }
+    if (e.sets) { const want = e.sets.map(tokenSet), has = t.activeSets; for (const s of has) if (!want.some(w => w.id === s.id)) { t.removeSet(s); await ctx.settle() } for (const s of want) if (!has.some(h => h.id === s.id)) { t.addSet(s); await ctx.settle() } }
+    if (e.on !== undefined && t.active !== e.on) t.active = e.on;
+  },
+  async 'plugin-data'(e) {
+    known(e, 'id', 'page', 'component', 'namespace', 'plugin', 'key', 'value'); if (typeof e.key !== 'string' || !e.key) no('key is missing');
+    ctx.pluginData(e.id ? (await ctx.shape(e.id)).id : null, e.page ? ctx.pageId(e.page) : null, e.component ? ctx.component(e.component, { own: true }).id : null, e.namespace ? 'shared' : e.plugin ? 'plugin' : no('namespace is missing'), e.namespace || e.plugin, e.key, e.value ?? null);
+  },
+};
+const tokenSet = n => penpot.library.local.tokens.sets.find(s => s.name === n || s.id === n) || no('no set of tokens ', n);
+async function values(c, v) { for (const [k, x] of Object.entries(v)) { const i = ctx.properties(c.id).findIndex(p => p.toLowerCase() === k.toLowerCase()); if (i < 0) no('no property ', k); c.setVariantProperty(i, String(x)); await ctx.settle() } }
+async function page(id, e) { if (e.name) ctx.renamePage(id, e.name); if (e.background) ctx.background(id, e.background); if (e.index !== undefined) ctx.movePage(id, e.index) }

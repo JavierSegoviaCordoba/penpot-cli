@@ -8,18 +8,19 @@
    [app.common.types.file :as ctf]
    [app.common.types.shape.layout :as ctl]
    [clojure.string :as str]
-   [penpot-cli.copies :as copies]))
+   [penpot-cli.seen :as seen]))
 
-(def kinds #{:layers :links :order :texts :names :hidden :components :tokens :sizes :outside})
+(def kinds #{:content :layers :links :order :texts :names :hidden :components :tokens :sizes :outside})
 
 (defn known? "`layers:NAME`: only the layers with that name, and what is inside, may go away. `content:TEXT`: only that text may go with another component." [kind]
   (or (contains? kinds kind) (str/starts-with? (name kind) "layers:") (str/starts-with? (name kind) "content:")))
-(defn allowed? [allow {:keys [kind in]}]
-  (or (contains? allow kind) (and (= :layers kind) (boolean (some #(contains? allow (keyword (str "layers:" %))) in)))))
+(defn allowed? [allow {:keys [kind in gone]}]
+  (or (contains? allow kind) (and (= :content kind) (contains? allow (keyword (str "content:" gone)))) (and (= :layers kind) (boolean (some #(contains? allow (keyword (str "layers:" %))) in)))))
 
 (defn- box [s] (:selrect s))
 (defn- inside? [a b] (and a b (>= (:x a) (- (:x b) 1)) (>= (:y a) (- (:y b) 1))
                           (<= (+ (:x a) (:width a)) (+ (:x b) (:width b) 1)) (<= (+ (:y a) (:height a)) (+ (:y b) (:height b) 1))))
+(defn- apart? "Of another size." [a b] (some (fn [k] (> (abs (- (k a) (k b))) (max 0.6 (* 0.02 (k b))))) [:width :height]))
 (defn- hugs?
   "A centred piece of its row, a little taller than it: it goes out the same above and below, as designed."
   [b p]
@@ -36,8 +37,8 @@
 
 (defn problems
   "`asked`: id -> kinds that this command changes there on purpose. A copy may also take what its component has: that is not a loss.
-  Returns [{:kind :id :page :name :what}]."
-  [before after libs asked]
+  `was`: file id -> data before the job, to know what changed in a library. Returns [{:kind :id :page :name :what}]."
+  [before after libs asked & [was]]
   (let [allowed? (fn [id kind] (contains? (get asked id) kind))
         file     (get libs (:id after))]
     (into []
@@ -56,16 +57,22 @@
                                               (or (not (copy? s)) (own-content? s))
                                               ;; the pieces of a component that was changed for another on purpose
                                               (not (some #(allowed? % :components) (cfh/get-parent-ids old id))))]
-                    (assoc (say s :layers "the layer goes away" (when-let [t (copies/letters s)] (str " " (brief t))))
+                    (assoc (say s :layers "the layer goes away" (when-let [t (seen/letters s)] (str " " (brief t))))
                            :in (into #{} (keep #(:name (get old %))) (cons id (cfh/get-parent-ids old id)))))
                   (for [[id s] new :when (and (not (contains? old id)) (not (copy? s)) (not (allowed? id :layers)))]
                     (say s :layers "a new layer that nobody asked for"))
+                  ;; another component in the same place: the words written by hand that were seen must still be there
+                  (for [[id s] old :when (and (not (contains? new id)) (some #{:text-content-text :text-content-structure} (:touched s)) (not (unseen? old id)))
+                        :let [t (seen/letters s) near (some #(when (contains? new %) %) (cfh/get-parent-ids old id))
+                              there (when near (into #{} (comp (map #(get new %)) (keep seen/letters)) (cfh/get-children-ids-with-self new near)))]
+                        :when (and (seq t) (some #(allowed? % :components) (cfh/get-parent-ids old id)) (not (contains? there t)))]
+                    (assoc (say s :content "its words go with the new component: " (brief t)) :gone t))
                   (mapcat
                    (fn [[id b]]
                      (let [a (get old id)]
                        (when (and a (not (identical? a b)))
                          (let [own?   (or (not (copy? a)) (own-content? a))
-                               ta     (copies/letters a) tb (copies/letters b)
+                               ta     (seen/letters a) tb (seen/letters b)
                                gone   (remove #(contains? (:applied-tokens b) %) (keys (:applied-tokens a)))
                                common (fn [s other] (filterv (set (:shapes other)) (:shapes s)))
                                seen?  (not (unseen? new id))
@@ -93,6 +100,21 @@
                                   (when (and seen? (not (allowed? id :sizes)) (contains? #{:frame :text :rect :image} (:type b)) (box a) (box b)
                                              (or (and (> (:width (box a)) 1.5) (< (:width (box b)) 1.5)) (and (> (:height (box a)) 1.5) (< (:height (box b)) 1.5))))
                                     (say b :sizes "is left without size: " (js/Math.round (:width (box b))) "x" (js/Math.round (:height (box b)))))
+                                  ;; a drawing that went with the size of its frame and does not any more
+                                  (when (and (copy? b) (not (allowed? id :sizes)) (not= (box a) (box b)))
+                                    (let [of (fn [f objects] (seen/out-of-scale objects f (fn [s] (try (seen/near-main {:file file :libs libs} {:page-id page-id :objects objects} s) (catch :default _ nil)))))]
+                                      (when-let [to (of b new)]
+                                        (when-not (of a old)
+                                          (say b :sizes "does not go with the size of its frame: " (js/Math.round (:width (box b))) "x" (js/Math.round (:height (box b))) ", it should be " (js/Math.round (:width to)) "x" (js/Math.round (:height to)))))))
+                                  ;; a size that no component changed, no layout gives and no mark says: it may not go in silence
+                                  (when (and (copy? b) (= (:shape-ref a) (:shape-ref b)) (not (allowed? id :sizes)) (not= :text (:type b)) (box a) (box b) pa pb (box pa) (box pb)
+                                             (not (contains? (:touched b) :geometry-group)) (not (:component-root b)) (not (:layout b)) (or (not (:layout pb)) (:layout-item-absolute b))
+                                             (apart? (box a) (box b)) (not (apart? (box pa) (box pb))))
+                                    (when-let [m (main b)]
+                                      (let [m0 (some (fn [data] (some #(get-in % [:objects (:id m)]) (vals (:pages-index data)))) (vals was))]
+                                        (when-not (and m0 (box m0) (box m) (apart? (box m0) (box m)))
+                                          (say b :sizes "a size of its own goes away, and its component did not change: " (js/Math.round (:width (box a))) "x" (js/Math.round (:height (box a)))
+                                               " -> " (js/Math.round (:width (box b))) "x" (js/Math.round (:height (box b))))))))
                                   (when (and seen? (not (allowed? id :outside)) pa pb (= (:id pa) (:id pb)) (cfh/frame-shape? pb) (not= (:id pb) (:frame-id pa))
                                              (not (ctl/position-absolute? b)) (not (re-find #"@scroll" (str (:name pb)))) (not (hugs? b pb)) (inside? (box a) (box pa)) (not (inside? (box b) (box pb))))
                                     (say b :outside "comes out of " (:name pb)))])))))

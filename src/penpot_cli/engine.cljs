@@ -55,14 +55,17 @@
                    {:font-id font-id :weight (or weight 400) :style (if (number? style) style 0) :emoji? is-emoji :fallback? is-fallback})
                  extra))))
 
-(defn- face-url [variants {:keys [font-id weight style]}]
+(defn- face-url "Its address in the server." [variants {:keys [font-id weight style]}]
   (let [id (cfnt/font-id->uuid font-id)]
     (if (= uuid/zero id)
-      (str (server/url) "/fonts/" (cfnt/resolve-ttf-file weight style))
+      (str "/fonts/" (cfnt/resolve-ttf-file weight style))
       (if-let [v (d/seek #(and (= (:font-id %) id) (= (:font-weight %) weight)) variants)]
-        (str (server/url) "/assets/by-id/" (:ttf-file-id v))
+        (str "/assets/by-id/" (:ttf-file-id v))
         (some-> (cfnt/resolve-ttf-url id weight style)
-                (cfnt/gstatic->proxy-url (str (server/url) "/internal/gfonts/font")))))))
+                (cfnt/gstatic->proxy-url "/internal/gfonts/font"))))))
+
+(defn font-addresses "Where the fonts that `shapes` use are in the server; a face without one is given as it is." [variants shapes]
+  (into #{} (map #(or (face-url variants %) %)) (faces shapes)))
 
 (defn load-fonts!
   [variants shapes]
@@ -71,8 +74,7 @@
        (map (fn [face]
               (let [url (face-url variants face)]
                 (when-not url (throw (ex-info (str "font without a file: " (pr-str face)) {})))
-                (->> (js/fetch url)
-                     (p/mcat (fn [^js r] (if (.-ok r) (.arrayBuffer r) (throw (ex-info (str "font " (.-status r) " " url) {})))))
+                (->> (server/asset url (str "font " url))
                      (p/fmap (fn [bytes]
                                (wasm/store-font! (assoc face :id (uuid/get-u32 (cfnt/font-id->uuid (:font-id face)))) (js/Uint8Array. bytes))
                                (swap! stored conj face)))))))
@@ -194,6 +196,20 @@
     (if (empty? rows) changes
         (-> changes (update :redo-changes into rows) (pcb/apply-changes-local)))))
 
+(defn- outer-first
+  "Penpot measures how far a layer of a copy moved from the last of its parents in this list, and a map of more than eight layers is in the order of their
+  ids, which are random: the same change marked other layers as moved by hand (\"geometry-group\") each time. From the outside in, the nearest one counts."
+  [transforms objects]
+  (sort-by (fn [[id _]] (count (cfh/get-parent-ids objects id))) transforms))
+
+(defn- goes-with? "Whether the size of a layer comes from one of the tree with no layout between them." [objects tree id]
+  (loop [s (get objects id) n 0]
+    (let [p (get objects (:parent-id s))]
+      (cond (or (nil? p) (= (:id p) (:id s)) (> n 200)) false
+            (and (:layout p) (not (:layout-item-absolute s))) false
+            (contains? tree (:id p)) true
+            :else (recur p (inc n))))))
+
 (defn apply-modifiers
   "Returns [objects redo-changes] of a page after laying it out again."
   [page-id objects modif-tree & {:keys [touch? raw?]}]
@@ -208,7 +224,7 @@
         update'    (if (empty? tree') transform #(ctm/apply-structure-modifiers (transform %) (get-in tree' [(:id %) :modifiers])))
         ids        (into #{} (remove uuid/zero?) (concat (keys transforms) grids (keys tree')))
         ids        (into [] (filter #(contains? objects %)) ids)
-        ignore     (hm/calculate-ignore-tree-wasm transforms objects transform)
+        ignore     (hm/calculate-ignore-tree-wasm (outer-first transforms objects) objects transform)
         changes    (-> (pcb/empty-changes nil page-id)
                        (cls/generate-update-shapes ids update' objects
                                                    {:attrs hm/transform-attrs :ignore-tree ignore :ignore-touched (not touch?)}))
@@ -216,9 +232,10 @@
         changes    (cond-> changes touch? (keep-tokens page-id objects ids))
         changes    (whole-numbers changes page-id ids)
         after      (pcb/lookup-objects changes)
-        ;; `touch?` :asked -> only the layers of the tree are marked as changed by hand, not what they move inside: the layout gives them their size.
+        ;; `touch?` :asked -> only the layers of the tree are marked as changed by hand, not what a layout moves inside: it gives them their size.
+        ;; What has no layout above goes with the size of its frame, a drawing in its photo, and is marked as in the page: an update must not give it the size of its component.
         unmark     (when (= touch? :asked)
-                     (into [] (keep (fn [id] (let [a (:touched (get objects id)) b (:touched (get after id))] (when (and (not (contains? modif-tree id)) (not= (or a #{}) (or b #{}))) [id a])))) ids))
+                     (into [] (keep (fn [id] (let [a (:touched (get objects id)) b (:touched (get after id))] (when (and (not (contains? modif-tree id)) (not= (or a #{}) (or b #{})) (not (goes-with? objects modif-tree id))) [id a])))) ids))
         after      (reduce (fn [o [id t]] (update o id (fn [s] (if (seq t) (assoc s :touched t) (dissoc s :touched))))) after unmark)]
     (load-page! page-id after)
     [after (into (vec (:redo-changes changes)) (map (fn [[id t]] {:type :mod-obj :id id :page-id page-id :operations [{:type :set-touched :touched (or t #{})}]})) unmark)]))
@@ -252,67 +269,6 @@
         (vals objects)))
 
 (defn- reflow-tree [ids] (into {} (map (fn [id] [id {:modifiers (ctm/reflow-modifiers)}])) ids))
-(defn- moved [before after]
-  (into #{} (keep (fn [[id s]] (when-not (identical? s (get before id)) id))) after))
-
-(defn- taller
-  "The modifiers that give a board the height `to`."
-  [board to]
-  {:modifiers (ctm/resize-modifiers (gpt/point 1 (/ to (get-in board [:selrect :height]))) (first (:points board)) (:transform board (gmt/matrix)) (:transform-inverse board (gmt/matrix)))})
-
-(defn- follow-boards
-  "Boards of the page with a fixed height that was the one of their content, or that their content now overflows: they follow it.
-  Never lower than the lowest board of the same width."
-  [start objects]
-  (let [tops  (keep #(get start %) (:shapes (get start uuid/zero)))
-        floor (reduce (fn [m s] (update m (js/Math.round (get-in s [:selrect :width])) (fnil min js/Infinity) (get-in s [:selrect :height]))) {} (filter cfh/frame-shape? tops))
-        low   (fn [o id] (let [s (get o id) {:keys [y]} (:selrect s) pad (get-in s [:layout-padding (if (= :simple (:layout-padding-type s)) :p1 :p3)] 0)
-                               l (keep (fn [k] (let [c (get o k)] (when (and c (not (:hidden c)) (not (ctl/position-absolute? c)) (= :auto (:layout-item-v-sizing c)))
-                                                                    (- (+ (get-in c [:selrect :y]) (get-in c [:selrect :height])) y)))) (:shapes s))]
-                           (when (seq l) (+ pad (apply max l)))))]
-    (into {} (keep (fn [{:keys [id] :as s}]
-                     (when (and (cfh/frame-shape? s) (ctl/flex-layout? s) (not (ctl/auto-height? s)) (not (:component-id s)))
-                       (let [b (get objects id) h (get-in b [:selrect :height]) was (low start id) now (low objects id)]
-                         (when (and was now (or (> now (+ h 0.5)) (and (< (abs (- was (get-in s [:selrect :height]))) 0.6) (< now (- h 0.5)))))
-                           (let [to (max now (get floor (js/Math.round (get-in s [:selrect :width])) 0))]
-                             (when (> (abs (- to h)) 0.5)
-                               [id to])))))))
-          tops)))
-
-(defn settle-page
-  "`frames`: boards to lay out again; `texts`: texts whose content changed; `touched`: layers the change wrote.
-  `boards`: fixed boards as tall as their content follow it (the page leaves them). `resize`: modifiers asked by hand. Repeats until nothing moves. Returns [objects redo-changes report]."
-  [page-id start frames texts touched & {:keys [resize token-resize boards]}]
-  (load-page! page-id start)
-  (let [step   (fn [[objects redo] tree]
-                 (if (seq tree) (let [[o r] (apply-modifiers page-id objects tree)] [o (into redo r)]) [objects redo]))
-        ids    (into (set texts) (comp (remove uuid/zero?) (filter #(contains? start %))) frames)
-        first' (-> [start []] (step token-resize) (step (text-modifiers start texts)) (step (reflow-tree ids)))
-        ;; A size given by hand marks what it moves inside a copy, so everything else must be in its place before.
-        first' (if (seq resize)
-                 (let [[o r] first' [o' r'] (apply-modifiers page-id o resize :touch? (if boards :asked true) :raw? true)]
-                   (step [o' (into r r')] (reflow-tree ids)))
-                 first')
-        [objects redo passes]
-        (loop [[objects redo] first' n 1]
-          (let [stale (stale-texts objects 1)
-                state (-> [objects redo] (step (text-modifiers objects stale)) (step (reflow-tree ids)))]
-            (if (or (= n 6) (= (count redo) (count (second state)))) [objects redo n] (recur state (inc n)))))
-        tall   (when boards (follow-boards start objects))
-        [objects redo] (let [tree tall]
-                         (if (empty? tree) [objects redo] ;; Penpot takes a size that changes less than 1 in 1,000 for a move and leaves it: 2,000 -> 2,001 goes in two steps.
-                             (let [grow (fn [[o _ :as state] more] (step state (into {} (map (fn [[id to]] [id (taller (get o id) (+ to more))])) tree)))]
-                               (-> [objects redo] (grow 100) (grow 0) (step (reflow-tree (into ids (keys tree))))))))
-        report-moved (count (moved start objects))
-        _      (when (seq redo) (load-page! page-id objects)) ;; the places of the words are read from a clean layout, not from the one of the last step
-        place  (into [] (comp (distinct) (map #(get objects %)) (filter cfh/text-shape?)) (concat touched (moved start objects)))
-        redo   (into redo (keep (fn [{:keys [id] :as shape}]
-                                  (let [data (position-data shape)]
-                                    (when (not= data (:position-data shape))
-                                      {:type :mod-obj :id id :page-id page-id
-                                       :operations [{:type :set :attr :position-data :val data :ignore-touched true :ignore-geometry true}]}))))
-                     place)]
-    [objects redo {:texts (count texts) :boards (count ids) :passes passes :taller (mapv #(vector (str %) (:name (get start %)) (get-in objects [% :selrect :height])) (keys tall)) :moved report-moved :placed (count place)}]))
 
 (defn check-page
   "Lays out the whole page again without saving: the layers that would move more than `tolerance`."
@@ -336,14 +292,6 @@
                                               m (max (d :width) (d :height)) q (max (d :x) (d :y))]
                                           (when (> (max m q) tolerance) {:id (str id) :name (:name s) :size m :pos q}))))
                   start)}))
-
-(defn wrong-boards
-  "The boards to lay out again on a page: the ones whose size, or the size of a layer in them, is not what their layout gives."
-  [objects {:keys [moved]}]
-  (into #{} (comp (filter #(> (:size %) 0.5))
-                  (mapcat (fn [{:keys [id]}] (let [id (uuid/uuid id)] [id (get-in objects [id :parent-id])])))
-                  (filter #(ctl/any-layout? (get objects %))))
-        moved))
 
 ;; --- pictures: the painter of Penpot's own exporter (Skia on the processor, no screen)
 

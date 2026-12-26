@@ -3,8 +3,11 @@
   (:require
    [app.common.files.changes :as ch]
    [app.common.uuid :as uuid]
+   [cuerdas.core :as str]
+   [penpot-cli.doors :as doors]
    [penpot-cli.engine :as engine]
    [penpot-cli.files :as files]
+   [penpot-cli.folder :as folder]
    [penpot-cli.guard :as guard]
    [penpot-cli.history :as history]
    [penpot-cli.jobs :as jobs]
@@ -12,64 +15,51 @@
    [penpot-cli.log :as log]
    [penpot-cli.looking :as looking]
    [penpot-cli.manage :as manage]
-   [penpot-cli.pieces :as pieces]
+   [penpot-cli.repairs :as repairs]
+   [penpot-cli.server :as server]
    [penpot-cli.work :as work]
    [penpot-cli.write :as write]
    [promesa.core :as p]))
 
-(defn- end-of
-  "Writes what a job in memory has, all its files as one thing."
-  [w what {:keys [kinds-of-pieces] :as opts}]
-  (write/finish (mapv (fn [[id f]] {:file f :data (get-in w [:now id :data]) :redo (get-in w [:redo id]) :asked (get-in w [:asked id]) :what what}) (:first w))
-          (assoc opts :allow (into (vec (:allow opts)) kinds-of-pieces) :after (fn [] (p/all (mapv #(%) (:after w)))))))
-
 (defn- alone
   "A command that is a job of one piece."
-  [work what {:keys [file dry] :as opts}]
-  (p/let [t0 (log/now)
-          _ (when-not dry (p/all (mapv #(p/let [f (files/read-file (uuid/uuid %))] (files/seems-free! f)) [file])))
-          [w info] (work {} opts)
-          t1 (log/now)
-          end (end-of w what (-> opts (update :allow #(remove #{"content"} %)) (assoc :record {:name (or what "edit") :ask (:ask opts)})))
-          id (uuid/uuid file) of (fn [id edits] (work/report (get-in w [:first id]) (get-in w [:first id :data]) (get-in w [:now id :data]) (get-in w [:redo id]) edits))]
-    (-> (merge info end {:dry (boolean dry) :save (log/secs t1) :seconds (log/secs t0) :total (log/secs t0) :report (of id (:edits info))
-                         :files (mapv (fn [{:keys [id] :as r}] (-> r (dissoc :id) (assoc :report (when (seq (get-in w [:redo id])) (of id []))))) (:files info))})
-        (dissoc :edits)
-        (cond-> (seq (:problems w)) (update :problems #(into (:problems w) %))))))
+  [kind {:keys [file dry allow ask] :as asked}]
+  (p/let [t0 (log/now) id (uuid/uuid file)
+          _ (when (and (#{"ops" "edit"} kind) (empty? (if (= "ops" kind) (:ops asked) (:edits asked)))) (write/nothing! "there is nothing in the list: a piece " kind " needs its " (if (= "ops" kind) "ops" "edits")))
+          _ (p/let [f (files/read-file id)] (when-not dry (files/seems-free! f)))
+          {:keys [w rows]} (doors/work-out [(-> (dissoc asked :cmd :dry :ask) (assoc :path kind :do kind))] {:dry dry})
+          bad (filterv #(not= "good" (:state %)) rows)
+          _ (when (seq bad) (throw (ex-info (str/join "; " (distinct (map :why bad))) {:state "NOTHING WRITTEN" :problems (into [] (mapcat :problems) bad) :stack (some :stack bad)})))
+          t1 (log/now) compute (log/secs t0)
+          end (doors/end-of w (when-not (= "edit" kind) kind) {:dry dry :allow allow :record {:name kind :ask ask}})
+          of (fn [id] (work/report (get-in w [:first id]) (get-in w [:first id :data]) (get-in w [:now id :data]) (get-in w [:redo id]) (or (:ops asked) (:edits asked))))]
+    (merge end {:dry (boolean dry) :names (or (:names w) {}) :returned (some :returned rows) :compute compute :save (log/secs t1) :seconds (log/secs t0)
+                :pieces (mapv #(dissoc % :def) rows) :reports (mapv of (sort-by #(not= id %) (keys (:first w))))})))
 
 (defn undo
-  "Puts back what a job or a command wrote, in all its files. What somebody changed after in the same place stops it, and it says where."
+  "Puts back what a job or a command wrote, in all its files; without a job, the last one that is not undone. What somebody changed after in the same place stops it, and it says where."
   [{:keys [job dry ask]}]
-  (p/let [r (or (history/record job) (write/nothing! "no job " job))
+  (p/let [job (or job (:id (last (remove #(or (:undone %) (:undoes %) (not= "SAVED" (:state %))) (history/records)))) (write/nothing! "there is nothing to undo"))
+          r (or (history/record job) (write/nothing! "no job " job))
           _ (when-not (contains? #{"SAVED" "ROLLBACK FAILED"} (:state r)) (write/nothing! "\"" job "\" ended in " (:state r) ": there is nothing to undo"))
           _ (when (:undone r) (write/nothing! "\"" job "\" is undone already by " (:undone r)))
+          files (reverse (filter #(contains? #{"saved" "not back"} (:state %)) (:files r)))
+          gone (remove #(history/delta? job (:n %)) files)
+          left (when (seq gone) (p/all (mapv (fn [{:keys [id version name]}]
+                                               (->> (server/rpc "get-file-snapshots" {:file-id (uuid/uuid id)})
+                                                    (p/fmap (fn [l] (if (some #(= version (str (:id %))) l) (str "penpot-cli restore " id " " version "   (" name ")") (str name ": its version of before is not in Penpot either"))))))
+                                             files)))
+          _ (when left (write/nothing! "what \"" job "\" changed is not kept any more, so it cannot be undone layer by layer. A version of the whole file can come back, and what was changed after it goes too:\n  " (str/join "\n  " left)))
           rows (p/all (mapv (fn [{:keys [id n name]}]
                               (p/let [f (files/read-file (uuid/uuid id)) {:keys [changes conflicts]} (history/back (:data f) (history/read-delta job n))]
                                 {:file f :redo (vec (write/open-changes (:data f) changes)) :bad (map #(assoc % :file name) conflicts)}))
-                            (reverse (filter #(contains? #{"saved" "not back"} (:state %)) (:files r)))))
+                            files))
           bad (into [] (mapcat :bad) rows)
           _ (when (seq bad) (write/stop! "NOTHING WRITTEN" (str (count bad) " things were changed by somebody after it") {:problems bad}))
-          end (write/finish (mapv (fn [{:keys [file redo]}] {:file file :redo redo :data (ch/process-changes (:data file) redo false) :what "undo"}) rows)
+          end (write/finish (mapv (fn [{:keys [file redo]}] {:file file :redo redo :data (ch/process-changes (:data file) redo false) :what "undo" :exact true}) rows)
                       {:dry dry :allow guard/kinds :record {:name (str "undo " (:name r)) :undoes job :ask ask}})]
     (when (= "SAVED" (:state end)) (history/put-record! (assoc (history/record job) :undone (:job end))))
     (assoc end :undoes job)))
-
-(def ^:private kinds-of-piece
-  {"update" (libraries/whole libraries/work-update :behind? true) "accept" (libraries/whole pieces/work-accept :behind? true) "reset" (libraries/whole pieces/work-copies) "switch" (libraries/whole (fn [w {:keys [id values] :as p}] (pieces/work-copies w (assoc p :one {:id id :values values}))))
-   "swap" (libraries/whole (fn [w {:keys [id component values] :as p}] (pieces/work-copies w (assoc p :one {:id id :component component :values values}))))
-   "ops" (libraries/whole pieces/work-ops) "edit" (libraries/whole pieces/work-edit) "themes" (libraries/whole pieces/work-themes) "mend" (libraries/whole pieces/work-mend)})
-
-(def ^:private doors
-  "What jobs.cljs needs of this file."
-  {:kinds kinds-of-piece :stop! write/stop! :secs log/secs :now log/now :end end-of
-   :open (fn [ids dry] (p/all (mapv (fn [id] (p/let [f (files/read-file (uuid/uuid id)) _ (when-not dry (files/seems-free! f))] [(str (:id f)) [(:revn f) (:vern f)]])) ids)))
-   ;; what this piece alone does: from the file as the piece before left it
-   :guard (fn [w0 w allow]
-            (write/guarded (into [] (keep (fn [[id f]] (let [was (or (get-in w0 [:now id]) (get-in w [:first id]))]
-                                                   (when-not (identical? (:data was) (:data f)) {:file was :data (:data f) :asked (get-in w [:asked id])})))) (:now w))
-                     (into #{} (map keyword) allow) w))
-   :verify (fn [w id] (looking/verify-in-job w (uuid/uuid id)))
-   :report (fn [w] (mapv (fn [[id f]] (work/report f (:data f) (get-in w [:now id :data]) (get-in w [:redo id]) [])) (:first w)))})
 
 (defn warm
   "Everything ready for the first change: files, values of the tokens, fonts, renderer."
@@ -84,32 +74,36 @@
                 out))]
     {:warm l :memory (js/Math.round (/ (.-rss (js/process.memoryUsage)) 1048576)) :seconds (log/secs t0)}))
 
+(defn- update-all [{:keys [dry ask] :as json}]
+  (p/let [l (libraries/all-linked json)]
+    (jobs/run doors/doors {:dry dry :ask ask
+                           :request {:name "update all" :verify false
+                                     :pieces (mapv (fn [f] {:piece (str (:project f) "/" (:name f) " " (subs (str (:id f)) 32)) :do "update" :file (str (:id f))}) l)}})))
+
 (defn handle [{:keys [cmd] :as json}]
   (case cmd
-    "edit" (alone (libraries/whole pieces/work-edit) nil json)
-    "do" (alone (libraries/whole pieces/work-ops) "do" json)
-    "themes" (alone (libraries/whole pieces/work-themes) "themes" json)
-    "mend" (alone (libraries/whole pieces/work-mend) "mend" json)
+    ("edit" "ops" "script" "themes" "mend" "accept" "reset" "switch" "swap") (alone cmd json)
     "status" (libraries/status json)
-    "update" (if (:file json) (alone (libraries/whole libraries/work-update :behind? true) "update" json)
-                 (p/let [l (libraries/all-linked json)] (jobs/run doors {:dry (:dry json) :ask (:ask json) :request {:name "update all" :verify false :pieces (mapv (fn [f] {:piece (str (:project f) "/" (:name f) " " (subs (str (:id f)) 32)) :do "update" :file (str (:id f))}) l)}})))
-    "run" (jobs/run doors json)
-    "resume" (jobs/again doors json)
+    "update" (if (:file json) (alone cmd json) (update-all json))
+    "run" (jobs/run doors/doors json)
+    "resume" (jobs/again doors/doors json)
     "undo" (undo json)
     "jobs" (jobs/listing json)
     "job" (jobs/one json)
     "after-crash" (jobs/after-crash json)
-    "picture" (looking/picture json)
+    "picture" (if (:boards json) (looking/picture-of-boards json) (looking/picture json))
+    "fixes" (repairs/find-fixes json)
+    "fix" (repairs/fix json)
     "find" (looking/find-layers json)
-    "verify" (looking/verify json)
-    "check" (looking/check (uuid/uuid (:file json)))
-    "accept" (alone (libraries/whole pieces/work-accept :behind? true) "library" json)
-    "copies" (alone (libraries/whole pieces/work-copies) (if (:one json) "swap" "reset") json)
-    "warm" (warm json)
-    "read" (looking/reading json)
-    "server" (manage/on-server json)
-    "files" (manage/listing json)
     "layers" (looking/layers-named json)
+    "verify" (looking/verify json)
+    "read" (looking/reading json)
+    "files" (manage/listing json)
+    "server" (manage/on-server json)
+    "tag" (write/tag json)
+    "fonts" (folder/fonts json)
+    "compare" (folder/same? json)
     "versions" (write/versions json)
     "restore" (write/restore json)
+    "warm" (warm json)
     (p/resolved {:error (str "unknown: " cmd)})))

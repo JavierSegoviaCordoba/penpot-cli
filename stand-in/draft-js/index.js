@@ -1,0 +1,27 @@
+// The editor of texts of the page, where a person writes: nobody writes here.
+export function createEditorState() { throw new Error("no screen"); }
+export function createDecorator() { throw new Error("no screen"); }
+export function selectAll() { throw new Error("no screen"); }
+export function updateCurrentBlockData() { throw new Error("no screen"); }
+export function applyInlineStyle() { throw new Error("no screen"); }
+export function splitBlockPreservingData() { throw new Error("no screen"); }
+export function addBlurSelectionEntity() { throw new Error("no screen"); }
+export function removeBlurSelectionEntity() { throw new Error("no screen"); }
+export function getCurrentBlock() { throw new Error("no screen"); }
+export function getCurrentEntityKey() { throw new Error("no screen"); }
+export function removeInlineStylePrefix() { throw new Error("no screen"); }
+export function cursorToEnd() { throw new Error("no screen"); }
+export function isCurrentEmpty() { throw new Error("no screen"); }
+export function getSelectedBlocks() { throw new Error("no screen"); }
+export function getBlockContent() { throw new Error("no screen"); }
+export function getBlockData() { throw new Error("no screen"); }
+export function updateBlockData() { throw new Error("no screen"); }
+export function getSelection() { throw new Error("no screen"); }
+export function setSelection() { throw new Error("no screen"); }
+export function selectBlock() { throw new Error("no screen"); }
+export function getInlineStyle() { throw new Error("no screen"); }
+export function insertText() { throw new Error("no screen"); }
+export function setInlineStyleOverride() { throw new Error("no screen"); }
+export function selectionEquals() { throw new Error("no screen"); }
+export function convertFromRaw() { throw new Error('no screen'); }
+export function convertToRaw() { throw new Error('no screen'); }

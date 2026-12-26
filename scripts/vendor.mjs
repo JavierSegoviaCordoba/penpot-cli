@@ -1,5 +1,5 @@
-// Brings what this program takes from Penpot, always from the same version: the shared code, the parts of the page that are
-// used without the page, and the renderer. Nothing of it is kept in this repository; it all goes to build/penpot.
+// Brings what this program takes from Penpot, always from the same version: the shared code, the page, that works here without a
+// screen (page.cljs), and the renderer. Nothing of it is kept in this repository; it all goes to build/penpot.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -28,16 +28,21 @@ const repositories = [
       '/exporter/src/app/wasm.cljs',
       '/exporter/src/app/wasm/',
       '/exporter/vendor/',
-      '/frontend/src/app/main/data/',
-      '/frontend/src/app/render_wasm/',
+      '/frontend/src/',
     ],
   },
   { to: 'datoteka', url: 'https://github.com/funcool/datoteka', commit: '3372f3ab33034030a6118de74592b9fb22d8c7d0', paths: ['/src/', '/LICENSE'] },
   { to: 'tubax', url: 'https://github.com/funcool/tubax', commit: '2d9a986b7f3df27882e2306851df7cd2932ac310', paths: ['/src/', '/LICENSE'] },
+  // What the page is made with, at the commits that its own deps.edn has.
+  { to: 'potok', url: 'https://github.com/funcool/potok', commit: 'bdebbdb0cace08eea995069d9ab83791465f98b6', paths: ['/src/', '/LICENSE'] },
+  { to: 'beicon', url: 'https://github.com/funcool/beicon', commit: 'df7058a2c9531b605a673085967874169f018602', paths: ['/src/', '/LICENSE'] },
+  { to: 'rumext', url: 'https://github.com/funcool/rumext', commit: 'd726717721c09d62a9da60f864cab596549bd848', paths: ['/src/', '/LICENSE'] },
+  { to: 'tokenscript', url: 'https://github.com/penpot/tokenscript-interpreter', commit: '20db9b16de4562959dc9bdffbb723ec667c86e8c', paths: ['/src/', '/resources/', '/LICENSE'] },
+  { to: 'garden', url: 'https://github.com/noprompt/garden', commit: '633785768136ed9b7338db60a4f14661ef44c453', paths: ['/src/', '/README.md'] },
 ];
 
-// The page of Penpot cannot be loaded without a browser, but some of its functions do not need one. They are copied as they
-// are, by name, into namespaces of their own. If a new version of Penpot renames one, this stops and says which.
+// The process that is always in memory does not load the page, but it needs some of its functions. They are copied as they are,
+// by name, into namespaces of their own. If a new version of Penpot renames one, this stops and says which.
 const page = 'frontend/src/app/main/data/workspace';
 const pieces = [
   {
@@ -71,41 +76,6 @@ const pieces = [
    [app.common.render-wasm.wasm :as wasm]
    [app.common.uuid :as uuid]`,
     from: [['frontend/src/app/render_wasm/api.cljs', ['GRID-LAYOUT-ROW-U8-SIZE', 'GRID-LAYOUT-COLUMN-U8-SIZE', 'GRID-LAYOUT-CELL-U8-SIZE', 'set-grid-layout-data', 'set-grid-layout-rows', 'set-grid-layout-columns', 'set-grid-layout-cells', 'set-grid-layout']]],
-  },
-  {
-    to: 'penpot_page/attributes.cljs',
-    requires: `
-   [app.common.data :as d]
-   [app.common.types.fills :as types.fills]
-   [app.common.types.stroke :as stroke]
-   [app.common.types.shape.layout :as ctl]
-   [app.main.data.tinycolor :as tinycolor]
-   [clojure.set :as set]
-   [cuerdas.core :as str]`,
-    from: [
-      [`${page}/shape_layout.cljs`, ['fix-parent-sizing', 'update-shape-layout']],
-      [`${page}/colors.cljs`, ['stroke-style-attrs', 'build-stroke-style-attrs', 'update-shape-stroke-color']],
-      [`${page}/tokens/application.cljs`, ['value->color', 'value->shadow']],
-    ],
-  },
-  {
-    to: 'penpot_page/groups.cljs',
-    requires: `
-   [app.common.data :as d]
-   [app.common.files.helpers :as cfh]`,
-    from: [[`${page}/groups.cljs`, ['get-empty-groups-after-group-creation']]],
-  },
-];
-
-// Whole files of the page that need nothing of it, or only after leaving out what draws the interface.
-const files = [
-  { file: 'app/main/data/tinycolor.cljs' },
-  { file: 'app/main/data/workspace/tokens/errors.cljs' },
-  { file: 'app/main/data/workspace/tokens/warnings.cljs' },
-  {
-    file: 'app/main/data/style_dictionary.cljs',
-    without: ['resolve-tokens-interactive', 'resolve-tokens-with-verbose-errors', 'use-resolved-tokens', 'use-resolved-tokens*'],
-    requires: ['app.config', 'app.main.data.tokenscript', 'rumext.v2'],
   },
 ];
 
@@ -177,7 +147,7 @@ async function renderer() {
   const whole = JSON.parse(found[`${dir}/app.js.map`]), maps = whole.sections?.map(section => section.map) ?? [whole];
   const shared = maps.flatMap(map => map.sources.map((name, i) => [name, map.sourcesContent?.[i]])).find(([name, text]) => text && name.endsWith('app/wasm/shared.js'));
   if (!shared) throw new Error('the source map of the exporter does not have the enumerations of the renderer');
-  fs.writeFileSync(at('source', 'exporter', 'src', 'app', 'wasm', 'shared.js'), shared[1]);
+  for (const place of [['exporter', 'src', 'app', 'wasm'], ['frontend', 'src', 'app', 'render_wasm', 'api']]) fs.writeFileSync(at('source', ...place, 'shared.js'), shared[1]);
 }
 
 function copyPieces() {
@@ -193,12 +163,6 @@ function copyPieces() {
       })];
     });
     write(to, `${license}\n\n(ns ${to.replace('.cljs', '').replaceAll('/', '.').replaceAll('_', '-')}\n  "Functions of the page of Penpot ${penpot.version}, as they are. Written by scripts/vendor.mjs."\n  (:require${requires}))\n\n${parts.join('\n\n')}\n`);
-  }
-  for (const { file, without = [], requires = [] } of files) {
-    let text = source(`frontend/src/${file}`);
-    for (const { name, start, end } of forms(text).reverse()) if (without.includes(name)) text = text.slice(0, start) + text.slice(end);
-    for (const name of requires) { const line = new RegExp(`\\n\\s*\\[${name.replaceAll('.', '\\.')}[^\\]]*\\](\\)*)`); if (!line.test(text)) throw new Error(`${file} does not require ${name}`); text = text.replace(line, '$1'); }
-    write(file, text);
   }
 }
 

@@ -6,6 +6,7 @@
    ["node:fs" :as fs]
    [app.common.data :as d]
    [app.common.files.changes :as ch]
+   [app.common.files.helpers :as cfh]
    [app.common.transit :as t]
    [app.common.types.path :as path]
    [app.common.types.tokens-lib :as ctob]
@@ -14,7 +15,7 @@
    [clojure.datafy :refer [datafy]]
    [clojure.string :as str]))
 
-(def dir (or (.. js/process -env -PENPOT_CLI_HISTORY) "history"))
+(def dir "Another folder for the proofs, so that they do not fill the one of the user." (or (.. js/process -env -PENPOT_CLI_HISTORY) "history"))
 
 (defn- typed? [x] (not (or (nil? x) (coll? x) (number? x) (string? x) (boolean? x) (keyword? x) (uuid? x) (inst? x))))
 (defn- in-order "The order of the sets and themes counts: the last one wins." [x] (when (ctob/tokens-lib? x) [(map ctob/get-name (ctob/get-sets x)) (map ctob/get-id (ctob/get-themes x))]))
@@ -56,20 +57,39 @@
       ;; the places of the words follow from the text and its box
       (and near? (odd :position-data) (same? (:content x) (:content y))) (conj :position-data))))
 
+;; A hidden layer of a row or a column has no place of its own there: each update leaves it somewhere else, and nobody sees it.
+(defn- unseen
+  "The hidden layers that were hidden before and now are only somewhere else in the same row or column, with all that they have inside."
+  [before after found]
+  (let [ids   (into {} (map (fn [[id p]] [id p])) found)
+        shift (fn [[x y]] (when (and (:selrect x) (:selrect y) (same? (:width (:selrect x)) (:width (:selrect y)) 0.05) (same? (:height (:selrect x)) (:height (:selrect y)) 0.05))
+                            [(- (:x (:selrect y)) (:x (:selrect x))) (- (:y (:selrect y)) (:y (:selrect x)))]))
+        stays? (fn [id] (let [x (get before id) y (get after id)] (and x (:layout y) (same? (:selrect x) (:selrect y) 0.05))))]
+    (into #{} (mapcat (fn [[id [x y :as p]]]
+                        (when-let [d (and x y (:hidden x) (:hidden y) (= (:parent-id x) (:parent-id y)) (stays? (:parent-id y)) (shift p))]
+                          (let [inside (cfh/get-children-ids after id)]
+                            (when (and (= (set inside) (set (cfh/get-children-ids before id)))
+                                       (every? (fn [i] (let [q (get ids i)] (if q (some-> (shift q) (same? d 0.05)) (same? d [0 0] 0.05)))) inside))
+                              (cons id (filter ids inside)))))))
+          found)))
+
 (defn still
   "Laying out again leaves what did not move some hundredths of a pixel away, and the places of the words of a centred text up to one: both are rounding.
   The changes that give back the numbers of `before`, so that a write only has what really changes."
   [before after]
   (into [] (mapcat (fn [[page-id b]]
                      (when-let [a (get-in before [:pages-index page-id])]
+                      (let [found (pairs (:objects a) (:objects b)) away (unseen (:objects a) (:objects b) found)]
                        (keep (fn [[id [x y]]]
                                (when (and x y)
                                  (let [x (if (= :text (:type x)) (numbers/clean-shape x) x) ;; a text gets no number back that would break its lines
-                                       odd (unmoved x y)]
+                                       odd (cond->> (unmoved x y)
+                                             (away id) (into (filterv #(not= (get x %) (get y %)) (cond-> (conj place :position-data) (path/content? (:content x)) (conj :content))))
+                                             true distinct)]
                                    (when (seq odd)
                                      {:type :mod-obj :id id :page-id page-id
                                       :operations (mapv (fn [k] {:type :set :attr k :val (get x k) :ignore-touched true :ignore-geometry true}) odd)}))))
-                             (pairs (:objects a) (:objects b))))))
+                             found)))))
         (:pages-index after)))
 
 (defn delta
@@ -133,7 +153,9 @@
   [a b c]
   (reduce (fn [[t bad] k]
             (let [x (get a k) y (get b k) z (get c k)]
-              (cond (or (= z x) (and (some? x) (some? z) (not= x y) (same? z x))) [t bad]
+              (cond (= z x) [t bad]
+                    (= z y) [(if (nil? x) (dissoc t k) (assoc t k x)) bad] ; nobody touched it: the very same value comes back
+                    (and (some? x) (some? z) (not= x y) (same? z x)) [t bad]
                     (or (same? z y) (= k :position-data)) [(if (nil? x) (dissoc t k) (assoc t k x)) bad]
                     (= k :shapes) (if-let [l (back-list x y z)] [(assoc t k l) bad] [t (conj bad k)])
                     :else [t (conj bad k)])))
@@ -225,8 +247,8 @@
 (defn put-request! "What was asked, as it was written: <id>.job." [id r] (put! (str id ".job") (text-of r)))
 (defn request [id] (try (js->clj (js/JSON.parse (fs/readFileSync (path id ".job") "utf8")) :keywordize-keys true) (catch :default _ nil)))
 (defn record [id] (try (js->clj (js/JSON.parse (fs/readFileSync (path id ".json") "utf8")) :keywordize-keys true) (catch :default _ nil)))
-(defn records [] (into [] (comp (filter #(str/ends-with? % ".json")) (map #(subs % 0 (- (count %) 5))) (keep record))
-                       (try (sort (js->clj (fs/readdirSync dir))) (catch :default _ []))))
+(defn records "All of them, the oldest first." [] (sort-by (juxt (comp str :at) :id) (into [] (comp (filter #(str/ends-with? % ".json")) (map #(subs % 0 (- (count %) 5))) (keep record))
+                       (try (js->clj (fs/readdirSync dir)) (catch :default _ [])))))
 (defn put-delta! [id n m] (put! (str id "." n ".delta") (t/encode-str m)))
 (defn put-parts! "The layers of each part, [page layer], of a save that goes in parts." [id n lists] (put! (str id "." n ".parts") (t/encode-str lists)))
 (defn read-parts [id n] (try (t/decode-str (fs/readFileSync (path id "." n ".parts") "utf8")) (catch :default _ nil)))
@@ -251,11 +273,26 @@
 (defn quiet! [id] (try (fs/unlinkSync (path id ".beat")) (catch :default _ nil)))
 
 (def most 60)
-(defn prune! "What the last writes changed is kept, to undo them; of the older ones only what happened." []
-  (let [old (into #{} (drop-last most (map :id (records))))]
-    (doseq [f (js->clj (fs/readdirSync dir)) :when (contains? old (str/replace f #"\.\d+\.(delta|parts)$" ""))] (fs/unlinkSync (path f)))))
+(defn can-undo? [r] (and (contains? #{"SAVED" "ROLLBACK FAILED"} (:state r)) (not (:undone r))))
+(defn kept
+  "The writes whose changes stay on disk: the last `most` of each file, so the writes in one file never take the undo of another, and the last ones of all."
+  [records]
+  (let [ids (fn [r] (into #{} (map :id) (:files r)))]
+    (first (reduce (fn [[keep' seen] r]
+                     (if (or (= "WRITING" (:state r)) (and (can-undo? r) (some #(< (get seen % 0) most) (ids r))))
+                       [(conj keep' (:id r)) (if (can-undo? r) (reduce (fn [m id] (update m id (fnil inc 0))) seen (ids r)) seen)]
+                       [keep' seen]))
+                   [(into #{} (map :id) (take-last most records)) {}] (reverse records)))))
+(defn prune!
+  "Takes away what the older writes changed; what happened stays written. Gives the ones that could be undone until now, to say it."
+  []
+  (let [all (records) by (into {} (map (juxt :id identity)) all) stay (kept all) of #(str/replace % #"\.\d+\.(delta|parts)$" "")
+        old (into [] (filter #(and (re-find #"\.\d+\.(delta|parts)$" %) (contains? by (of %)) (not (contains? stay (of %))))) (js->clj (fs/readdirSync dir)))]
+    (doseq [f old] (fs/unlinkSync (path f)))
+    (into [] (comp (filter #(str/ends-with? % ".delta")) (map of) (distinct) (filter (comp can-undo? by))) old)))
+(defn delta? "Whether what a write changed in its file `n` is still on disk." [id n] (fs/existsSync (path id "." n ".delta")))
 (defn new-id
-  "Readable and in order: 0102-1015-new-pay-button."
+  "Readable and in order: 1224-2359-till-chips."
   [name]
   (let [now (js/Date.) two #(.padStart (str %) 2 "0")
         slug (-> (.normalize (str/lower-case (or name "change")) "NFD") (str/replace #"[^a-z0-9]+" "-") (str/replace #"^-|-$" "") (as-> s (subs s 0 (min 30 (count s)))))

@@ -7,6 +7,7 @@
    [app.common.types.component :as ctk]
    [app.common.types.tokens-lib :as ctob]
    [app.common.uuid :as uuid]
+   [clojure.walk :as walk]
    [cuerdas.core :as str]))
 
 (defn- no [& xs] (throw (ex-info (str "refused: " (apply str xs)) {})))
@@ -19,7 +20,7 @@
 
 (defn- brief [file owner shape]
   (let [[l c] (when (ctk/instance-head? shape) (get owner (:component-id shape)))]
-    (d/without-nils {:id (str (:id shape)) :type (name (:type shape)) :name (:name shape) :x (n (get-in shape [:selrect :x])) :y (n (get-in shape [:selrect :y])) :width (n (:width shape)) :height (n (:height shape))
+    (d/without-nils {:id (str (:id shape)) :type (name (:type shape)) :name (:name shape) :x (n (get-in shape [:selrect :x])) :y (n (get-in shape [:selrect :y])) :width (n (get-in shape [:selrect :width])) :height (n (get-in shape [:selrect :height]))
                      :hidden (when (:hidden shape) true) :text (words shape) :layout (some-> (:layout shape) name)
                      :main (when (:main-instance shape) (some-> c full)) :copy-of (when (and c (not (:main-instance shape))) (full c)) :variant (when c (variant c))
                      :library (when (and l (not= (:id l) (:id file))) (:name l))
@@ -41,14 +42,16 @@
 (defn layer "Everything that Penpot keeps of a layer." [file _ {:keys [what]}]
   (let [found (in-pages file what)]
     (when (or (nil? what) (empty? found)) (no "nothing is called " what))
-    {:layers (mapv (fn [[page _ s]] (assoc (into {} (dissoc s :selrect :points :position-data :transform :transform-inverse)) :page page)) found)}))
+    {:layers (mapv (fn [[page _ s]] (assoc (walk/postwalk #(if (uuid? %) (str %) %) (into {} (dissoc s :selrect :points :position-data :transform :transform-inverse))) :page page)) found)}))
 
 (defn components [file libs {:keys [what]}]
   (let [used (frequencies (for [p (vals (get-in file [:data :pages-index])) s (vals (:objects p)) :when (and (ctk/instance-head? s) (not (:main-instance s)))] (:component-id s)))]
     {:components (vec (for [l (cons file libs) c (sort-by full (vals (get-in l [:data :components]))) :when (and (not (:deleted c)) (or (nil? what) (str/includes? (str/lower (full c)) (str/lower what))))]
                         (d/without-nils {:id (str (:id c)) :name (full c) :variant (variant c) :library (when (not= (:id l) (:id file)) (:name l)) :main (str (:main-instance-id c)) :copies (get used (:id c) 0) :annotation (:annotation c)})))}))
 
+(defn- in-order "The same value is always written the same way." [v] (cond (map? v) (into (sorted-map) (map (fn [[k x]] [(name k) (in-order x)])) v) (sequential? v) (mapv in-order v) :else v))
+
 (defn tokens [lib values {:keys [what]}]
   {:tokens (vec (for [set' (when lib (ctob/get-sets lib)) [_ t] (ctob/get-tokens lib (ctob/get-id set')) :when (or (nil? what) (str/includes? (str/lower (:name t)) (str/lower what)))]
-                  (d/without-nils {:set (ctob/get-name set') :name (:name t) :type (name (:type t)) :value (:value t) :now (let [v (:resolved-value (get values (:name t)))] (if (or (number? v) (string? v)) v (some-> v clj->js js/JSON.stringify)))})))
-   :themes (vec (for [t (when lib (ctob/get-themes lib)) :when (not (str/starts-with? (:name t) "__PENPOT__"))] {:name (str (:group t) (when (seq (:group t)) "/") (:name t)) :sets (vec (:sets t))}))})
+                  (d/without-nils {:set (ctob/get-name set') :name (:name t) :type (name (:type t)) :value (in-order (:value t)) :now (let [v (:resolved-value (get values (:name t)))] (if (or (number? v) (string? v)) v (some-> v in-order clj->js js/JSON.stringify)))})))
+   :themes (vec (for [t (when lib (ctob/get-themes lib)) :when (not (str/starts-with? (:name t) "__PENPOT__"))] {:name (str (:group t) (when (seq (:group t)) "/") (:name t)) :sets (vec (sort (:sets t)))}))})
