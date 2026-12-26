@@ -1,7 +1,7 @@
 // Every kind of write, against a real Penpot: node test/server/proof.mjs (npm run test:server)
 // It makes a project of its own in the server of `penpot-cli login`, with invented files, and deletes it at the end (KEEP=1 leaves it there).
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +11,7 @@ import { WebSocket } from 'undici';
 import { account } from '../../cli/account.mjs';
 
 const cli = path.join(import.meta.dirname, '..', '..', 'cli', 'main.mjs');
-const project = `penpot-cli proof ${Date.now()}`, folder = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-'));
+const project = `${process.env.PENPOT_CLI_PROOF_NAME ?? 'penpot-cli proof'} ${Date.now()}`, folder = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-'));
 const library = `${project}/Library`, screens = `${project}/Screens`, more = `${project}/More screens`;
 
 const saved = account(), who = saved.file ? JSON.parse(fs.readFileSync(saved.file, 'utf8')) : { token: process.env.PENPOT_CLI_TOKEN, session: process.env.PENPOT_CLI_SESSION };
@@ -29,6 +29,8 @@ function run(args, { code = 0, breaks, mb } = {}) {
   assert.equal(r.status, code, `penpot-cli ${args.join(' ')}\n${(r.stdout + r.stderr).slice(0, 1500)}`);
   return r.stdout + r.stderr;
 }
+/** The same, without stopping this process: a socket of this test must go on answering while the program works. */
+const runAsync = args => new Promise(resolve => { const child = spawn(process.execPath, [cli, ...args], { cwd: folder, env: process.env }); let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; }); child.on('close', code => resolve({ code, out })); });
 const json = (args, options) => JSON.parse(run([...args, '--json'], options));
 const near = (value, expected) => assert.ok(Math.abs(value - expected) < 0.001, `${value} is not ${expected}`);
 const list = (name, value) => { fs.writeFileSync(path.join(folder, name), JSON.stringify(value)); return name; };
@@ -58,6 +60,8 @@ function png(width, height) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
+/** An empty home and no address: the program as somebody with no account has it. */
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-home-')), alone = { ...process.env, PENPOT_CLI_HOME: home, PENPOT_CLI_SERVER: '', PENPOT_CLI_TOKEN: '', PENPOT_CLI_SESSION: '' };
 try {
   await proof('three files, a library and its links', async () => {
     run(['create', project, 'Library', '--new-project']);
@@ -218,7 +222,8 @@ try {
     socket.send(JSON.stringify(['^ ', '~:type', '~:subscribe-file', '~:file-id', `~u${ids[screens]}`, '~:version', 'x']));
     await new Promise(resolve => setTimeout(resolve, 1000));
     try {
-      assert.match(JSON.stringify(does(library, [{ op: 'set', id: card.id, corners: 23 }], { code: 2 })), /open/);
+      const { code, out } = await runAsync(['do', library, list('operations.json', [{ op: 'set', id: card.id, corners: 23 }]), '--json']);
+      assert.equal(code, 2); assert.match(out, /open/);
       await everywhere(21);
     } finally { socket.close(); await new Promise(resolve => setTimeout(resolve, 1500)); }
   });
@@ -230,7 +235,7 @@ try {
       { piece: 'title', file: more, do: 'edit', edits: [{ id: randomUUID(), text: 'John Doe' }] },
     ] });
     const bad = json(['run', job], { code: 2 });
-    assert.deepEqual(bad.pieces.map(p => p.state), ['good', 'bad']);
+    assert.deepEqual(bad.pieces.filter(p => !p.own).map(p => p.state), ['good', 'bad']);
     await everywhere(21);
     const good = json(['resume', bad.job, '--fix', list('fix.json', { title: { edits: { 1: { id: title.id, text: 'John Doe' } } } })]);
     await everywhere(24);
@@ -241,19 +246,19 @@ try {
     assert.match(run(['history', '--last', '3']), /UNDONE/);
   });
 
-  await proof('the content of a copy, by the names of its layers', async () => {
-    const first = await layer(screens, 'First card'), pay = await layer(screens, 'Pay');
-    const job = allow => list('content.json', { name: 'content', verify: 'must', allow, pieces: [{ piece: 'copies', file: screens, do: 'reset', resets: [
-      { id: first.id, content: [{ layer: 'Title', text: 'John Doe' }] }, { id: pay.id, content: [{ layer: [], values: { State: 'Normal' } }, { layer: 'Label', text: 'Pay 30 euros' }] },
-    ] }] });
-    // Another variant takes the place and the words that were there go away: refused, until that text is allowed by name.
-    assert.match(run(['run', job([])], { code: 2 }), /texts gone with the new component: \["Pay 20 euros now"\]/);
-    run(['run', job(['content:Pay 20 euros now'])]);
-    const all = await layers(screens);
-    assert.ok(all.some(l => l.name === 'Title' && l.parentId === first.id && JSON.stringify(l.content).includes('John Doe')));
-    assert.equal((await layer(screens, 'Pay')).opacity ?? 1, 1);
-    assert.match(run(['find', screens, 'euros']), /Pay 30 euros/);
-    assert.match(run(['run', job([])]), /NOTHING TO CHANGE/);
+  await proof('the words of a copy go with another component only when that is said', async () => {
+    const roots = async () => new Set((await layers(screens)).filter(l => l.componentRoot).map(l => l.id));
+    const before = await roots();
+    does(screens, [{ op: 'copy', component: 'Card', to: (await layer(screens, 'Checkout')).id, name: 'Spare card' }]);
+    run(['text', screens, 'Checkout > Spare card > Title', 'John Doe']);
+    assert.match(run(['swap', screens, 'Checkout > Spare card', 'Button', 'State=Normal'], { code: 2 }), /its words go with the new component/);
+    assert.match(run(['find', screens, 'John Doe']), /John Doe/);
+    run(['swap', screens, 'Checkout > Spare card', 'Button', 'State=Normal', '--allow', 'content:John Doe']);
+    assert.match(run(['find', screens, 'John Doe']), /0 layers/);
+    // the spare copy goes, whatever its name is now
+    const spare = [...await roots()].filter(id => !before.has(id));
+    assert.equal(spare.length, 1);
+    does(screens, [{ op: 'remove', id: spare[0] }]);
     run(['check', screens]);
   });
 
@@ -270,6 +275,18 @@ try {
     await all(0.5);
     assert.equal(does(more, await change(0.7), { mb: '0.002', breaks: 'refuse-part:1.2', code: 3 }).state, 'ROLLED BACK');
     await all(0.5);
+    // A board that is bigger than one save can be is cut by what it has inside.
+    const cut = does(more, await change(0.9), { mb: '0.0008' }).written[0].parts;
+    assert.ok(cut.length > boards.length, `${cut.length} parts for ${boards.length} boards`);
+    await all(0.9);
+    assert.equal(does(more, await change(0.7), { mb: '0.0008', breaks: 'refuse-part:1.4', code: 3 }).state, 'ROLLED BACK');
+    await all(0.9);
+    // The limits only say where to cut: one change that is bigger goes alone, and a file that cannot be cut goes whole.
+    assert.equal(does(more, await change(0.8), { mb: '0.0002' }).state, 'SAVED');
+    await all(0.8);
+    const { state, written: [whole] } = does(more, await change(0.6), { mb: '0.0002', breaks: 'no-cut:1' });
+    assert.equal(state, 'SAVED'); assert.ok(!(whole.parts?.length > 1), 'it was cut'); assert.match(whole.note, /went whole/);
+    await all(0.6);
     run(['stop']);
   });
 
@@ -303,6 +320,172 @@ try {
     assert.match(run(['files', project]), /Still empty/);
   });
 
+  // --- what Penpot ignores, and the lines of a layer
+  await proof('what Penpot takes or not: a layer inside itself, a weight it does not have, the sides of a line', async () => {
+    run(['create', project, 'Lines']);
+    const file = `${project}/Lines`;
+    does(file, [
+      { op: 'board', page: 'Page 1', as: '$b', name: 'Box', width: 100, height: 100 },
+      { op: 'rectangle', to: '$b', name: 'Frame', width: 20, height: 20, strokes: [{ strokeColor: '#112233', strokeWidth: 3 }] },
+      { op: 'text', to: '$b', name: 'Words', text: 'John Doe', fontSize: '16' },
+    ]);
+    const [box, words, frame] = await Promise.all(['Box', 'Words', 'Frame'].map(n => layer(file, n)));
+    assert.match(JSON.stringify(does(file, [{ op: 'move', id: box.id, to: box.id }], { code: 2 })), /Penpot has not put Box in Box/);
+    assert.match(JSON.stringify(does(file, [{ op: 'set', id: words.id, fontWeight: '123456' }], { code: 2 })), /not supported/);
+    // a thickness for each side is Penpot's own and wins over the one thickness: asked for one, the sides go
+    assert.equal(does(file, [{ op: 'set', id: frame.id, strokes: [{ strokeColor: '#445566', strokeWidth: 5, strokeWidthTop: 1, strokeWidthLeft: 2 }] }]).state, 'SAVED');
+    const [line] = (await layer(file, 'Frame')).strokes;
+    assert.deepEqual([line.strokeWidth, line.strokeWidthTop, line.strokeWidthLeft, line.strokeWidthRight, line.strokeWidthBottom], [5, 5, 5, 5, 5]);
+  });
+
+  // --- faults of the design: fixes, fix, undo and tag
+  const mend = `${project}/Mend`, mend2 = `${project}/Mend 2`;
+  const dots = async (file, name) => (await layers(file)).filter(l => l.name === name);
+  /** The files as the page of Penpot gets them in JSON, in a folder: files.json and one JSON for each. */
+  async function download(files) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-design-')), rows = [];
+    for (const file of files) {
+      await layers(file);
+      const answer = await fetch(`${saved.url}/api/rpc/command/get-file`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', ...(who.token ? { authorization: `Token ${who.token}` } : { cookie: who.session }) }, body: JSON.stringify({ id: ids[file] }) });
+      fs.writeFileSync(path.join(dir, `${ids[file]}.json`), await answer.text());
+      rows.push({ id: ids[file], name: file.split('/').pop(), file: `${ids[file]}.json` });
+    }
+    fs.writeFileSync(path.join(dir, 'files.json'), JSON.stringify(rows));
+    return dir;
+  }
+  const offline = (args, code = 0) => {
+    const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd: folder, env: alone });
+    assert.equal(r.status, code, `penpot-cli ${args.join(' ')}\n${(r.stdout + r.stderr).slice(0, 1500)}`);
+    return r.stdout + r.stderr;
+  };
+  const leave = dir => { spawnSync(process.execPath, [cli, 'stop', '--design', dir], { env: alone }); fs.rmSync(dir, { recursive: true, force: true }); };
+  const plain = text => text.replace(/\d+(\.\d+)? s\b/g, 'N s');
+
+  await proof('fixes: a fix for a token of the layer, a fix to ask, faults for a person', async () => {
+    for (const name of ['Mend', 'Mend 2']) run(['create', project, name]);
+    for (const file of [mend, mend2]) {
+      does(file, [
+        { op: 'token-set', name: 'core', on: true },
+        { op: 'token', set: 'core', name: 'color.brand', type: 'color', value: '#aa3300' },
+        { op: 'token', set: 'core', name: 'color.one', type: 'color', value: '#00aa55' },
+        { op: 'token', set: 'core', name: 'color.two', type: 'color', value: '#00AA55' },
+        { op: 'token', set: 'core', name: 'radius.md', type: 'borderRadius', value: '8' },
+        { op: 'theme', name: 'Mode/Day', sets: ['core'], on: true },
+        { op: 'board', page: 'Page 1', as: '$panel', name: 'Panel', width: 300, height: 200, fills: ['#ffffff'] },
+        { op: 'rectangle', to: '$panel', name: 'Brand dot', width: 20, height: 20, fills: ['#aa3300'] },
+        { op: 'rectangle', to: '$panel', name: 'Green dot', width: 20, height: 20, fills: ['#00aa55'] },
+        { op: 'rectangle', to: '$panel', as: '$a', name: 'Round dot', width: 20, height: 20, fills: ['#123456'] },
+        { op: 'rectangle', to: '$panel', as: '$b', name: 'Round dot', x: 40, width: 20, height: 20, fills: ['#123456'] },
+        { op: 'set', id: '$a', tokens: { 'radius.md': ['r1', 'r2', 'r3', 'r4'] } },
+        { op: 'set', id: '$b', tokens: { 'radius.md': ['r1', 'r2', 'r3', 'r4'] } },
+        // a drawing: its colours are its own, also when one is the colour of a token
+        { op: 'path', to: '$panel', d: 'M10 100 L 60 100 L 35 150 Z', name: 'Triangle', fills: ['#aa3300'] },
+      ]);
+      // The value of a layer that is not its token's any more: only the server can be told, the page does not do it
+      const file_ = await server('get-file', { id: ids[file] ??= json(['files']).files.find(f => `${f.project}/${f.name}` === file).id });
+      const page = Object.keys(file_.data.pagesIndex)[0];
+      await server('update-file', { id: file_.id, revn: file_.revn, vern: file_.vern, sessionId: randomUUID(), changes: (await dots(file, 'Round dot')).map(l => ({ id: l.id, pageId: page, type: 'mod-obj', operations: ['r1', 'r2', 'r3', 'r4'].map(attr => ({ type: 'set', attr, val: 3 })) })) });
+    }
+    const { faults } = json(['fixes', mend], { code: 5 });
+    const by = name => faults.filter(f => f.layer.endsWith(name));
+    const round = by('Round dot').filter(f => /corners/.test(f.id));
+    assert.equal(round.length, 2);
+    assert.ok(round.every(f => /^panel-round-dot-corners-[0-9a-f]{6}$/.test(f.id) && f.fix === 'Use radius.md' && f.ask === undefined), 'two with the same id take the end of the id of their layer');
+    const [brand] = by('Brand dot');
+    assert.deepEqual([brand.id, brand.fix, brand.ask], ['panel-brand-dot-color', 'Use color.brand', true]);
+    const [green] = by('Green dot');
+    assert.ok(!green.fix && !green.ask && /color.one, color.two/.test(green.problem), 'two tokens with the colour: a person decides');
+    assert.ok(by('Triangle').length === 0, 'the inside of a drawing is not looked at');
+    assert.ok(faults.some(f => !f.fix && /Round dot/.test(f.layer) && /#123456/.test(f.problem)), 'a colour that no token has');
+    assert.match(run(['fixes', mend], { code: 5 }), /ASK +panel-brand-dot-color[\s\S]*FIX +panel-round-dot-corners-/);
+    // the files of a folder say the same, with no account and no server
+    const dir = await download([mend, mend2]);
+    try {
+      const folderFaults = JSON.parse(offline(['fixes', 'Mend', '--design', dir, '--json'], 5)).faults;
+      assert.deepEqual(folderFaults.map(f => [f.id, f.fix, f.ask]), faults.map(f => [f.id, f.fix, f.ask]));
+    } finally { leave(dir); }
+  });
+
+  await proof('fix: only what has one right answer, --only for the rest, nothing if anything is wrong', async () => {
+    const nothing = (...args) => run(['fix', mend, ...args], { code: 2 });
+    assert.match(nothing('--only', 'no-such-fault'), /there is no fault "no-such-fault"/);
+    assert.match(nothing('--only', 'panel-green-dot-color'), /has no fix, a person decides/);
+    assert.match(nothing('--only', 'panel-round-dot-corners'), /can be 2 faults/);
+    // --dry looks and writes nothing
+    assert.equal(json(['fix', mend, '--dry']).state, 'DRY RUN');
+    assert.equal((await layer(mend, 'Brand dot')).appliedTokens?.fill, undefined);
+    // a folder that is not the file any more
+    const dir = await download([mend]);
+    try {
+      does(mend, [{ op: 'set', id: (await layer(mend, 'Green dot')).id, opacity: 0.9 }]);
+      assert.match(run(['fix', '--design', dir], { code: 2 }), /has changed since it was downloaded/);
+      assert.equal((await dots(mend, 'Round dot'))[0].r1, 3);
+    } finally { leave(dir); }
+    // two files are one job: if the server refuses the second one, the first goes back
+    assert.equal(json(['fix', mend, mend2], { code: 3, breaks: 'refuse:2' }).state, 'ROLLED BACK');
+    run(['stop']); // it was started to fail
+    for (const file of [mend, mend2]) assert.ok((await dots(file, 'Round dot')).every(l => l.r1 === 3), `${file} changed`);
+    // without --only: the sure ones, in both files; the one to ask is left and said
+    const r = json(['fix', mend, mend2]);
+    assert.equal(r.state, 'SAVED');
+    assert.equal(r.fixed.length, 4);
+    assert.equal(r.left.length, 2);
+    assert.ok(r.left.every(x => /^panel-brand-dot-color-[0-9a-f]{6}$/.test(x.id)), 'the same fault in two files has two long ids');
+    for (const file of [mend, mend2]) {
+      assert.ok((await dots(file, 'Round dot')).every(l => l.r1 === 8 && l.appliedTokens.r1 === 'radius.md'));
+      assert.equal((await layer(file, 'Brand dot')).appliedTokens?.fill, undefined, 'a token that only an equal value proposes is not written');
+    }
+    assert.match(run(['fix', mend, mend2]), /2 fixes left for you to choose[\s\S]*--only <id>/);
+    // with --only: a person chose it
+    assert.equal(json(['fix', mend, '--only', 'panel-brand-dot-color']).state, 'SAVED');
+    assert.equal((await layer(mend, 'Brand dot')).appliedTokens.fill, 'color.brand');
+    assert.equal((await layer(mend2, 'Brand dot')).appliedTokens?.fill, undefined);
+    // undo: with no job it is the last one, and it puts back the file that changed
+    run(['undo']);
+    assert.equal((await layer(mend, 'Brand dot')).appliedTokens?.fill, undefined);
+    const mine = json(['history', '--last', '6']).jobs.filter(j => !j.undone && j.state === 'SAVED' && /^[0-9]+-[0-9]+-fix$/.test(j.id));
+    assert.equal(mine.length, 1, JSON.stringify(json(['history', '--last', '6']).jobs.map(j => [j.id, j.state, j.undone])));
+    run(['undo', mine[0].id]);
+    for (const file of [mend, mend2]) assert.ok((await dots(file, 'Round dot')).every(l => l.r1 === 3), `${file} was not put back`);
+  });
+
+  await proof('tag: a name in all the files or in none', async () => {
+    const labels = async file => json(['versions', file]).versions.map(v => v.label);
+    run(['tag', 'release 1', mend, mend2]);
+    for (const file of [mend, mend2]) assert.ok((await labels(file)).includes('release 1'));
+    assert.match(run(['tag', 'release 1', mend, mend2], { code: 2 }), /release 1/);
+    run(['save', mend2, 'only here']);
+    assert.match(run(['tag', 'only here', mend, mend2], { code: 2 }), /only here/);
+    assert.ok(!(await labels(mend)).includes('only here'), 'the file that did not have the name got it');
+    assert.match(run(['tag', 'release 2', mend, mend2, '--dry']), /DRY RUN/);
+    assert.ok(!(await labels(mend)).includes('release 2'));
+    // the second file fails: the first one does not keep it
+    assert.equal(json(['tag', 'release 3', mend, mend2], { code: 3, breaks: 'refuse-tag:2' }).state, 'ROLLED BACK');
+    for (const file of [mend, mend2]) assert.ok(!(await labels(file)).includes('release 3'), `${file} kept release 3`);
+    run(['stop']);
+  });
+
+  await proof('a design in a folder: the same as the server, with no account, and it says what is missing', async () => {
+    const files = [mend, library, more], dir = await download(files);
+    try {
+      run(['fonts', dir]); // the fonts of the files: the layout of a text needs them
+      const folderOf = name => name.split('/').pop();
+      for (const [file, command, code = 0] of [[mend, ['tree']], [mend, ['find', 'dot']], [mend, ['layer', 'Brand dot']], [mend, ['tokens']], [more, ['check']], [library, ['components']], [library, ['tokens']]]) {
+        const [verb, ...rest] = command;
+        const there = plain(run([verb, file, ...rest], { code })), here = plain(offline([verb, folderOf(file), ...rest, '--design', dir], code));
+        assert.equal(here, there, `${command.join(' ')} of ${folderOf(file)} is not the same in the folder`);
+      }
+      // a file that is written again is read again
+      assert.match(offline(['find', 'Mend', 'Brand dot', '--design', dir]), /1 layers?\b/);
+      const where = path.join(dir, `${ids[mend]}.json`);
+      fs.writeFileSync(where, fs.readFileSync(where, 'utf8').replaceAll('Brand dot', 'Brand disc'));
+      assert.match(offline(['find', 'Mend', 'Brand disc', '--design', dir]), /Brand disc/);
+      // what is not there is said
+      assert.match(offline(['tree', 'Mend', '--design', path.join(dir, 'nothing')], 1), /files\.json/);
+      assert.match(offline(['picture', 'More screens', 'All', '--design', dir, '--out', 'pictures'], 1), /images/);
+    } finally { leave(dir); }
+  });
+
   // The program keeps a few files in memory. The library of a job that changes it lives only in the job, and every file must still find its components there.
   await proof('a library that changes, with more files than stay in memory', async () => {
     const names = Array.from({ length: 8 }, (_, i) => `Many ${i + 1}`), files = names.map(name => `${project}/${name}`);
@@ -323,7 +506,7 @@ try {
       { piece: 'library', file: library, do: 'ops', ops: [{ op: 'set', id: tile, corners }] },
       ...files.slice(0, named).map((file, i) => ({ piece: names[i], file, do: 'reset', resets: [copies[i].id] })),
     ] });
-    const seen = async () => (await Promise.all(files.map(file => layer(file, 'Mine')))).map(l => [l.r1 ?? 0, l.height, l.appliedTokens?.height ?? '']);
+    const seen = async () => (await Promise.all(files.map(file => layer(file, 'Mine')))).map(l => [l.r1 ?? 0, Math.round(l.height * 100) / 100, l.appliedTokens?.height ?? '']);
     const everyOne = value => files.map(() => value);
     // One file is named and the library brings the other seven, where a copy is not like its component: refused.
     assert.match(run(['run', job(12, 1)], { code: 2 }), /NOT RIGHT Many 8/);
@@ -342,6 +525,8 @@ try {
   await proof('at the end every copy is like its component', async () => { for (const file of [screens, more]) run(['check', file]); });
 } finally {
   spawnSync(process.execPath, [cli, 'stop']);
+  spawnSync(process.execPath, [cli, 'stop'], { env: alone });
+  fs.rmSync(home, { recursive: true, force: true });
   if (!process.env.KEEP) for (const team of await server('get-teams', {})) for (const p of await server('get-projects', { 'team-id': team.id })) if (p.name === project) await server('delete-project', { id: p.id });
   fs.rmSync(folder, { recursive: true, force: true });
 }

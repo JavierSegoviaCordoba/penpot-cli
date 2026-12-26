@@ -57,3 +57,23 @@
     (history/put-record! {:id id :name "New pay button" :state "SAVED" :files []})
     (is (= "SAVED" (:state (history/record id))))
     (is (= [id] (map :id (history/records))))))
+
+(deftest the-very-same-numbers-come-back
+  (let [f (file) before (after f (set-of f :one {:width 19.000002})) ours (ch/process-changes before [(set-of f :one {:width 19 :opacity 0.5})] false)
+        {:keys [changes conflicts]} (history/back ours (history/delta before ours))]
+    (is (empty? conflicts))
+    (is (= 19.000002 (:width (layer (ch/process-changes ours (vec changes) false) f :one))))))
+
+(deftest a-file-does-not-take-the-undo-of-another
+  (let [job  (fn [n file & [more]] (merge {:id (str "job-" n) :state "SAVED" :files [{:id file}]} more))
+        busy (mapv #(job % "busy") (range 1 200))
+        kept (fn [& first-ones] (history/kept (into (vec first-ones) busy)))]
+    (testing "the only write of a quiet file stays"
+      (is (contains? (kept (job "quiet" "quiet")) "job-quiet")))
+    (testing "of the busy one, the last ones"
+      (is (= (into #{} (map #(str "job-" %)) (range (- 200 history/most) 200)) (kept))))
+    (testing "what cannot be undone takes no place"
+      (is (not (contains? (kept (job "undone" "quiet" {:undone "later"})) "job-undone")))
+      (is (not (contains? (kept (job "refused" "quiet" {:state "NOTHING WRITTEN"})) "job-refused"))))
+    (testing "a write that goes on is never touched"
+      (is (contains? (kept (job "now" "quiet" {:state "WRITING"})) "job-now")))))

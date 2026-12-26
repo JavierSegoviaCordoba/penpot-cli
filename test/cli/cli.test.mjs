@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { commands } from '../../cli/commands.mjs';
 import { names } from '../../cli/names.mjs';
-import { state } from '../../cli/print.mjs';
+import { looks, state } from '../../cli/print.mjs';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-test-'));
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
@@ -18,7 +18,11 @@ test('every command has its help', () => {
   const all = run('--help');
   assert.equal(all.status, 0);
   for (const name of Object.keys(commands)) assert.match(all.stdout, new RegExp(`^  ${name}\\b`, 'm'));
-  assert.match(run('reset', '--help').stdout, /--keep-nothing/);
+  assert.match(run('reset', '--help').stdout, /--keep <kinds>/);
+  assert.match(run('fix', '--help').stdout, /--only <ids>[^\n]*ASK/);
+  assert.match(run('fix', '--help').stdout, /--design <folder>/);
+  assert.match(run('fixes', '--help').stdout, /--out <folder>/);
+  for (const name of ['files', 'find', 'tree', 'layer', 'components', 'tokens', 'check', 'picture', 'fixes', 'fix', 'tag']) assert.match(run(name, '--help').stdout, /--design <folder>/, `${name} has no --design`);
 });
 
 test('what is not clear is refused with exit code 1', () => {
@@ -52,4 +56,55 @@ test('a save in parts is told part by part', t => {
   state({ state: 'SAVED', job: 'j', written: [{ name: 'Screens', mb: 12.04, version: 'v', parts: [{ mb: 8, seconds: 2, hears: 0.1 }, { mb: 4.04, seconds: 1, hears: 0.1 }] }] });
   assert.match(lines[0], /12\.0 MB sent in 2 parts/);
   assert.match(lines[2], /part 2: 4\.0 MB, saved in 1\.0 s/);
+});
+
+test('a job that is saved and not right says so in its last line', t => {
+  const lines = said(t), wrong = { state: 'NOT RIGHT', file: 'Screens', faults: { count: 2, first: [] }, moved: 0, resized: 1 }, right = { state: 'RIGHT', file: 'Library', faults: { count: 0, first: [] }, moved: 0, resized: 0 };
+  looks([right, wrong], 'SAVED');
+  assert.match(lines.at(-1), /^SAVED BUT NOT RIGHT: Screens\./);
+  assert.match(lines.at(-1), /"verify": "must"/);
+  lines.length = 0;
+  looks([right], 'SAVED');
+  looks([wrong], 'NOTHING WRITTEN');
+  assert.ok(lines.every(line => !/BUT NOT RIGHT/.test(line)), 'only a saved job is told that');
+});
+
+// A design in a folder needs the program that `npm run build` makes, but no account and no server.
+const built = fs.existsSync(path.join(import.meta.dirname, '..', '..', 'build', 'program', 'program.js'));
+test('a design in a folder: read with no account, faults with their fixes, and what is missing is said', { skip: built ? false : 'run `npm run build` first' }, () => {
+  const design = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-design-'));
+  fs.cpSync(path.join(import.meta.dirname, '..', 'fixtures', 'design'), design, { recursive: true });
+  try {
+    assert.match(run('files', '--design', design).stdout, /Design/);
+    const tree = run('tree', 'Design', '--design', design);
+    assert.equal(tree.status, 0, tree.stderr);
+    for (const name of ['Panel', 'Brand dot', 'Round dot', 'Hello Jane Doe']) assert.match(tree.stdout, new RegExp(name));
+    assert.match(run('find', 'Design', 'Jane', '--design', design).stdout, /Hello Jane Doe/);
+
+    const fixes = run('fixes', '--design', design, '--json');
+    assert.equal(fixes.status, 5, 'faults are an answer, not an error');
+    const { faults } = JSON.parse(fixes.stdout), by = name => faults.filter(f => f.layer.endsWith(name));
+    // two layers with the same name: the id takes the end of their ids
+    const round = by('Round dot').filter(f => /corners/.test(f.id));
+    assert.equal(round.length, 2);
+    assert.ok(round.every(f => /^panel-round-dot-corners-[0-9a-f]{6}$/.test(f.id) && f.fix === 'Use radius.md' && !f.ask));
+    // a colour that is only by chance the one of a token: a fix, but a person must choose it
+    assert.deepEqual(by('Brand dot').map(f => [f.id, f.fix, f.ask]), [['panel-brand-dot-color', 'Use color.brand', true]]);
+    // two tokens with that colour: no fix
+    assert.ok(by('Green dot').every(f => !f.fix && !f.ask && /color\.one, color\.two/.test(f.problem)));
+    assert.match(run('fixes', '--design', design).stdout, /ASK +panel-brand-dot-color[\s\S]*FIX +panel-round-dot-corners-/);
+
+    // a file that is written again is read again
+    const where = path.join(design, 'design.json');
+    fs.writeFileSync(where, fs.readFileSync(where, 'utf8').replaceAll('Hello Jane Doe', 'Hello John Doe'));
+    assert.match(run('find', 'Design', 'John', '--design', design).stdout, /Hello John Doe/);
+
+    // what is not there is said
+    assert.match(run('tree', 'Design', '--design', path.join(design, 'nothing')).stderr, /files\.json/);
+    fs.rmSync(path.join(design, 'files.json'));
+    assert.match(run('files', '--design', design).stderr, /files\.json/);
+  } finally {
+    run('stop', '--design', design);
+    fs.rmSync(design, { recursive: true, force: true });
+  }
 });

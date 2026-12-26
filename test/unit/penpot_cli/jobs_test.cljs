@@ -23,3 +23,11 @@
     (testing "what is not there is refused"
       (is (thrown-with-msg? js/Error #"there is no piece \"footer\"" (jobs/mended request nil ["footer"])))
       (is (thrown-with-msg? js/Error #"there is no operation 9, there are 2" (jobs/mended request {:library {:ops {:9 nil}}} nil))))))
+
+(deftest a-piece-with-nothing-to-do-is-refused
+  (let [wrong @#'jobs/wrong-in, file "3f1c0000-0000-8000-8000-00000040cbdd"]
+    (is (nil? (wrong {:file file :path "a" :do "ops" :ops [{:op "set"}]})))
+    (is (= "a piece ops needs ops" (wrong {:file file :path "a" :do "ops" :ops []})))
+    (is (= "a piece edit needs edits" (wrong {:file file :path "a" :do "edit" :edits []})))
+    (is (= "a piece reset needs resets" (wrong {:file file :path "a" :do "reset" :resets []})))
+    (is (= "a piece ops needs ops" (wrong {:file file :path "a" :do "ops"})))))
