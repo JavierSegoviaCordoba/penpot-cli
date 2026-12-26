@@ -27,4 +27,7 @@ Nothing here is a release yet: the repository has no tags.
 - `"ops": []`, `"edits": []` and `"resets": []` are refused.
 - A file is not "behind its library" when what its library offers changes nothing once the layout is made again (a button that hugs its text).
 - A line with a `strokeWidth` loses the widths of its sides.
+- `picture` paints each picture in a renderer that starts new, with only that layer, its fonts and its images, and puts the layers in it in the order of Penpot's page, so a picture is the same bytes
+  whatever was painted before it, in any order and in any process. Before, the same design painted twice could differ in some vectors (a thin line with another edge, up to 230 of 255 in a channel); it takes about a third more time. The boards of `--boards` are
+  painted all at the same place, not 4000 units apart: their pixels no longer depend on their place in the list.
 - The content of a copy in `reset` (`content`) is gone: `update` with `keep` and `reset` with `keep` keep what a person wrote.

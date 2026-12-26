@@ -246,21 +246,27 @@
                     (for [{:keys [page id]} found i (inside id)] [id (get (objs page) i)]))
           clock (volatile! {:theme 0 :scene 0 :paint 0 :write 0})
           timed (fn [k g] (let [a (log/now) r (g)] (vswap! clock update k + (- (log/now) a)) r))
-          rows (into [] (for [[theme values] sets [page bs] (group-by :page found)
-                              :let [objects (timed :theme #(if values (:objects (values/with-values page (objs page) (into [] (comp (mapcat (comp inside :id)) (distinct)) bs) values was fonts)) (objs page)))
-                                    objects (if only-board (reduce (fn [o {:keys [id]}] (assoc-in o [id :shadow] [])) objects bs) objects)
-                                    boards (if around (into {} (map (fn [{:keys [id]}] [id (uuid/next)])) bs) {})
-                                    objects (reduce (fn [o {:keys [id]}] (if-let [at (boards id)] (put-around o id at around back) o)) objects bs)
-                                    objects (if whole (reduce (fn [o {:keys [id]}] (whole-pixels o id (or scale 1))) objects bs) objects)
-                                    objects (smooth-corners objects (into [] (comp (mapcat (comp inside :id)) (distinct)) bs))
-                                    _ (timed :scene #(engine/load-page! page objects))]
-                              {:keys [id name page-name]} bs
-                              :let [bytes (timed :paint #(engine/picture (get boards id id) (or scale 1)))
-                                    short (.slice (.replace (.toLowerCase (first (.split name " @"))) (js/RegExp. "[^a-z0-9]+" "g") "-") 0 70)
-                                    path (str out "/" short "." (.slice (str id) -6) (when values (str "." (.toLowerCase (last (.split theme "/"))))) ".png")]]
-                          (do (timed :write #(fs/writeFileSync path bytes))
-                              (when layers (fs/writeFileSync (.replace path #"png$" "json") (js/JSON.stringify (clj->js (boxes objects (get boards id id) (or scale 1))))))
-                              {:name name :page page-name :id (str id) :theme theme :path path :bytes (.-length bytes) :incomplete (contains? raw id)})))]
+          ; one picture after another: each one in a renderer of its own, see `engine/picture`
+          rows (p/loop [groups (seq (for [[theme values] sets [page bs] (group-by :page found)] [theme values page bs])) rows []]
+                 (if-not groups rows
+                   (let [[theme values page bs] (first groups)
+                         objects (timed :theme #(if values (:objects (values/with-values page (objs page) (into [] (comp (mapcat (comp inside :id)) (distinct)) bs) values was fonts)) (objs page)))
+                         objects (if only-board (reduce (fn [o {:keys [id]}] (assoc-in o [id :shadow] [])) objects bs) objects)
+                         boards (if around (into {} (map (fn [{:keys [id]}] [id (uuid/next)])) bs) {})
+                         objects (reduce (fn [o {:keys [id]}] (if-let [at (boards id)] (put-around o id at around back) o)) objects bs)
+                         objects (if whole (reduce (fn [o {:keys [id]}] (whole-pixels o id (or scale 1))) objects bs) objects)
+                         objects (smooth-corners objects (into [] (comp (mapcat (comp inside :id)) (distinct)) bs))]
+                     (p/let [rows (p/loop [todo (seq bs) rows rows]
+                                    (if-not todo rows
+                                      (let [{:keys [id name page-name]} (first todo) a (log/now)]
+                                        (p/let [bytes (engine/picture objects (get boards id id) (or scale 1))
+                                                _ (vswap! clock update :paint + (- (log/now) a))
+                                                short (.slice (.replace (.toLowerCase (first (.split name " @"))) (js/RegExp. "[^a-z0-9]+" "g") "-") 0 70)
+                                                path (str out "/" short "." (.slice (str id) -6) (when values (str "." (.toLowerCase (last (.split theme "/"))))) ".png")]
+                                          (timed :write #(fs/writeFileSync path bytes))
+                                          (when layers (fs/writeFileSync (.replace path #"png$" "json") (js/JSON.stringify (clj->js (boxes objects (get boards id id) (or scale 1))))))
+                                          (p/recur (next todo) (conj rows {:name name :page page-name :id (str id) :theme theme :path path :bytes (.-length bytes) :incomplete (contains? raw id)}))))))]
+                       (p/recur (next groups) rows)))))]
     {:unknown (into {} (for [[theme values] sets :when values]
                          [theme (into (sorted-map) (comp (mapcat (comp vals :applied-tokens)) (distinct)
                                                          (keep (fn [n] (let [t (get values n)] (when (nil? (:resolved-value t)) [n (pr-str (or (:errors t) "not in the active sets"))])))))
@@ -285,8 +291,9 @@
                                          text (assoc :grow-type :auto-height :content (txt/change-text nil text))))
                        id (:id made) kids (mapv #(layer (if (= type "frame") id frame) id dx %) shapes)]
                    (cons (cond-> (assoc made :parent-id parent :frame-id frame :applied-tokens (update-vals tokens identity)) (seq kids) (assoc :shapes (mapv (comp :id first) kids))) (apply concat kids))))
-          made (mapv (fn [i {:keys [name width height back shapes]}]
-                       (let [id (uuid/next) x (* i 4000) inside (mapv #(layer id id x %) shapes)]
+          ; each board is painted alone and at the same place: its place in the list must not change its pixels
+          made (mapv (fn [_ {:keys [name width height back shapes]}]
+                       (let [id (uuid/next) x 0 inside (mapv #(layer id id x %) shapes)]
                          {:id id :name name :all (cons (assoc (cts/setup-shape {:id id :type :frame :name name :x x :y 0 :width width :height height :fills []})
                                                               :parent-id uuid/zero :frame-id uuid/zero :shapes (mapv (comp :id first) inside) :applied-tokens {:fill back}) (apply concat inside))})) (range) list)
           root (assoc (cts/setup-shape {:id uuid/zero :type :frame :name "Root Frame" :x 0 :y 0 :width 1 :height 1}) :parent-id uuid/zero :frame-id uuid/zero :shapes (mapv :id made))
@@ -298,10 +305,13 @@
                            none (into [] (filter #(nil? (:resolved-value (get values %)))) names) _ (when (seq none) (throw (ex-info (str "refused: tokens without a value: " (pr-str (vec (take 10 none)))) {})))
                            objects (:objects (values/with-values (uuid/next) plain (vec (keys plain)) values {} fonts))
                            _ (engine/load-fonts! (get @files/font-variants (:id f)) (vals objects))
-                           _ (engine/load-page! (uuid/next) objects)]
-                     (p/recur (next l) (into rows (map (fn [{:keys [id name]}]
-                                                         (let [path (str out "/" name "." (.toLowerCase (last (.split theme "/"))) ".png") bytes (engine/picture id (or scale 1))]
-                                                           (fs/writeFileSync path bytes) {:name name :theme theme :path path :bytes (.-length bytes)}))) made)))))]
+                           done (p/loop [todo (seq made) done []]
+                                  (if-not todo done
+                                    (let [{:keys [id name]} (first todo) path (str out "/" name "." (.toLowerCase (last (.split theme "/"))) ".png")]
+                                      (p/let [bytes (engine/picture objects id (or scale 1))]
+                                        (fs/writeFileSync path bytes)
+                                        (p/recur (next todo) (conj done {:name name :theme theme :path path :bytes (.-length bytes)}))))))]
+                     (p/recur (next l) (into rows done)))))]
     {:pictures rows :read 0 :tokens 0 :load 0 :paint (log/secs t0) :clock {} :seconds (log/secs t0)}))
 
 (defn reading [{:keys [do file] :as e}]

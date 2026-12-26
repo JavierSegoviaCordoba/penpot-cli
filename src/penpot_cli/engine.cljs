@@ -2,7 +2,10 @@
 ;; Penpot's own renderer (render-wasm, started without a screen, as Penpot's exporter does).
 (ns penpot-cli.engine
   (:require
+   ["node:fs" :as fs]
+   ["node:path" :as path]
    [penpot-cli.numbers :as numbers]
+   [app.common.logging :as l]
    [app.common.data :as d]
    [app.common.files.changes :as ch]
    [app.common.files.changes-builder :as pcb]
@@ -29,11 +32,17 @@
    [penpot-cli.server :as server]
    [penpot-page.grid :as grid]
    [penpot-page.modifiers :as hm]
-   [promesa.core :as p]))
+   [promesa.core :as p]
+   [shadow.esm :refer [dynamic-import]]))
 
 ;; --- fonts
 
 (defonce stored (atom #{}))
+(defonce font-bytes (atom {})) ; face -> the file, to put it again when the renderer starts over
+
+(defn- store-face! [face bytes]
+  (wasm/store-font! (assoc face :id (uuid/get-u32 (cfnt/font-id->uuid (:font-id face)))) (js/Uint8Array. bytes))
+  (swap! stored conj face))
 
 (defn- text-nodes [shape]
   (filter #(string? (:text %)) (tree-seq :children :children (:content shape))))
@@ -68,17 +77,17 @@
   (into #{} (map #(or (face-url variants %) %)) (faces shapes)))
 
 (defn load-fonts!
+  "The fonts of `shapes`. All the files are here before the first one goes to the renderer, and they go in the same order: the one that ends first is not the
+  first one stored, and the renderer looks for the font of a letter in that order."
   [variants shapes]
-  (->> (faces shapes)
-       (remove @stored)
-       (map (fn [face]
-              (let [url (face-url variants face)]
-                (when-not url (throw (ex-info (str "font without a file: " (pr-str face)) {})))
-                (->> (server/asset url (str "font " url))
-                     (p/fmap (fn [bytes]
-                               (wasm/store-font! (assoc face :id (uuid/get-u32 (cfnt/font-id->uuid (:font-id face)))) (js/Uint8Array. bytes))
-                               (swap! stored conj face)))))))
-       (p/all)))
+  (let [faces (vec (sort-by pr-str (distinct (faces shapes))))]
+    (p/let [_ (->> (remove @font-bytes faces)
+                   (map (fn [face]
+                          (let [url (face-url variants face)]
+                            (when-not url (throw (ex-info (str "font without a file: " (pr-str face)) {})))
+                            (p/fmap #(swap! font-bytes assoc face %) (server/asset url (str "font " url))))))
+                   (p/all))]
+      (doseq [face (remove @stored faces)] (store-face! face (get @font-bytes face))))))
 
 ;; --- scene
 
@@ -95,16 +104,25 @@
 
 (defonce loaded (atom {}))
 
+(defn in-tree-order
+  "The layers of `objects` as Penpot's page puts them in the renderer (`set-objects` of render_wasm/api.cljs): from the root, each layer before its children,
+  the children in the order of their parent. The order of the map is not used: it comes from the ids, and a board that is made for a picture has a random
+  one. What no root reaches goes last, by id."
+  [objects]
+  (let [seen (into [] (keep #(get objects %)) (cfh/get-children-ids-with-self objects uuid/zero))
+        in   (into #{} (map :id) seen)]
+    (into seen (sort-by (comp str :id) (remove #(in (:id %)) (vals objects))))))
+
 (defn load-page!
   "Puts a page in the renderer; when it is the one already there, only the layers that changed."
   ([objects] (load-page! nil objects))
   ([page-id objects]
    (let [{old :objects id :page-id size :size} @loaded]
      (if (and page-id (= id page-id) (<= (count objects) size))
-       (put-shapes! (into [] (remove #(identical? % (get old (:id %)))) (vals objects)))
+       (put-shapes! (into [] (remove #(identical? % (get old (:id %)))) (in-tree-order objects)))
        (let [size (+ 2000 (count objects))]
          (h/call rw/internal-module "_init_shapes_pool" size)
-         (put-shapes! (vals objects))
+         (put-shapes! (in-tree-order objects))
          (swap! loaded assoc :size size)))
      (swap! loaded assoc :page-id page-id :objects objects))))
 
@@ -299,9 +317,58 @@
   (into #{} (keep #(when (map? %) (some-> (or (:fill-image %) (:stroke-image %)) :id)))
         (mapcat (fn [s] (concat (:fills s) (:strokes s) (when (cfh/text-shape? s) (mapcat :fills (tree-seq :children :children (:content s)))))) shapes)))
 
+(defonce image-bytes (atom {})) ; the pictures of the last command, to put them again when the renderer starts over
+
 (defn load-images!
   "The pictures that fill `shapes`. They stay in the renderer."
   [fetch-bytes shapes]
-  (p/all (map (fn [id] (p/fmap #(wasm/store-image! id %) (fetch-bytes id))) (remove wasm/image-cached? (image-ids shapes)))))
+  (let [ids (vec (sort-by str (image-ids shapes)))]
+    (p/let [_ (->> (remove @image-bytes ids)
+                   (map (fn [id] (p/fmap #(swap! image-bytes assoc id %) (fetch-bytes id))))
+                   (p/all))]
+      (swap! image-bytes select-keys ids)
+      (doseq [id (remove wasm/image-cached? ids)] (wasm/store-image! id (get @image-bytes id))))))
 
-(defn picture [id scale] (wasm/render-shape-raster id scale :png))
+(defonce ^:private renderer (atom nil)) ; the compiled code of the renderer, to start a new one in a few milliseconds
+
+(defn- new-renderer!
+  "A renderer that has done nothing yet, as the one of a process that starts: what `app.wasm/init!` of Penpot's exporter does, with the compiled module kept
+  so that it is not compiled again. The old one goes to the garbage."
+  []
+  (let [dir wasm/artifact-dir]
+    (p/let [{:keys [compiled factory]}
+            (or @renderer
+                (p/let [mod      (dynamic-import (str "file://" (path/resolve dir "render-wasm.js")))
+                        compiled (js/WebAssembly.compile (fs/readFileSync (path/resolve dir "render-wasm.wasm")))]
+                  (reset! renderer {:compiled compiled :factory (unchecked-get mod "default")})))
+            module (factory #js {:instantiateWasm (fn [imports success] (.then (js/WebAssembly.instantiate compiled imports) success) #js {})
+                                 :locateFile (fn [p] (path/resolve dir p))
+                                 :printErr (fn [text] (l/warn :wasm text))})]
+      (set! rw/internal-module module)
+      (h/call module "_init_headless" 1920 1080)
+      (set! rw/context-initialized? true))))
+
+(defn- only-what-paints
+  "The layer `id`, what is inside it and the layers above it, each one with no other child than the next one: what the renderer needs to paint it. The rest of
+  the page (25,000 layers in some files) would be put again for each picture."
+  [objects id]
+  (let [up (vec (reverse (cfh/get-parent-ids objects id)))
+        chain (zipmap up (concat (rest up) [id]))]
+    (-> (into {} (map (fn [i] [i (assoc (get objects i) :shapes [(chain i)])])) up)
+        (into (map (fn [i] [i (get objects i)])) (cfh/get-children-ids-with-self objects id)))))
+
+(defn picture
+  "The picture of the layer `id` of `objects`, a promise. Something in the renderer stays from a picture to the next one: a picture painted after a big one
+  came out with other edges in some vectors than the same picture painted first. So each one is painted in a renderer that starts new, with only the layer,
+  its fonts and its images, and does not depend on the ones that went before."
+  [objects id scale]
+  (p/let [_ (new-renderer!)]
+    (let [objects (only-what-paints objects id) shapes (vals objects)]
+      (reset! stored #{})
+      (doseq [face (sort-by pr-str (distinct (faces shapes))) :let [bytes (get @font-bytes face)] :when bytes] (store-face! face bytes))
+      (doseq [image (sort-by str (image-ids shapes)) :let [bytes (get @image-bytes image)] :when bytes] (wasm/store-image! image bytes))
+      (let [size (+ 2000 (count objects))]
+        (h/call rw/internal-module "_init_shapes_pool" size)
+        (put-shapes! (in-tree-order objects))
+        (swap! loaded assoc :size size :page-id nil :objects objects)))
+    (wasm/render-shape-raster id scale :png)))
