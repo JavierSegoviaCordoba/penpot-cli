@@ -25,6 +25,7 @@ Nothing here is a release yet: the repository has no tags.
 - A value that Penpot does not take is an error, not a silent no: a layer asked to go inside itself is refused.
 - A job that is saved and has faults ends with `SAVED BUT NOT RIGHT`.
 - `"ops": []`, `"edits": []` and `"resets": []` are refused.
+- An `allow` of a job that does not exist, as `"outside:content"`, is refused before anything is worked out.
 - A file is not "behind its library" when what its library offers changes nothing once the layout is made again (a button that hugs its text).
 - A line with a `strokeWidth` loses the widths of its sides.
 - `picture` paints each picture in a renderer that starts new, with only that layer, its fonts and its images, and puts the layers in it in the order of Penpot's page, so a picture is the same bytes

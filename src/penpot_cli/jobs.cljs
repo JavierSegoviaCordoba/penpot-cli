@@ -9,6 +9,7 @@
 (ns penpot-cli.jobs
   (:require
    [clojure.string :as str]
+   [penpot-cli.guard :as guard]
    [penpot-cli.history :as history]
    [promesa.core :as p]))
 
@@ -27,9 +28,11 @@
                    (range) pieces)))
 
 (defn- wrong-in [{:keys [file path] :as piece}]
-  (let [kind (:do piece) odd (remove (into #{:path :file :do :allow :note} (get fields kind)) (keys piece))]
+  (let [kind (:do piece) odd (remove (into #{:path :file :do :allow :note} (get fields kind)) (keys piece))
+        unknown (remove #(guard/known? (keyword %)) (:allow piece))]
     (cond (not (contains? fields kind)) (str "\"do\" is " (pr-str kind) "; it can be " (str/join ", " (sort (keys fields))))
           (not (and (string? file) (re-matches #"[0-9a-f-]{36}" file))) "it has no file"
+          (seq unknown) (str "\"allow\" does not know " (str/join ", " (map pr-str unknown)) "; it can be " (str/join ", " (sort (map name guard/kinds))))
           (seq odd) (str "a piece " kind " does not take " (str/join ", " (map name odd)))
           :else (when-let [k (seq (remove #(let [v (get piece %)] (and (some? v) (not (and (#{:ops :edits :resets} %) (coll? v) (empty? v))))) (get needed kind)))] (str "a piece " kind " needs " (str/join ", " (map name k)))))))
 

@@ -31,3 +31,8 @@
     (is (= "a piece edit needs edits" (wrong {:file file :path "a" :do "edit" :edits []})))
     (is (= "a piece reset needs resets" (wrong {:file file :path "a" :do "reset" :resets []})))
     (is (= "a piece ops needs ops" (wrong {:file file :path "a" :do "ops"})))))
+
+(deftest a-permission-that-does-not-exist-is-refused
+  (let [wrong @#'jobs/wrong-in, piece {:file "3f1c0000-0000-8000-8000-00000040cbdd" :path "a" :do "ops" :ops [{:op "set"}]}]
+    (is (nil? (wrong (assoc piece :allow ["outside" "layers:Old banner" "content:Sample text"]))))
+    (is (re-find #"\"allow\" does not know \"outside:content\"; it can be components, content," (wrong (assoc piece :allow ["texts" "outside:content"]))))))
