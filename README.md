@@ -65,7 +65,7 @@ penpot-cli undo                                                 # the last write
 
 | In `fixes` | Meaning | `fix` with no `--only` |
 |---|---|---|
-| `FIX` | the value of a layer is not the one of the token that it has, or a drawing has another size and its lines did not go with it: one right answer | writes it |
+| `FIX` | the value of a layer is not the one of the token that it has, or a drawing has another size and its lines did not go with it; a drawing is out of its box; a copy lost the token of its component and kept its value; a copy has a piece that follows nothing, because its component made that one again: one right answer | writes it |
 | `ASK` | the fix is a token that was found only because its value is equal (a colour by hand that is the colour of one token). It may be by chance | does not write it: it says how many it left and that `--only <id>` writes them |
 | `PERSON` | there is no single answer (two tokens with that colour, a copy that is not like its component) | nothing to do |
 

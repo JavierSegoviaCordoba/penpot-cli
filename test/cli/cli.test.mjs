@@ -8,7 +8,7 @@ import test from 'node:test';
 import { commands } from '../../cli/commands.mjs';
 import { names } from '../../cli/names.mjs';
 import { looks, state } from '../../cli/print.mjs';
-import { checkAction } from '../../src/penpot_cli/ops.js';
+import { checkAction, checkRemove } from '../../src/penpot_cli/ops.js';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-test-'));
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
@@ -116,4 +116,10 @@ test('a link says an action that Penpot knows, and where it goes', () => {
   assert.throws(() => checkAction(undefined), /has a type/);
   assert.throws(() => checkAction({ type: 'navigate-to' }), /needs destination/);
   assert.throws(() => checkAction({ type: 'navigate-to', destination: '1', url: 'x' }), /does not take url/);
+});
+
+test('a hidden layer of a copy is not removed in silence', () => {
+  const copy = { name: 'chip', isComponentCopyInstance: () => true }, board = { name: 'board', isComponentCopyInstance: () => false };
+  assert.throws(() => checkRemove({ name: 'icon', hidden: true, parent: { name: 'row', parent: copy } }), /icon is inside a copy \(chip\) and already hidden/);
+  for (const right of [{ name: 'icon', hidden: false, parent: copy }, { name: 'icon', hidden: true, parent: board }]) assert.equal(checkRemove(right), right);
 });

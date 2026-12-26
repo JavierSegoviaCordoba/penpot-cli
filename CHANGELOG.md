@@ -17,7 +17,14 @@ Nothing here is a release yet: the repository has no tags.
 - `script`, `picture --around --back --only-board --whole-pixels --layers --boards`, `update --from`, `reset --keep`, the `tokens-from` operation and the `@own` marks.
 - `PENPOT_CLI_RULES`: what a design chooses screen by screen, from outside the design.
 
+- `fixes` finds, and `fix` mends, three more faults: a piece of a copy that follows a layer that its component does not have anymore (it said nothing of it, and no update reached
+  that piece), a drawing painted out of its box, and a copy that lost the token of its component and kept its value. A piece that is not made as its component is only said.
+- The operation `follow-again`: a piece of a copy follows its component again, and keeps all that it has.
+
 ### Changed
+
+- `swap` makes sure that the piece keeps its links, the name that a person gave it and that it fills its place, and fails when Penpot takes the piece away.
+- `remove` refuses a hidden layer of a copy: Penpot only hides the layers of a copy, so it said that it was done and nothing had changed.
 
 - It runs the page of Penpot, without a screen, in page processes of its own, instead of calling its functions one by one. A job takes the files that use
   a library in by itself, and says its pieces `File: update`.

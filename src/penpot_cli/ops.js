@@ -120,6 +120,24 @@ export const checkAction = a => {
 const target = async a => a && { ...a, ...(a.destination && { destination: await ctx.shape(a.destination, true) }), ...(a.relativeTo && { relativeTo: await ctx.shape(a.relativeTo, true) }) };
 const track = ['percent', 'flex', 'auto', 'fixed'];
 
+// Penpot never takes a layer out of a copy: it hides it. When it is already hidden nothing would change, and it would look as if it had gone.
+export const checkRemove = s => {
+  let up = s.parent; while (up && !up.isComponentCopyInstance?.()) up = up.parent;
+  if (up && s.hidden) no(s.name, ' is inside a copy (', up.name, ') and already hidden: Penpot only hides the layers of a copy, so it cannot be removed. If its component does not have it anymore, swap or reset the copy');
+  return s;
+};
+
+// What was put in the old piece goes with the new one: its name, its links and that it fills its place. The new one has another id: it is found by its place.
+async function change(s, c) {
+  const up = s.parent, at = up.children.findIndex(k => k.id === s.id), name = ctx.renamed(s.id) && s.name, links = s.interactions.map(i => ({ trigger: i.trigger, action: i.action, delay: i.delay }));
+  const fills = ['horizontalSizing', 'verticalSizing'].filter(k => s.layoutChild?.[k] === 'fill');
+  s.swapComponent(c); await ctx.settle(); const now = up.children[at]; if (now?.component()?.id !== c.id) no('Penpot has not put the new component');
+  if (name && now.name !== name) now.name = name;
+  if (!now.interactions.length) for (const l of links) now.addInteraction(l.trigger, l.action, l.delay ?? undefined);
+  for (const k of fills) if (now.layoutChild && now.layoutChild[k] !== 'fill') now.layoutChild[k] = 'fill';
+  await ctx.settle(); return now;
+}
+
 export const operations = {
   async set(e) { const { op, id, as, ...more } = e; await set(await ctx.shape(id), more) },
   async move(e) { known(e, 'id', 'to', 'index', 'row', 'column'); await move(await ctx.shape(e.id), e) },
@@ -128,7 +146,7 @@ export const operations = {
     if (e.children) s.children = await shapes(e.children); else if (e.index !== undefined) s.parent.insertChild(e.index, s);
     else (({ front: () => s.bringToFront(), back: () => s.sendToBack(), forward: () => s.bringForward(), backward: () => s.sendBackward() })[e.at] || no('at is front, back, forward or backward'))();
   },
-  async remove(e) { known(e, 'id', 'ids'); for (const s of await shapes(e.ids || [e.id])) s.remove() },
+  async remove(e) { known(e, 'id', 'ids'); const all = await shapes(e.ids || [e.id]); all.forEach(checkRemove); for (const s of all) s.remove() },
   async duplicate(e) { known(e, 'id', 'as'); const s = (await ctx.shape(e.id)).clone(); ctx.name(e.as, s.id) },
   async style(e) {
     const { op, id, of, from, to, ...more } = e, s = await ctx.shape(id); if (s.type !== 'text') no(s.name, ' is not a text'); const all = s.characters;
@@ -170,7 +188,9 @@ export const operations = {
   async copy(e) { await where(e); const s = ctx.component(e.component, { library: e.library, props: e.props }).instance(); await ctx.settle(); await place(s, e) },
   async detach(e) { known(e, 'id'); (await ctx.shape(e.id)).detach() },
   async 'update-main'(e) { known(e, 'id'); (await ctx.shape(e.id)).updateMain() },
-  async swap(e) { known(e, 'id', 'component', 'props', 'library'); const s = await ctx.shape(e.id), c = ctx.component(e.component, { library: e.library, props: e.props, like: e.id }); if (c.id !== s.component()?.id) s.swapComponent(c) },
+  async swap(e) { known(e, 'id', 'component', 'props', 'library'); const s = await ctx.shape(e.id), c = ctx.component(e.component, { library: e.library, props: e.props, like: e.id }); if (c.id !== s.component()?.id) await change(s, c) },
+  // A piece that follows a layer that its component does not have anymore: it follows the one that it has now. Penpot takes such a piece away when it is swapped.
+  async 'follow-again'(e) { known(e, 'id'); await ctx.pageOf(e.id); ctx.followAgain(e.id) },
   async switch(e) {
     known(e, 'id', 'values'); const has = () => ctx.variant(e.id), at = has(); if (!at) no('it is not a copy of a component with variants');
     for (const [k, v] of Object.entries(e.values || no('values are missing'))) { const now = has(), pos = now.findIndex(p => p.name.toLowerCase() === k.toLowerCase()); if (pos < 0) no('it has no property ', k, '; it has ', now.map(p => p.name).join(', ')); if (now[pos].value !== v) { (await ctx.shape(e.id)).switchVariant(pos, v); await ctx.settle() } }

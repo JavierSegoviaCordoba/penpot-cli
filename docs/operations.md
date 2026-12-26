@@ -32,7 +32,8 @@ The file is a list of operations. They run one after the other, each sees what t
 | `style` | `id`, `of`: the words (or `from` and `to`), and values of text: only that part changes |
 | `move` | `id`, `to`, `index`; in a grid `row` and `column` |
 | `order` | `id`, and `at`: front, back, forward, backward; or `index`; or `children`: the ids of all the children |
-| `remove` | `id` or `ids` |
+| `remove` | `id` or `ids`; a layer of a copy is only hidden, and one that is already hidden is refused |
+| `follow-again` | `id` of a piece of a copy whose component made that piece again: it follows the new one, and keeps all that it has |
 | `duplicate` | `id`, `as` |
 | `group`, `mask`, `boolean` | `ids`, `name`, `as`; `mask` takes also the `id` of a group; `boolean` has `type`: union, difference, intersection, exclude |
 | `unmask` | `id` |

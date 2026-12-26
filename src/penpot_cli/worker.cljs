@@ -51,6 +51,7 @@
    [cuerdas.core :as str]
    [penpot-cli.asked :as asked]
    [penpot-cli.files :as files]
+   [penpot-cli.fixes :as fixes]
    [penpot-cli.guard :as guard]
    [penpot-cli.page :as page]
    [penpot-cli.values :as values]
@@ -202,6 +203,10 @@
          :reset (fn [ids keep] (reset-copies! ids keep))
          :layOut (fn [v] (p/let [id (the-page v) _ (goto! id)] (st/emit! (dwtp/propagate-workspace-tokens)) (p/do (page/settle!) (lay-out-page! id) (page/settle!))))
          :redraw (fn [ids] (redraw! (mapv id-of (js->clj ids))))
+         :renamed (fn [id] (contains? (:touched (layer (id-of id))) :name-group))
+         :followAgain (fn [id] (let [id (id-of id) objects (:objects (get-in (data-now) [:pages-index (page-with id)])) s (get objects id)
+                                     to (or (fixes/follow-again (:files (page/state)) objects s) (no (:name s) " is not made as its component, or its component is not there: swap the whole copy"))]
+                                 (st/emit! (dwsh/update-shapes (vec (keys to)) (fn [x] (assoc x :shape-ref (get to (:id x)))) {:ignore-touched true})) nil))
          :linked (fn [id e] (linked? id (js->clj e)))
          :renamePage (fn [id n] (st/emit! (dw/rename-page (uuid/uuid id) n)))
          :background (fn [id c] (when-not (re-matches #"#[0-9a-fA-F]{6}" (str c)) (no "background is a colour, #rrggbb")) (st/emit! (dw/change-canvas-color (uuid/uuid id) {:color c})))

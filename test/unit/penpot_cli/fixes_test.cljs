@@ -1,6 +1,8 @@
 (ns penpot-cli.fixes-test
   (:require
+   [app.common.uuid :as uuid]
    [cljs.test :refer [deftest is]]
+   [penpot-cli.example :as example]
    [penpot-cli.fixes :as fixes]))
 
 (def ^:private a "3f1c0000-0000-8000-8000-00000040cbdd")
@@ -13,3 +15,23 @@
     (is (= "panel-dot-color" (:short one) (:short two)) "the short one says which faults it could be")
     (is (= "panel-dot-corners" (:id three)) "alone it keeps the short one")
     (is (= "panel-dot-corners-40cbdd" (:long three)) "and the long one is always accepted")))
+
+(defn- with [file label attrs] (assoc file :data (example/after file (example/set-of file label attrs))))
+(defn- copied "The label of the layer inside of the copy." [file] (first (get-in file [:data :pages-index (example/page-id file) :objects (example/id :copy) :shapes])))
+
+(deftest a-layer-of-a-copy-that-follows-nothing-is-said
+  (let [file (example/file) inside (copied file)
+        gone (assoc-in file [:data :pages-index (example/page-id file) :objects inside :shape-ref] (uuid/next))
+        [fault & more] (fixes/faults gone "Shop" {} [] nil)]
+    (is (empty? (fixes/faults file "Shop" {} [] nil)))
+    (is (nil? more))
+    (is (= (str inside) (:layer-id fault)))
+    (is (re-find #"does not have this piece anymore" (:problem fault)))
+    (is (nil? (:fix fault)) "it is not a copy of another component: a person looks at it")))
+
+(deftest a-token-that-a-copy-lost-is-put-back-only-with-the-same-value
+  (let [file  (example/file) id (copied file) width (get-in file [:data :pages-index (example/page-id file) :objects id :selrect :width])
+        found [{:kind :own :attr :token-width :id (str id) :want "size.md" :what "token-width is nil"}]
+        fix   (fn [value] (:fix (first (fixes/faults file "Shop" {} found {"size.md" {:type :sizing :resolved-value value}}))))]
+    (is (= "Use size.md" (fix width)))
+    (is (nil? (fix (+ width 8))) "it would change how it looks: a person decides")))

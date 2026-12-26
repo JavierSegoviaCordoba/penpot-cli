@@ -3,6 +3,8 @@
 (ns penpot-cli.fixes
   (:require
    [app.common.files.helpers :as cfh]
+   [app.common.types.component :as ctk]
+   [app.common.types.components-list :as ctkl]
    [app.common.types.container :as ctn]
    [app.common.types.file :as ctf]
    [app.common.uuid :as uuid]
@@ -59,17 +61,28 @@
          (zipmap [:r1 :r2 :r3 :r4] (repeat "corners")) (zipmap [:p1 :p2 :p3 :p4] (repeat "padding")) (zipmap [:m1 :m2 :m3 :m4] (repeat "margin"))))
 (defn- property [attr] (get property-of attr (name attr)))
 
+(defn- number [v] (let [n (js/parseFloat v)] (when-not (js/isNaN n) n)))
+(defn- lost-token?
+  "A copy lost the token of its component and kept its value: with the token nothing changes on the screen, and the next change of the token reaches it."
+  [tokens s attr want is]
+  (and (some? want) (nil? is)
+       (let [now (if (#{:width :height} attr) (get-in s [:selrect attr]) (get s attr)) to (number (:resolved-value (get tokens want)))]
+         (and (number? now) (some? to) (< (abs (- now to)) 0.05)))))
+
 (defn- seen-by-check
   "What `check` finds, but not what a copy inside of a main component has of its own: a component is made of others that it changes. A number that is not the one of its token has one right answer, the token; what a copy has of its own is for a person: it can be
   its component that is wrong, or be so on purpose (`@own` says it)."
-  [file faults]
+  [file faults tokens]
   (let [pages (vals (get-in file [:data :pages-index]))]
-    (keep (fn [{:keys [kind attr id what copy]}]
+    (keep (fn [{:keys [kind attr id what copy want]}]
             (let [id (uuid/uuid id) {:keys [objects] :as page} (first (filter #(contains? (:objects %) id) pages)) s (get objects id) token (get-in s [:applied-tokens attr])]
               (when s
                 (if (= :value kind) (when token {:rule :value :page page :shape s :of s :property (property attr) :attr attr :token token :what what})
                     (when-not (and (not (#{:lost :drawing :scale} attr)) (some #(:main-instance (get objects %)) (cfh/get-parent-ids objects id)))
-                      {:rule :own :page page :shape s :of s :property (property attr) :attr attr :copy copy :what what})))))
+                      (let [on (when (str/starts-with? (name attr) "token-") (keyword (subs (name attr) 6)))]
+                        (merge {:rule :own :page page :shape s :of s :property (property attr) :attr attr :copy copy :what what}
+                               (cond (= :drawing attr) {:rule :drawing}
+                                     (and on (lost-token? tokens s on want (get-in s [:applied-tokens on]))) {:rule :token :attr on :property (property on) :token want}))))))))
           faults)))
 
 (defn- in-drawing? "Whether it is a part of a drawing: something in a group." [objects s] (some #(= :group (:type (get objects %))) (cfh/get-parent-ids objects (:id s))))
@@ -98,6 +111,28 @@
       (for [s (vals objects) :when (not (or (= uuid/zero (:id s)) (drawn (:type s)) (in-drawing? objects s))) [attr color] (paints s) :let [l (get by-color color)]]
         {:rule :color :page page :shape s :of s :property (property attr) :attr attr :color color :tokens (vec l)}))))
 
+;; Penpot cannot swap such a piece: it takes it away. So it follows its component again, layer by layer, and nothing of what it has is touched.
+(defn- alike "{id: id of the one of the main} of a layer and what it has inside, when both are made of the same." [objects main s m]
+  (when (and s m (= (:type s) (:type m)) (= (count (:shapes s)) (count (:shapes m))))
+    (reduce (fn [out [a b]] (if-let [l (alike objects main (get objects a) (get main b))] (into out l) (reduced nil))) {(:id s) (:id m)} (map vector (:shapes s) (:shapes m)))))
+(defn follow-again
+  "{id of the layer: id of the layer of its component} for a piece and all that it has inside, when it is made as its component; nil when it is not and there is no one answer."
+  [libs objects s]
+  (let [data (get-in libs [(:component-file s) :data])]
+    (when-let [comp (when (ctk/instance-head? s) (ctkl/get-component data (:component-id s)))]
+      (alike objects (:objects (ctf/get-component-page data comp)) s (ctf/get-component-root data comp)))))
+
+;; A layer of a copy follows one of its component. When the component made that one again, the copy is left with a layer that follows nothing: no change reaches
+;; it anymore, and an update of the library does not see it.
+(defn- orphans
+  "The layers of the copies that follow a layer that their component does not have anymore; not what is inside of another one of them."
+  [file libs {:keys [objects] :as page}]
+  (let [c     (ctn/make-container page :page)
+        lost? (memoize (fn [id] (let [s (get objects id)] (and (some? (:shape-ref s)) (nil? (try (ctf/find-ref-shape file c libs s :include-deleted? true) (catch :default _ s)))))))]
+    (for [s (vals objects) :when (and (lost? (:id s)) (not (lost? (:parent-id s))))
+          :let [again (follow-again libs objects s)]]
+      {:rule :orphan :page page :shape s :of s :property "piece" :again again})))
+
 ;; --- as they are said
 ;; `:ask` is for a fix that nothing but an equal value proposes: a colour by hand that is, by chance or on purpose, the one of a token. A person says it is that token.
 
@@ -117,6 +152,9 @@
              :lines {:problem (str "The drawing has another size here and its lines did not go with it: " (sizes :is)) :fix (str "Use a line of " (sizes :to))}
              :value {:problem (str "The value is not the one of its token: " whats) :fix (str "Use " (str/join ", " used))}
              :own   {:problem (str "Not as its component" (when copy (str " \"" copy "\"")) ": " whats) :fix nil}
+             :orphan {:problem "Its component does not have this piece anymore: no change of the component reaches it" :fix (when (:again (first rows)) "Make it follow its component again")}
+             :drawing {:problem (str "Its drawing is out of its box: " whats) :fix "Put the drawing back in its box"}
+             :token {:problem (str "It lost the token of its component" (when copy (str " \"" copy "\"")) ": " whats) :fix (str "Use " (str/join ", " used))}
              :color {:problem (str (if (= :fill (:attr (first rows))) "Colour " "Line of colour ") color " without a token" (when (next tokens) (str "; it is the one of " (str/join ", " tokens)))) :fix (when (= 1 (count tokens)) (str "Use " (first tokens))) :ask (= 1 (count tokens))}))))
 
 (def ^:private thin
@@ -130,6 +168,9 @@
       ;; a token that a layer has already is not applied again by the page: it is taken off and put on, and the value is the one of the token
       :value (merge base {:do "ops" :ops (into [] (mapcat (fn [[token rows]] (let [attrs (mapv :attr rows)] [{:op "set" :id id :dropTokens (mapv name attrs)} {:op "set" :id id :tokens {token attrs}}]))) (group-by :token rows))})
       :color (when (= 1 (count tokens)) (merge base {:do "ops" :ops [{:op "set" :id id :tokens {(first tokens) (mapv :attr rows)}}]}))
+      :orphan (when (:again (first rows)) (merge base {:do "ops" :ops [{:op "follow-again" :id id}]}))
+      :drawing (merge base {:do "ops" :ops [{:op "redraw" :id id}]})
+      :token (merge base {:do "ops" :ops (mapv (fn [r] {:op "set" :id id :tokens {(:token r) [(:attr r)]}}) rows)})
       nil)))
 
 (defn with-ids
@@ -143,7 +184,7 @@
   "The faults of a file. `found`: the ones of `check`; `tokens`: the values of its tokens, or nil."
   [file file-name libs found tokens]
   (let [pages (vals (get-in file [:data :pages-index]))
-        rows  (concat (mapcat #(lines file libs %) pages) (seen-by-check file found) (mapcat #(without-token tokens %) pages))]
+        rows  (concat (mapcat #(lines file libs %) pages) (seen-by-check file found tokens) (mapcat #(orphans file (assoc libs (:id file) file) %) pages) (mapcat #(without-token tokens %) pages))]
     (->> (group-by (juxt :rule (comp :id :of) :property) rows) vals
          (map (fn [rows] (assoc (said file-name rows) :piece (piece file rows))))
          (sort-by (juxt :page :board :layer :base)) vec)))
