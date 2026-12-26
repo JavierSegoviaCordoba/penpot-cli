@@ -1,0 +1,30 @@
+# Changelog
+
+Nothing here is a release yet: the repository has no tags.
+
+## Unreleased
+
+### Added
+
+- `--design <folder>` in `files`, `find`, `tree`, `layer`, `components`, `tokens`, `check`, `picture` and `fixes`: files that were downloaded before, with no account and
+  no server. See `docs/design-folder.md`.
+- `fixes`: the faults of a design, each with an id, the reason and, when there is a right answer, its fix and a picture of before and after. `faults.json` with `--out`.
+- `fix`: writes the sure fixes, all of them or none. `--only <id,id>`, `--dry`, and with `--design` it refuses a file that changed since it was downloaded. A fix that
+  only an equal value proposes (a colour by hand that is the colour of one token) is `"ask": true` in `fixes`, and `fix` writes it only when it is named with `--only`; without
+  it, it says how many it left.
+- `tag <name> <file...>`: a version with that name in several files, in all or in none.
+- `undo` without a job puts back the last write. `fonts <folder>` brings the fonts of a folder with a design.
+- `script`, `picture --around --back --only-board --whole-pixels --layers --boards`, `update --from`, `reset --keep`, the `tokens-from` operation and the `@own` marks.
+- `PENPOT_CLI_RULES`: what a design chooses screen by screen, from outside the design.
+
+### Changed
+
+- It runs the page of Penpot, without a screen, in page processes of its own, instead of calling its functions one by one. A job takes the files that use
+  a library in by itself, and says its pieces `File: update`.
+- A big save goes in parts of whole boards from 24 MB (`PENPOT_CLI_MB`), and a board that is bigger is cut by what it has inside.
+- A value that Penpot does not take is an error, not a silent no: a layer asked to go inside itself is refused.
+- A job that is saved and has faults ends with `SAVED BUT NOT RIGHT`.
+- `"ops": []`, `"edits": []` and `"resets": []` are refused.
+- A file is not "behind its library" when what its library offers changes nothing once the layout is made again (a button that hugs its text).
+- A line with a `strokeWidth` loses the widths of its sides.
+- The content of a copy in `reset` (`content`) is gone: `update` with `keep` and `reset` with `keep` keep what a person wrote.

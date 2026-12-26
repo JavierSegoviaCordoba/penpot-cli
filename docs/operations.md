@@ -17,7 +17,9 @@ The file is a list of operations. They run one after the other, each sees what t
 - `index` is the place among its siblings, as they are seen.
 - A value written by hand takes off the token of that attribute, as in the page.
 - A change in a main component goes to its copies before the next operation, and to the copies of other files in the same write.
-- An unknown operation, field or value is refused and nothing is written.
+- An unknown operation, field or value is refused and nothing is written. So is a value that Penpot does not take: after each `set` the layer is read again,
+  and a layer that did not go where it was asked, or a weight, a width or a colour that Penpot left as it was, is an error.
+- When `strokes` gives `strokeWidth`, the widths of each side (`strokeWidthTop`...) go: they would win over it.
 
 ## Layers
 
@@ -81,6 +83,16 @@ Values of `set`:
 | `theme` | `name`: `"Mode/Dark"`, `sets`, `on`, `rename`, `remove` |
 | `tokens-from` | `library`: the linked library that gives its tokens to this file; nothing, for its own ones |
 | `plugin-data` | `id`, `page`, `component` or nothing for the file; `namespace` or `plugin`; `key`, `value` |
+
+## `script`
+
+`penpot-cli script <file> <code.js>` runs JavaScript inside the page, with the `penpot` and the `storage` of the plugins of Penpot, and these helpers: `layer(id)`
+for a layer by its id, `wait(ms)` and `open(page)`. It is one write, with the same refusals as `do`; use it for what the operations do not say.
+
+```js
+const label = await layer('3f1c...');
+label.characters = 'Hello Jane Doe';
+```
 
 ## What it refuses
 

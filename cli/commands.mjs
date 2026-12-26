@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as accounts from './account.mjs';
+import { inFolder } from './names.mjs';
 import { Refusal, exits, looks, pieces, report, say, state, table } from './print.mjs';
 
 const slashes = file => path.resolve(file).replaceAll('\\', '/');
@@ -25,6 +26,9 @@ function beside(value, folder) {
 }
 const operations = file => beside(readJson(file), path.dirname(path.resolve(file)));
 
+/** What a copy keeps when it goes back to its component: everything of a person if nothing is said, `none`, or some of text, name and hidden. */
+const keeping = x => (x === undefined || x === true ? true : x === 'none' || x === false ? false : Array.isArray(x) ? x : list(x));
+
 /** The names of files of a job are changed for their ids, and the lists that are in other files are read. */
 async function tidyPiece(piece, folder, names) {
   if (!piece) return piece;
@@ -36,7 +40,8 @@ async function tidyPiece(piece, folder, names) {
     if (other) x[key] = readJson(other);
     if (x[key] && key !== 'resets') x[key] = beside(x[key], other ? path.dirname(other) : folder);
   }
-  if (x.do === 'reset') x.keep = x.keep !== 'none';
+  if (x.do === 'reset') x.keep = keeping(x.keep);
+  if (x.do === 'script' && typeof x.from === 'string') { x.code = fs.readFileSync(path.resolve(folder, x.from), 'utf8'); delete x.from; }
   if (x.pieces) x.pieces = await Promise.all(x.pieces.map(y => tidyPiece(y, folder, names)));
   return x;
 }
@@ -54,9 +59,9 @@ const edit = (what) => async (c, [file, layer, ...rest]) => {
   const id = await c.names.file(file), change = what(rest);
   return written(await c.ask({ cmd: 'edit', file: id, edits: [{ id: await c.names.layer(id, layer, c.page), ...change }], dry: c.dry, allow: c.allow }), c);
 };
-const inCopy = (what) => async (c, [file, layer, ...rest]) => {
+const inCopy = (kind, what) => async (c, [file, layer, ...rest]) => {
   const id = await c.names.file(file);
-  return written(await c.ask({ cmd: 'copies', file: id, one: { id: await c.names.layer(id, layer, c.page), ...what(rest) }, keep: true, dry: c.dry, allow: c.allow }), c);
+  return written(await c.ask({ cmd: kind, file: id, id: await c.names.layer(id, layer, c.page), ...what(rest), dry: c.dry, allow: c.allow }), c);
 };
 const reading = (what, print) => async (c, [file, name]) => shown(await c.ask({ cmd: 'read', do: what, file: await c.names.file(file), what: name, depth: c.depth && Number(c.depth) }), c, print);
 const onServer = (what, given = () => ({})) => async (c, args) => {
@@ -86,17 +91,18 @@ function printCheck(r) {
   say(`${r.faults.length} faults, ${seconds(r.seconds)}`);
 }
 
-async function job(c, request) {
-  const r = await c.ask({ ...request, dry: c.dry });
+/** The end of a job: its state, its pieces and how its files look now. */
+function said(r, c, request) {
   if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : 0; }
   const code = state(r.pieces?.some(x => x.problems) ? { ...r, problems: undefined } : r);
   pieces(r.pieces);
-  looks(r.verify);
+  looks(r.verify, r.state);
   for (const x of r.reports || []) report(x);
-  if (r.error && r.job && request.cmd !== 'undo') say(`\`penpot-cli resume ${r.job} --fix fix.json\` or \`--without "piece"\` runs it again with only that changed`);
+  if (r.error && r.job && request.cmd !== 'undo' && request.cmd) say(`\`penpot-cli resume ${r.job} --fix fix.json\` or \`--without "piece"\` runs it again with only that changed`);
   if (r.seconds) say(seconds(r.seconds));
   return code;
 }
+const job = async (c, request) => said(await c.ask({ ...request, dry: c.dry }), c, request);
 
 const everyone = async (c, file) => (file ? { file: await c.names.file(file) } : { project: c.project });
 const needsOne = (c, file) => { if (!file && !c.all) throw new Refusal('say a file, or --all with or without --project'); };
@@ -112,20 +118,22 @@ export const groups = {
       args: '[file...]', summary: 'gets files ready, so that the first command is as fast as the others',
       async run(c, files) { return shown(await c.ask({ cmd: 'warm', files: await Promise.all(files.map(f => c.names.file(f))) }), c, r => { table(r.warm.map(x => [x.name, seconds(x.seconds)])); say(`ready, ${r.memory} MB`); }); },
     },
-    stop: { args: '', summary: 'ends the program that stays in memory', alone: true, async run(c) { say(await c.stop() ? 'stopped' : 'it was not running'); return 0; } },
+    stop: { args: '', summary: 'ends the program that stays in memory', alone: true, folder: true, async run(c) { say(await c.stop() ? 'stopped' : 'it was not running'); return 0; } },
   },
   'Looking': {
-    files: { args: '[words]', summary: 'the files, with their team and project', async run(c, [words]) { return shown(await c.ask({ cmd: 'files', words }), c, r => (r.files.length ? table : () => say('no files'))(r.files.map(f => [f.id, `${f.team}/${f.project}/${f.name}`, f.library ? 'library' : '']))); } },
+    files: { args: '[words]', summary: 'the files, with their team and project', folder: true, async run(c, [words]) {
+      if (c.design) { const files = inFolder(c.design).filter(f => !words || f.name.toLowerCase().includes(words.toLowerCase())); if (c.json) say(JSON.stringify({ files }, null, 1)); else (files.length ? table : () => say('no files'))(files.map(f => [f.id, f.name])); return 0; }
+      return shown(await c.ask({ cmd: 'files', words }), c, r => (r.files.length ? table : () => say('no files'))(r.files.map(f => [f.id, `${f.team}/${f.project}/${f.name}`, f.library ? 'library' : '']))); } },
     find: {
-      args: '<file> <words>', summary: 'layers with those words in their name or their text',
+      args: '<file> <words>', summary: 'layers with those words in their name or their text', folder: true,
       async run(c, [file, what]) { return shown(await c.ask({ cmd: 'find', file: await c.names.file(file), what }), c, r => { for (const l of r.layers) say(`${l.id}  ${l.type.padEnd(5)} ${l.hidden ? 'HIDDEN ' : ''}${l.page} > ${l.board} > ... ${l.in} > ${l.name}${l.text ? ` "${l.text}"` : ''}`); say(r.layers.length === 200 ? '200 layers and there are more: use a longer word' : `${r.layers.length} layers`); }); },
     },
-    tree: { args: '<file> [page or layer]', summary: 'the layers one inside the other', options: { depth: ['levels', '3 if it is not said'] }, run: reading('tree', printTree) },
-    layer: { args: '<file> <layer>', summary: 'everything that Penpot keeps of a layer', async run(c, args) { return reading('layer', r => say(JSON.stringify(r.layers, null, 1)))(c, args); } },
-    components: { args: '<file> [words]', summary: 'the components, their variants and how many copies the file has', run: reading('components', r => table(r.components.map(x => [x.id, `${x.name}${variant(x.variant)}`, `${x.copies} copies`, x.library ? `in ${x.library}` : '']))) },
-    tokens: { args: '<file> [words]', summary: 'the tokens, with their value now, and the themes', run: reading('tokens', r => { table(r.tokens.map(t => [t.set, t.name, t.type, typeof t.value === 'string' ? t.value : JSON.stringify(t.value), t.now !== undefined && String(t.now) !== String(t.value) ? `= ${t.now}` : ''])); for (const t of r.themes) say(`theme ${t.name}: ${t.sets.join(', ')}`); }) },
+    tree: { args: '<file> [page or layer]', summary: 'the layers one inside the other', options: { depth: ['levels', '3 if it is not said'] }, folder: true, run: reading('tree', printTree) },
+    layer: { args: '<file> <layer>', summary: 'everything that Penpot keeps of a layer', folder: true, async run(c, args) { return reading('layer', r => say(JSON.stringify(r.layers, null, 1)))(c, args); } },
+    components: { args: '<file> [words]', summary: 'the components, their variants and how many copies the file has', folder: true, run: reading('components', r => table(r.components.map(x => [x.id, `${x.name}${variant(x.variant)}`, `${x.copies} copies`, x.library ? `in ${x.library}` : '']))) },
+    tokens: { args: '<file> [words]', summary: 'the tokens, with their value now, and the themes', folder: true, run: reading('tokens', r => { table(r.tokens.map(t => [t.set, t.name, t.type, typeof t.value === 'string' ? t.value : JSON.stringify(t.value), t.now !== undefined && String(t.now) !== String(t.value) ? `= ${t.now}` : ''])); for (const t of r.themes) say(`theme ${t.name}: ${t.sets.join(', ')}`); }) },
     check: {
-      args: '<file>', summary: 'is every copy like its component, and every layer in its place? Exit code 5 if not',
+      args: '<file>', summary: 'is every copy like its component, and every layer in its place? Exit code 5 if not', folder: true,
       async run(c, [file]) { const r = read(await c.ask({ cmd: 'verify', file: await c.names.file(file) })); if (c.json) say(JSON.stringify(r, null, 1)); else printCheck(r); return r.state === 'RIGHT' ? 0 : 5; },
     },
     status: {
@@ -143,15 +151,59 @@ export const groups = {
       },
     },
     picture: {
-      args: '<file> <board...>', summary: 'boards as PNG: by name, by id, or all of a page with "page:Name"', options: { out: ['folder', 'this one if it is not said'], theme: ['names', 'as if those themes were on: "Mode/Dark"'], scale: ['number', '1 if it is not said'] },
+      args: '<file> <board...>', summary: 'boards as PNG: by name, by id, or all of a page with "page:Name"', folder: true, min: 1,
+      options: {
+        out: ['folder', 'this one if it is not said'], theme: ['names', 'as if those themes were on, a picture for each: "Mode/Light,Mode/Dark"'], scale: ['number', '1 if it is not said'],
+        around: ['points', 'with that space at each side, where shadows are seen'], back: ['color', 'the colour of that space: #ffffff'], 'only-board': ['', 'without the shadow of the board, so that the picture is as big as it'],
+        'whole-pixels': ['', 'every layer begins and ends in a whole pixel, as on a screen'], layers: ['', 'and a JSON beside each picture with the box of each layer'], boards: ['boards.json', 'boards that are in no file, painted with the tokens of this one'],
+      },
       async run(c, [file, ...what]) {
+        if (!what.length && !c.boards) throw new Refusal('say which boards: a name, an id or "page:Name"');
         const out = path.resolve(c.out || '.');
         fs.mkdirSync(out, { recursive: true });
-        return shown(await c.ask({ cmd: 'picture', file: await c.names.file(file), what, out: slashes(out), scale: Number(c.scale || 1), themes: c.theme ? list(c.theme) : ['as-is'] }), c, r => {
+        const asked = { cmd: 'picture', file: await c.names.file(file), what, out: slashes(out), scale: Number(c.scale || 1), themes: c.theme ? list(c.theme) : ['as-is'], 'only-board': c['only-board'], whole: c['whole-pixels'], layers: c.layers, ...(c.boards && { boards: slashes(c.boards) }), ...(c.around && { around: Number(c.around), back: c.back }) };
+        return shown(await c.ask(asked), c, r => {
           for (const x of r.pictures) say(`${x.path}${x.incomplete ? '  INCOMPLETE: it has a kind of drawing that is not painted' : ''}`);
-          for (const [theme, tokens] of Object.entries(r.unknown)) for (const [name, why] of Object.entries(tokens)) say(`  WARNING ${theme}: the token ${name} has no value there: ${why.slice(0, 160)}`);
+          for (const [theme, tokens] of Object.entries(r.unknown || {})) for (const [name, why] of Object.entries(tokens)) say(`  WARNING ${theme}: the token ${name} has no value there: ${why.slice(0, 160)}`);
           say(`${r.pictures.length} pictures, ${seconds(r.seconds)}`);
         });
+      },
+    },
+  },
+  'Mending': {
+    fixes: {
+      args: '[file...]', summary: 'the faults of the design, each with its id and, if there is one right answer, its fix; ASK if only an equal value proposes it. Exit code 5 if any', folder: true,
+      options: { out: ['folder', 'leaves there `faults.json` and a picture of before and after for each fix'], theme: ['names', 'the themes of those pictures'], scale: ['number', '2 if it is not said'] },
+      async run(c, files) {
+        const ids = await c.names.files(files);
+        if (!ids.length) throw new Refusal('say a file');
+        const out = c.out && path.resolve(c.out);
+        if (out) fs.mkdirSync(out, { recursive: true });
+        const r = read(await c.ask({ cmd: 'fixes', files: ids, names: c.design && Object.fromEntries(inFolder(c.design).map(f => [f.id, f.name])), out: out && slashes(out), themes: c.theme ? list(c.theme) : ['as-is'], scale: Number(c.scale || 2) }));
+        r.faults = r.faults.map(x => Object.fromEntries(['id', 'file', 'page', 'layer', 'layer-id', 'problem', 'fix', 'ask', 'why', 'before', 'after'].filter(k => k in x).map(k => [k, x[k]])));
+        if (out) fs.writeFileSync(path.join(out, 'faults.json'), `${JSON.stringify(r.faults, null, 1)}\n`);
+        if (c.json) say(JSON.stringify(r, null, 1));
+        else {
+          for (const x of r.faults) say(`${x.ask ? 'ASK   ' : x.fix ? 'FIX   ' : 'PERSON'} ${x.id}  ${x.file} > ${x.layer}: ${x.problem}${x.fix ? `. ${x.fix}` : ''}`);
+          const sure = r.faults.filter(x => x.fix && !x.ask).length, ask = r.faults.filter(x => x.ask).length, rest = r.faults.length - sure - ask;
+          say(`${r.faults.length} faults: ${sure} with one right answer, that \`penpot-cli fix\` writes; ${ask} with a fix that only an equal value proposes, that it writes if you name it (\`fix --only <id>\`); ${rest} for a person; ${seconds(r.seconds)}`);
+          if (out) say(path.join(out, 'faults.json'));
+        }
+        return r.faults.length ? 5 : 0;
+      },
+    },
+    fix: {
+      args: '[file...]', summary: 'looks for the faults again and writes the sure fixes, all of them or none. Those marked ASK wait for --only', writes: true,
+      options: { design: ['folder', 'the files of that folder; if one has changed on the server since, nothing is written'], only: ['ids', 'only those, as `fixes` calls them. The way to write the ones marked ASK'] },
+      async run(c, files) {
+        const ids = await c.names.files(files);
+        if (!ids.length) throw new Refusal('say a file, or --design with a folder');
+        const r = await c.ask({ cmd: 'fix', files: ids, names: c.design && Object.fromEntries(inFolder(c.design).map(f => [f.id, f.name])), design: c.design, only: c.only === undefined ? undefined : list(c.only), dry: c.dry });
+        if (!c.json) {
+          for (const x of r.fixed || []) say(`  ${x.id}  ${x.file} > ${x.layer}: ${x.problem}. ${x.fix}`);
+          if (r.left?.length) say(`${r.left.length} fixes left for you to choose, because only an equal value proposes them: ${r.left.map(x => x.id).join(', ')}. \`penpot-cli fix --only <id>\` writes the ones you want`);
+        }
+        return said(r, c, {});
       },
     },
   },
@@ -164,24 +216,35 @@ export const groups = {
       run: edit(([size]) => { const m = /^(\d+(?:\.\d+)?)?x(\d+(?:\.\d+)?)?$/.exec(size); if (!m || size === 'x') throw new Refusal(`"${size}" is not a size: 360x48, 360x or x48`); return { ...(m[1] && { width: Number(m[1]) }), ...(m[2] && { height: Number(m[2]) }) }; }),
     },
     token: { args: '<file> <layer> <token> <attributes>', summary: 'a token and its value in those attributes: fill, row-gap,p1', writes: true, run: edit(([token, attributes]) => ({ tokens: { [token]: list(attributes) } })) },
-    switch: { args: '<file> <copy> <properties>', summary: 'another variant in the same place: State=Hover,Size=Large', writes: true, run: inCopy(([values]) => ({ values: pairs(values) })) },
-    swap: { args: '<file> <copy> <component> [properties]', summary: 'another component in the same place', writes: true, run: inCopy(([component, values]) => ({ component, values: pairs(values) })) },
+    switch: { args: '<file> <copy> <properties>', summary: 'another variant in the same place: State=Hover,Size=Large', writes: true, run: inCopy('switch', ([values]) => ({ values: pairs(values) })) },
+    swap: { args: '<file> <copy> <component> [properties]', summary: 'another component in the same place', writes: true, run: inCopy('swap', ([component, values]) => ({ component, values: pairs(values) })) },
     reset: {
-      args: '<file> <copy...>', summary: 'a copy goes back to the look of its component and keeps its content. "odd": the ones that `check` finds', writes: true, options: { 'keep-nothing': ['', 'its texts, names and swapped pieces go back too'] },
+      args: '<file> <copy...>', summary: 'a copy goes back to the look of its component and keeps its content. "odd": the ones that `check` finds', writes: true, options: { keep: ['kinds', 'only those of text, name and hidden stay as a person left them; "none", nothing does'] },
       async run(c, [file, ...copies]) {
         const id = await c.names.file(file), resets = copies[0] === 'odd' ? 'odd' : await Promise.all(copies.map(x => c.names.layer(id, x, c.page)));
-        return written(await c.ask({ cmd: 'copies', file: id, resets, keep: !c['keep-nothing'], dry: c.dry, allow: c.allow }), c);
+        return written(await c.ask({ cmd: 'reset', file: id, resets, keep: keeping(c.keep), dry: c.dry, allow: c.allow }), c);
       },
     },
     do: {
       args: '<file> <operations.json>', summary: 'a list of operations, one after the other, as one write. See docs/operations.md', writes: true,
-      async run(c, [file, from]) { const r = await c.ask({ cmd: 'do', file: await c.names.file(file), ops: operations(from), dry: c.dry, allow: c.allow }); if (!c.json && !r.error) table(Object.entries(r.names || {})); return written(r, c); },
+      async run(c, [file, from]) { const r = await c.ask({ cmd: 'ops', file: await c.names.file(file), ops: operations(from), dry: c.dry, allow: c.allow }); if (!c.json && !r.error) table(Object.entries(r.names || {})); return written(r, c); },
+    },
+    script: {
+      args: '<file> <code.js>', summary: 'JavaScript inside the page of Penpot, with its `penpot` of the plugins. See docs/operations.md', writes: true,
+      async run(c, [file, from]) {
+        const r = await c.ask({ cmd: 'script', file: await c.names.file(file), code: fs.readFileSync(path.resolve(from), 'utf8'), dry: c.dry, allow: c.allow });
+        if (!c.json && !r.error && r.returned !== undefined && r.returned !== null) say(typeof r.returned === 'string' ? r.returned : JSON.stringify(r.returned, null, 1));
+        return written(r, c);
+      },
     },
     mend: { args: '<file> [page]', summary: 'lays out again what `check` finds out of place', writes: true, async run(c, [file, page]) { return written(await c.ask({ cmd: 'mend', file: await c.names.file(file), pages: page ? [page] : [], dry: c.dry, allow: c.allow }), c); } },
     themes: { args: '<file> <theme...>', summary: 'turns on exactly those themes: "Mode/Light" "Brand/Blue"', writes: true, async run(c, [file, ...themes]) { return written(await c.ask({ cmd: 'themes', file: await c.names.file(file), themes, dry: c.dry, allow: c.allow }), c); } },
     update: {
-      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'] },
-      async run(c, [file]) { needsOne(c, file); const what = await everyone(c, file); return file ? written(await c.ask({ cmd: 'update', ...what, dry: c.dry, allow: c.allow }), c) : job(c, { cmd: 'update', ...what }); },
+      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { from: ['library', 'only that one'], all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'] },
+      async run(c, [file]) {
+        needsOne(c, file);
+        if (file && c.from) return written(await c.ask({ cmd: 'accept', file: await c.names.file(file), library: await c.names.file(c.from), dry: c.dry, allow: c.allow }), c);
+        const what = await everyone(c, file); return file ? written(await c.ask({ cmd: 'update', ...what, dry: c.dry, allow: c.allow }), c) : job(c, { cmd: 'update', ...what }); },
     },
   },
   'Many changes as one': {
@@ -197,7 +260,7 @@ export const groups = {
         return job(c, { cmd: 'resume', job: id, fix, without: list(c.without) });
       },
     },
-    undo: { args: '<job>', summary: 'puts back what a job or a command wrote, in all its files', writes: true, async run(c, [id]) { return job(c, { cmd: 'undo', job: id }); } },
+    undo: { args: '[job]', summary: 'puts back what a job or a command wrote, in all its files; the last one if it is not said', writes: true, async run(c, [id]) { return job(c, { cmd: 'undo', job: id }); } },
     history: {
       args: '[job]', summary: 'what was written, and how each piece of a job ended', options: { last: ['number', '20 if it is not said'] },
       async run(c, [id]) {
@@ -214,6 +277,19 @@ export const groups = {
     link: { args: '<file> <library>', summary: 'the file uses that library', run: onServer('link', async (c, [, library]) => ({ library: await c.names.file(library) })) },
     unlink: { args: '<file> <library>', summary: 'and not any more', run: onServer('unlink', async (c, [, library]) => ({ library: await c.names.file(library) })) },
     export: { args: '<file> <out.penpot>', summary: 'the file in the format of Penpot', options: { libraries: ['', 'with its libraries'] }, run: onServer('export', (c, [, out]) => ({ out: slashes(out), libraries: Boolean(c.libraries) })) },
+    tag: {
+      args: '<name> [file...]', summary: 'a version with that name in several files: in all of them or in none. A name that one of them has is refused', writes: true, options: { design: ['folder', 'the files of that folder'] },
+      async run(c, [name, ...files]) {
+        const ids = await c.names.files(files);
+        if (!ids.length) throw new Refusal('say the files, or --design with a folder');
+        const r = await c.ask({ cmd: 'tag', name, files: ids, dry: c.dry });
+        if (c.json) say(JSON.stringify(r, null, 1));
+        else if (r.error) return state(r);
+        else say(r.state === 'DRY RUN' ? `DRY RUN: "${name}" can be saved in ${r.files.join(', ')}` : `SAVED "${name}" in ${r.tagged.map(x => x.name).join(', ')}`);
+        return r.error ? exits[r.state] || 4 : 0;
+      },
+    },
+    fonts: { args: '<folder>', summary: 'brings to a folder with a design the fonts of its files, for its pictures without the server', async run(c, [folder]) { return shown(await c.ask({ cmd: 'fonts', design: slashes(folder) }), c, r => say(`${r.fonts} fonts, ${r.new} new`)); } },
     save: { args: '<file> <name>', summary: 'a version of the file as it is now', run: onServer('version', (_, [, name]) => ({ name })) },
     versions: { args: '<file>', summary: 'its versions', async run(c, [file]) { return shown(await c.ask({ cmd: 'versions', file: await c.names.file(file) }), c, r => table(r.versions.map(v => [v.id, v.at, `revn ${v.revn}`, v.label || '(automatic)']))); } },
     restore: { args: '<file> <version>', summary: 'goes back to a version, by its id or "last"', writes: true, async run(c, [file, version]) { if (c.dry) { say('DRY RUN: nothing was restored'); return 0; } const r = await c.ask({ cmd: 'restore', file: await c.names.file(file), version }); if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : 0; } if (r.error) return state(r); say(`${r.state} ${r.file}: it is as in the version "${r.label}"`); return 0; } },

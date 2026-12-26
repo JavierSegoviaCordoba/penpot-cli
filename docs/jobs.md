@@ -18,36 +18,24 @@ A job is a list of pieces, of one file or of several. Everything is worked out f
 ```
 
 A piece with `pieces` gives them its `file` and its `allow`. A name of one piece (`"as": "$row"`) can be used in the next ones. `ops`, `edits` and `resets`
-can also be the name of a `.json` file beside the job.
+can also be the name of a `.json` file beside the job, and `code` of a `script` its `from`. A piece with nothing to do (`"ops": []`) is refused.
 
 | `do` | fields |
 |---|---|
 | `ops` | `ops`: a list of [operations](operations.md) |
 | `edit` | `edits`: `[{"id", "text", "hidden", "width", "height", "tokens"}]` |
-| `reset` | `resets`: ids of copies, copies with their [content](#the-content-of-a-copy), or `"odd"`; `keep`: `"none"` takes also their content back |
+| `reset` | `resets`: ids of copies, or `"odd"`, the ones that `check` finds; `keep`: what a person wrote by hand and stays: a list of `text`, `name`, `hidden`, or `true` for the three; without it nothing stays |
 | `switch` | `id`, `values` `{"State": "Hover"}` |
 | `swap` | `id`, `component`, `values` |
 | `themes` | `themes` |
 | `mend` | `pages` |
-| `update` | nothing: the file takes what its libraries have new |
+| `update` | the file takes what its libraries have new, as the page's "Update" does. `keep`: `text`, `component`, `hidden`, what a person chose in a copy and goes to the new component; `all`: also the libraries that the file says it has taken; `follow`: the copies take the size and tokens of the layers that they follow |
+| `accept` | `library`: only that library's changes |
+| `script` | `code`: JavaScript inside the page, as [`script`](operations.md#script) |
 
-`verify`: `true` looks at the files after the work and says the faults, `"must"` writes nothing if there is one, `false` does not look.
+`verify`: `true` looks at the files after the work and says the faults (a job that is saved and has faults ends `SAVED BUT NOT RIGHT`), `"must"` writes nothing if there is one, `false` does not look.
 
-## The content of a copy
-
-`reset` can also say what a copy has inside, by the names that the layers have in the component:
-
-```json
-{ "id": "7c2e...", "content": [
-  { "layer": "Header > Title", "text": "Pay" },
-  { "layer": ["Rows", ["Row", 2], "Label"], "text": "Total" },
-  { "layer": "Button", "values": { "State": "Disabled" } },
-  { "layer": "Icon", "component": "Icons / Card" }
-] }
-```
-
-The second way is for names that are repeated: the second `Row`. Each line takes `text`, `hidden`, `name`, `values` (another variant), `component` (another
-component, with its `values`), `width` (a number or a token), `height` and `width-mode` (`fill`, `auto` or `fix`).
+When a piece changes a library, the files that use it come into the job by themselves, and their pieces are in the answer as `File: update` (`"own": true`). A file that is behind its library, and that the job does not update, is refused.
 
 ## What a job may do besides
 
@@ -57,8 +45,9 @@ component, with its `values`), `width` (a number or a token), `height` and `widt
 
 ## Big files
 
-What is bigger than 8 MB is saved in parts of whole boards. `PENPOT_CLI_MB` changes that size. A board is never cut: one that is bigger goes alone, up to
-16 MB (`PENPOT_CLI_MAX_MB`), and above that nothing is written. Set them before the first command, or after `penpot-cli stop`.
+What is bigger than 24 MB is saved in parts of whole boards, and a board that is bigger by its sections: Penpot's own Valkey cuts off its listeners above 32 MB.
+`PENPOT_CLI_MB` changes that size. It only says where to cut: what cannot be cut goes whole, as Penpot's own page
+would send it, and only the server can refuse it. If one part fails, all of them go back. Set them before the first command, or after `penpot-cli stop`.
 
 ## When a piece is wrong
 

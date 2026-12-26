@@ -2,7 +2,8 @@
 // program. It changes no setting of the computer and ends with the process. If it cannot be done, the program only goes slower.
 import { spawn } from 'node:child_process';
 
-const lines = pid => `
+/** The program does the same with its own processes: it is given these lines with PID in the place of the number. */
+export const lines = pid => `
 Add-Type -Namespace PenpotCli -Name Power -MemberDefinition '
   [StructLayout(LayoutKind.Sequential)] public struct State { public uint Version; public uint ControlMask; public uint StateMask; }
   [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetProcessInformation(System.IntPtr handle, int kind, ref State state, uint size);'

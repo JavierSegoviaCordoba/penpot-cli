@@ -1,15 +1,17 @@
 #!/usr/bin/env node
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { account } from './account.mjs';
 import { commands, groups } from './commands.mjs';
-import { names } from './names.mjs';
+import { inFolder, names } from './names.mjs';
 import { Refusal, say, table } from './print.mjs';
 import { program } from './program.mjs';
 
+const folder = { design: ['folder', 'reads the files of that folder, `files.json` and what it says, and asks nothing to a server. See docs/design-folder.md'] };
 const common = { json: ['', 'the whole answer, for programs'], server: ['address', 'another one than the last of `login`'], help: ['', 'this'] };
 const writing = { dry: ['', 'says what it would do and writes nothing'], allow: ['kinds', 'things that nobody asked for and may happen: texts, tokens, layers, order, components, names, hidden, sizes, outside, content, links; or only "layers:Name" and "content:Text"'], page: ['name', 'where to look for the layer, when several have its name'] };
 
-const optionsOf = command => ({ ...command.options, ...(command.writes && writing), ...common });
+const optionsOf = command => ({ ...command.options, ...(command.writes && writing), ...(command.folder && folder), ...common });
 
 function help(name) {
   if (name) {
@@ -40,10 +42,13 @@ async function main([name, ...rest]) {
   if (positionals.length < needed || (positionals.length > most && !open)) throw new Refusal(`it is \`penpot-cli ${name} ${command.args}\``);
 
   const context = { ...values, allow: (values.allow || '').split(',').map(x => x.trim()).filter(Boolean) };
-  if (command.alone) return command.run({ ...context, async stop() { try { return await program(account(name === 'login' ? positionals[0] : values.server)).stop(); } catch { return false; } } }, positionals);
-  const running = program(account(values.server));
+  const design = values.design && path.resolve(values.design).replaceAll('\\', '/');
+  if (command.alone) return command.run({ ...context, async stop() { try { return await program(design ? { design } : account(name === 'login' ? positionals[0] : values.server)).stop(); } catch { return false; } } }, positionals);
+  if (design) inFolder(design);
+  // What only reads needs neither the server nor an account; what writes does, and takes from the folder which files they are.
+  const running = program(design && command.folder ? { design } : account(values.server));
   if (command.writes && !values.dry) await running.sameVersion();
-  return command.run({ ...context, ask: running.ask, names: names(running.ask) }, positionals);
+  return command.run({ ...context, ask: running.ask, design, names: names(running.ask, design) }, positionals);
 }
 
 try {

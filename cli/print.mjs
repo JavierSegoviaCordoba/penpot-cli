@@ -37,6 +37,7 @@ export function report(r, indent = '  ') {
 /** The state of a write, one line for each file. Returns the exit code. */
 export function state(r) {
   if (r.note) say(`NOTE: ${r.note}`);
+  if (r.dropped) say(`NOTE: ${r.dropped.length} old ${r.dropped.length === 1 ? 'write' : 'writes'} cannot be undone any more, there are 60 newer ones in the same files: ${r.dropped.slice(0, 5).join(', ')}${r.dropped.length > 5 ? '...' : ''}. The versions stay in Penpot: \`undo\` says how to go back to them.`);
   if (r.error) { say(`${r.state}: ${r.error}${r.stack ? `\n${r.stack}` : ''}`); problems(r.problems); return exits[r.state] || 4; }
   if (r.state === 'DRY RUN') {
     const sends = () => { for (const x of r.sends ?? []) say(`  ${x.name}: it would send ${size(x.mb)}${x.parts > 1 ? ` in ${x.parts} parts` : ''}`); };
@@ -61,11 +62,14 @@ export function pieces(list) {
   }
 }
 
-export function looks(list) {
+/** How the files are after a job. A job can be saved and its files have faults: that is said in the last line, not only in a list. */
+export function looks(list, how) {
   for (const x of list ?? []) {
     say(`  ${x.state} ${x.file}: ${x.faults.count} faults, ${x.moved} layers out of place, ${x.resized} of another size${x.library ? `; values of its own ${x.library.before} -> ${x.library.now}, ${x.library.new} that were not there` : ''}`);
     for (const y of x.faults.first.slice(0, 15)) say(`     ${y.page} > ${y.copy ? `${y.copy} > ` : ''}${y.name} (${y.id}): ${y.what}`);
   }
+  const wrong = (list ?? []).filter(x => x.state !== 'RIGHT');
+  if (how === 'SAVED' && wrong.length) say(`SAVED BUT NOT RIGHT: ${wrong.map(x => x.file).join(', ')}. \`"verify": "must"\` in the job writes nothing in that case`);
 }
 
 export { say };

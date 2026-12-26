@@ -1,7 +1,9 @@
 # PenPot CLI
 
-Reads and changes [Penpot](https://penpot.app) files from the command line, without opening the page. It works with Penpot's own code, and the
-result was compared with the one of the page for the [operations](docs/operations.md) that it has.
+Reads and changes [Penpot](https://penpot.app) files from the command line, without opening the page. It runs Penpot's own code (the page, without a
+screen), so a change is the one that the page would make. The result was compared with the page for the [operations](docs/operations.md) that it has.
+
+It is for people and for programs: tables for a person, `--json` for a program, and the same exit codes.
 
 It is not an official Penpot project.
 
@@ -18,7 +20,7 @@ npm link
 penpot-cli login https://design.example.com
 ```
 
-`login` asks for the email and the password once, and keeps only the session.
+`login` asks for the email and the password once, and keeps only the session. Without a server, see [a design in a folder](#a-design-in-a-folder).
 
 ## Use
 
@@ -33,13 +35,48 @@ penpot-cli picture "Shop/Screens" Checkout --out pictures
 `penpot-cli --help` lists every command and `penpot-cli <command> --help` its options. Files and layers go by their name or their id. If a name can be
 two things, a person is asked and a program gets the list and exit code 1. `--json` gives the whole answer.
 
-- [Many changes in one file: `do`](docs/operations.md)
+- [Many changes in one file: `do`, `script`](docs/operations.md)
 - [Many changes in several files as one: `run`](docs/jobs.md)
+- [A design in a folder, and mending its faults](docs/design-folder.md)
+
+## A design in a folder
+
+`files`, `find`, `tree`, `layer`, `components`, `tokens`, `check`, `picture` and `fixes` can read files that were downloaded before, with
+`--design <folder>`. No account and no server are needed: that is how a build, a test or an agent can look at a design that is not on the computer.
+
+```sh
+penpot-cli tree library --design build/design
+penpot-cli fixes --design build/design --out analysis
+```
+
+What the folder has, and what its JSON does not say, is in [docs/design-folder.md](docs/design-folder.md).
+
+## Mending faults
+
+`fixes` lists what is wrong in a design, each fault with an id that a person can read, why, and, when there is an answer, its fix. It writes nothing.
+`fix` writes the fixes, all of them or none.
+
+```sh
+penpot-cli fixes "Shop/Library" --out analysis                  # faults.json, and a picture of before and after for each fix
+penpot-cli fix "Shop/Library"                                   # the sure fixes
+penpot-cli fix "Shop/Library" --only panel-brand-dot-color      # one marked ASK, because you chose it
+penpot-cli undo                                                 # the last write, whatever it was
+```
+
+| In `fixes` | Meaning | `fix` with no `--only` |
+|---|---|---|
+| `FIX` | the value of a layer is not the one of the token that it has, or a drawing has another size and its lines did not go with it: one right answer | writes it |
+| `ASK` | the fix is a token that was found only because its value is equal (a colour by hand that is the colour of one token). It may be by chance | does not write it: it says how many it left and that `--only <id>` writes them |
+| `PERSON` | there is no single answer (two tokens with that colour, a copy that is not like its component) | nothing to do |
+
+`fix` looks for the faults again before it writes. It refuses an id that does not exist, that has no fix or that is the id of several faults, and, with
+`--design`, a file that has changed on the server since it was downloaded. `--dry` says what it would write.
 
 ## What a write does
 
-- `--dry` says what would change and writes nothing.
+- `--dry` says what it would change and writes nothing.
 - It saves everything or nothing. It reads the files back and, if they are not what it worked out, it puts them back.
+- A value that Penpot does not take is an error and not a silent no: a layer asked to go inside itself, or a weight that the font has not, and nothing is written.
 - It refuses what nobody asked for: a text, a token or a layer that would change without being in the command. `--allow` accepts one kind of change.
 - It does not write in a file that somebody has open. To know it, it needs a `login` with a password, the recommended
   way: with an access token (`login --token`) Penpot does not tell it who has a file open, and it writes without looking.
@@ -47,14 +84,12 @@ two things, a person is asked and a program gets the list and exit code 1. `--js
   one is not taken, all of them go back.
 - A change in a library goes to every file that uses it, in the same write.
 - A file that is behind its libraries takes no other change until `penpot-cli update`. `penpot-cli status --all` says which ones are.
-- `penpot-cli history` lists the writes and `penpot-cli undo <job>` puts one back.
+- A job can end `SAVED BUT NOT RIGHT`: it was written and a file has faults. `"verify": "must"` in the job writes nothing in that case.
+- `penpot-cli history` lists the writes and `penpot-cli undo [job]` puts one back, the last one if no job is said. The last 60 of each file can be put back.
+- `penpot-cli tag <name> <file...>` saves a version with that name in several files: in all of them or in none. A name that one of them has is refused.
 
-Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back, 5 `check` or `status` found something.
-
-## What has not been tried
-
-It was made on Windows, against a Penpot of its own in Docker. Not tried: Penpot's own cloud (design.penpot.app), a server with other limits or with
-file validation on, macOS and Linux.
+Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back, 5 `check`, `status` or `fixes` found
+something (it is not an error: a build reads the answer).
 
 ## Copies that are different on purpose
 
@@ -66,8 +101,34 @@ the copy is, say it in the name of that layer of the main component, or in the a
 | `@own: width` | that value; `height` and `color` too, with commas |
 | `@own: all` | everything: a piece that wears what its place gives it, as an icon |
 
+When the design cannot carry the marks, a JSON file named by `PENPOT_CLI_RULES` says the same from outside:
+
+```json
+{ "drawn": ["icon"], "families": ["-(light|dark)$"], "own": [{ "component": "Row", "path": "Label", "attrs": ["width"] }] }
+```
+
+`drawn` are components that are drawings, so their insides are not compared; `families` are the endings that make two tokens one family; `own` is the
+`@own` of those layers.
+
+## Settings
+
+| Variable | |
+|---|---|
+| `PENPOT_CLI_SERVER`, and `PENPOT_CLI_TOKEN` or `PENPOT_CLI_SESSION` | the server and who is asking, where nobody can run `login`; nothing is kept in a file |
+| `PENPOT_CLI_HOME` | where the session and the history are kept, instead of the folder of the user |
+| `PENPOT_CLI_RULES` | the file of rules above |
+| `PENPOT_CLI_PAGES` | how many page processes work at once; half of the cores if it is not said |
+| `PENPOT_CLI_MB` | the size where a big save is cut, in MB; see [jobs](docs/jobs.md#big-files) |
+| `PENPOT_CLI_IDLE` | minutes without work before the program that stays in memory ends; `penpot-cli stop` ends it now |
+
+## What has not been tried
+
+It was made on Windows, against a Penpot of its own in Docker. Not tried: Penpot's own cloud (design.penpot.app), a server with other limits or with
+file validation on, macOS and Linux.
+
 ## Work on it
 
-`npm test` needs no server. `npm run test:server` makes a project of its own in the server of `login`, tries every kind of write there and deletes it.
+`npm test` needs no server. `npm run test:server` makes a project of its own in the server of `login`, tries every kind of write there and deletes it
+(`PENPOT_CLI_PROOF_NAME` changes the start of that project's name). [CHANGELOG](CHANGELOG.md).
 
 [MPL 2.0](LICENSE.txt). What comes from Penpot and from others is in [NOTICE](NOTICE).
