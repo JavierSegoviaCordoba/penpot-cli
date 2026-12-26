@@ -219,7 +219,11 @@ export const operations = {
   async 'edit-component'(e) { known(e, 'component', 'id', 'name', 'annotation'); const c = ctx.component(e.component || ctx.componentOf(e.id), { own: true }); await ctx.pageOf(c.mainInstance().id); if (e.annotation !== undefined) c.annotation = e.annotation || null; if (e.name) ctx.rename(c.id, e.name) },
   async 'to-variants'(e) {
     known(e, 'component', 'as'); const c = ctx.component(e.component || no('component is missing'), { own: true }); if (c.isVariant()) no(c.name, ' is a variant already'); await ctx.pageOf(c.mainInstance().id);
-    c.transformInVariant(); await ctx.settle(); const v = c.variants, other = v.variantComponents().find(x => x.id !== c.id);
+    const full = [c.path, c.name].filter(Boolean).join(' / ');
+    c.transformInVariant(); await ctx.settle();
+    // Penpot can leave a component with a path only with its path: `Cards / card` as `Cards`
+    if ([c.path, c.name].filter(Boolean).join(' / ') !== full) { ctx.rename(c.id, full); await ctx.settle() }
+    const v = c.variants, other = v.variantComponents().find(x => x.id !== c.id);
     ctx.name(e.as, c.mainInstance().parent.id); ctx.name(e.as && e.as + '.second', other?.id); ctx.name(e.as && e.as + '.second.main', other?.mainInstance().id);
   },
   async combine(e) { known(e, 'components', 'as'); const l = (e.components || []).map(c => ctx.component(c, { own: true }).mainInstance()); if (l.length < 2) no('it takes two or more components'); await ctx.pageOf(l[0].id); const s = l[0].combineAsVariants(l.slice(1).map(x => x.id)); await ctx.settle(); ctx.name(e.as, s.id) },

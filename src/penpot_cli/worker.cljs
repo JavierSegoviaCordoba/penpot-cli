@@ -221,6 +221,12 @@
     (st/emit! (dch/commit-changes moved))
     (st/emit! (dwsh/update-shapes [copy-id] (fn [s] (cond-> (merge s keep') (seq tokens) (update :applied-tokens merge tokens)))))
     (p/do (page/settle!)
+          ;; the width of its place; it is given before anything is hidden, as the height that goes with it is the one of now
+          (when (and (not (#{:fill :auto} (:layout-item-h-sizing piece))) (> (abs (- (:width piece) (:width copy))) 0.01))
+            (p/do (let [^js c (shape/shape-proxy me (file-id) page-id copy-id)] (.resize c (:width piece) (.-height c)))
+                  (page/settle!)
+                  (when-let [v (:layout-item-v-sizing copy)] (st/emit! (dwsl/update-layout-child [copy-id] {:layout-item-v-sizing v})))))
+          (page/settle!)
           (let [proxy (fn [i] (shape/shape-proxy me (file-id) page-id i)) ^js c (proxy copy-id) used (into #{} (map (comp :id second)) pairs)]
             (when (not= (:name piece) (:name copy)) (set! (.-name c) (:name piece)))
             (doseq [[s to] pairs :let [size (select-keys (:applied-tokens to) [:width :height]) sizing (select-keys to [:layout-item-h-sizing :layout-item-v-sizing])]
@@ -236,8 +242,10 @@
             (doseq [to places :when (not (or (used (:id to)) (:hidden to)))] (set! (.-hidden (proxy (:id to))) true))
             (let [with-text (into #{} (map (comp :id second)) texts)]
               (doseq [to inside :when (and (cfh/text-shape? to) (not (with-text (:id to))) (not (:hidden to)))] (set! (.-hidden (proxy (:id to))) true)))
-            (when (and (not= :fill (:layout-item-h-sizing piece)) (not= :auto (:layout-item-h-sizing piece))) (.resize c (:width piece) (.-height c)))
-            (page/settle!)))))
+            (page/settle!))
+          ;; what was hidden or came in changes the height of the copy, and so of everything around it
+          (st/emit! (ptk/data-event :layout/update {:ids (let [now (get-in (data-now) [:pages-index page-id :objects])] (into [] (filter #(:layout (get now %))) (concat (cfh/get-children-ids-with-self now copy-id) (cfh/get-parent-ids now copy-id))))}))
+          (page/settle!))))
 
 (def ctx
   (let [clj #(js->clj % :keywordize-keys true)]

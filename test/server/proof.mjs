@@ -207,6 +207,7 @@ try {
       { op: 'component', id: '$row', as: '$c' },
       ...list_('List', { page: 'Page 1', x: 300, y: 0 }, ['row 1', 'row 2', 'row 3']),
       { op: 'set', id: '$r2', hidden: true },
+      { op: 'set', id: '$list', width: 260 }, ...['$list', '$rows'].map(id => ({ op: 'set', id, layout: { 'layout-item-v-sizing': 'auto' } })),
       { op: 'component', id: '$list', as: '$l' },
       { op: 'board', page: 'Page 1', as: '$home', name: 'Home', x: 700, y: 0, width: 400, height: 400 }, column('$home'),
       { op: 'text', to: '$home', name: 'Before', text: 'Before', fontSize: '16' },
@@ -222,7 +223,7 @@ try {
     const { at, now } = await seen(), copy = now.find(l => l.name === loose.name), rows = at[copy.shapes[0]].shapes.map(i => at[i]).reverse();
     assert.deepEqual(now.map(l => l.name), before.now.map(l => l.name), 'it is in the same place');
     assert.ok(copy.componentRoot && copy.id !== loose.id && copy.layoutItemHSizing === 'fill');
-    assert.equal(copy.width, loose.width);
+    near(copy.width, loose.width);
     assert.deepEqual(rows.map(r => [r.name, !!r.hidden, !!r.componentRoot, r.interactions?.length ?? 0]).slice(0, 2), [['first @data', false, false, 1], ['second', false, false, 1]]);
     assert.ok(rows.length === 3 && rows[2].hidden, 'the row that is left over is hidden');
     assert.match(run(['find', file, 'Jane Doe']), /Jane Doe/);
@@ -236,6 +237,11 @@ try {
     does(file, [{ op: 'replace', id: (await layer(file, 'one')).id, component: 'List', into: { [(await layer(file, 'last')).id]: 'row 3' } }]);
     const chosen = await seen(), one = chosen.now.find(l => l.name === 'one');
     assert.deepEqual(chosen.at[one.shapes[0]].shapes.map(i => [chosen.at[i].name, !!chosen.at[i].hidden]).reverse(), [['row 1', true], ['row 2', true], ['last', false]]);
+    // it hugs what is seen, also when the width is fixed and another one
+    near(chosen.at[one.id].height, 30); near(chosen.at[one.id].width, 200); assert.equal(chosen.at[one.id].layoutItemVSizing, 'auto');
+    // a component with a path keeps its whole name when it is made a set of variants
+    does(file, [{ op: 'board', page: 'Page 1', as: '$x', name: 'Cards / card', x: 1200, y: 0, width: 50, height: 50 }, { op: 'component', id: '$x', as: '$xc' }, { op: 'to-variants', component: '$xc', as: '$xs' }]);
+    assert.equal(json(['components', file]).components.filter(c => c.name === 'Cards / card').length, 2);
     // four rows do not go in three places: nothing is written
     does(file, list_('many', { to: after.home.id }, ['a', 'b', 'c', 'd']));
     assert.match(JSON.stringify(does(file, [{ op: 'replace', id: (await layer(file, 'many')).id, component: 'List' }], { code: 2 })), /no place for the copy .*d.*it has 3 of them/);
