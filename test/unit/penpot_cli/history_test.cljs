@@ -1,6 +1,7 @@
 (ns penpot-cli.history-test
   (:require
    [app.common.files.changes :as ch]
+   [app.common.types.fills :as types.fills]
    [cljs.test :refer [deftest is testing]]
    [penpot-cli.example :as example :refer [after file layer set-of]]
    [penpot-cli.history :as history]))
@@ -77,3 +78,18 @@
       (is (not (contains? (kept (job "refused" "quiet" {:state "NOTHING WRITTEN"})) "job-refused"))))
     (testing "a write that goes on is never touched"
       (is (contains? (kept (job "now" "quiet" {:state "WRITING"})) "job-now")))))
+
+(deftest a-picture-of-a-library-that-the-server-copied-is-nobody-elses-change
+  (let [picture (fn [id w] (types.fills/from-plain [{:fill-opacity 1 :fill-image {:id id :name "logo" :width w :height 112 :mtype "image/png"}}]))
+        a (random-uuid) b (random-uuid) f (file)
+        sent (after f (set-of f :one {:fills (picture a 112)})) delta (history/delta (:data f) sent)
+        saved (fn [w] (ch/process-changes sent [(set-of f :one {:fills (picture b w)})] false))]
+    (is (history/as-saved? (picture a 112) (picture b 112)))
+    (is (not (history/as-saved? (picture a 112) (picture b 90))) "another picture")
+    (is (not (history/same? (picture a 112) (picture b 112))) "to change a picture for another one is a change")
+    (testing "it goes back"
+      (let [now (saved 112) {:keys [changes conflicts]} (history/back now delta)]
+        (is (empty? conflicts))
+        (is (history/same? (:fills (layer (:data f) f :one)) (:fills (layer (ch/process-changes now (vec changes) false) f :one))))))
+    (testing "another picture that somebody put is a conflict"
+      (is (= ["somebody changed it after: fills"] (map :what (:conflicts (history/back (saved 90) delta))))))))

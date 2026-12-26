@@ -46,7 +46,15 @@ export function program({ design, ...account }) {
     return new Promise((resolve, reject) => {
       let text = '';
       const ended = () => reject(new Error('the program ended'));
-      socket.on('data', chunk => { text += chunk; const end = text.indexOf('\n'); if (end >= 0) { socket.end(); resolve(JSON.parse(text.slice(0, end))); } });
+      socket.on('data', chunk => {
+        text += chunk;
+        for (let end = text.indexOf('\n'); end >= 0; end = text.indexOf('\n')) {
+          const said = JSON.parse(text.slice(0, end));
+          text = text.slice(end + 1);
+          // What it does meanwhile goes to the error output: the other one is the answer.
+          if (typeof said.progress === 'string') console.error(`... ${said.progress}`); else { socket.end(); resolve(said); return; }
+        }
+      });
       socket.on('close', ended);
       socket.on('error', ended);
     });

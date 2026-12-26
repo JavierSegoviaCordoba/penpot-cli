@@ -231,10 +231,13 @@
           s      {:names @names :ids (into #{} (keep #(try (id-of %) (catch :default _ nil))) (cons (:id e) (:ids e)))}]
     (-> acc (update :asked #(merge-with into % (asked/asked-of before (data-now) e redo s))) (update :declared #(merge-with into % (asked/declared-of s before redo))))))
 
+(defn- beat! "Says that this process is there, and in what." [step] (when (and (.-send js/process) (.-connected js/process)) (.send js/process #js {:beat true :step step})))
+
 (defn- run-ops! [ops]
   (p/loop [acc {:asked {} :declared {}} i 1 l (seq ops)]
     (if-not l acc
-            (p/let [acc (p/catch (p/do (run-op! acc (first l))) (fn [e] (throw (ex-info (str "operation " i " (" (:op (first l)) "): " (or (ex-message e) e)) {} e))))] (p/recur acc (inc i) (next l))))))
+            (p/let [_ (beat! (str "operation " i " of " (count ops) " (" (:op (first l)) ")"))
+                    acc (p/catch (p/do (run-op! acc (first l))) (fn [e] (throw (ex-info (str "operation " i " (" (:op (first l)) "): " (or (ex-message e) e)) {} e))))] (p/recur acc (inc i) (next l))))))
 
 (defn- run-script! "A script as the ones of the plugins: `penpot`, `storage`, `wait(ms)`, `layer(id)`, `open(page)`." [{:keys [code]}]
   (p/let [before (data-now) n (count (:commits @done)) a @the-api
@@ -405,6 +408,7 @@
   [ids] (p/loop [l ids] (when-let [p (first l)] (say "page" p) (p/do (if (= p (:page-id (page/state))) (->> (page/end!) (p/fmap take!)) (goto! p)) (p/recur (next l))))))
 
 (defn- run-step! [{:keys [do] :as step}]
+  (beat! (str do))
   (case do
     "ops" (run-ops! (:ops step))
     "script" (run-script! step)
@@ -498,5 +502,5 @@
   (let [end (fn [m] (if (.-send js/process) (.send js/process (clj->js m) (fn [] (.exit js/process 0))) (do (println (pr-str m)) (.exit js/process 0))))
         go  (fn [task] (-> (p/do (run (js->clj task :keywordize-keys true))) (p/then (fn [_] (end {:ok true}))) (p/catch (fn [e] (end {:failed (or (ex-message e) (str e)) :stack (.-stack e)})))))]
     (if (.-send js/process)
-      (do (.on js/process "disconnect" (fn [] (.exit js/process 0))) (.once js/process "message" go) (page/start!))
+      (do (.on js/process "disconnect" (fn [] (.exit js/process 0))) (.once js/process "message" (fn [task] (js/setInterval #(beat! nil) 5000) (go task))) (page/start!))
       (go (js/JSON.parse (fs/readFileSync (aget (.-argv js/process) 2) "utf8"))))))

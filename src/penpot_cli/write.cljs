@@ -14,6 +14,7 @@
    [penpot-cli.log :as log]
    [penpot-cli.parts :as parts]
    [penpot-cli.server :as server]
+   [penpot-cli.turn :as turn]
    [penpot-cli.work :as work]
    [promesa.core :as p]))
 
@@ -71,7 +72,7 @@
   (into []
         (keep (fn [id]
                 (let [x (get a id) y (get b id)
-                      odd (when (and x y (not= x y)) (into [] (remove #(history/same? (get x %) (get y %))) (into (set (keys x)) (keys y))))]
+                      odd (when (and x y (not= x y)) (into [] (remove #(history/as-saved? (get x %) (get y %))) (into (set (keys x)) (keys y))))]
                   (cond (nil? y) [id (:name x) :missing] (nil? x) [id (:name y) :extra] (seq odd) [id (:name x) odd]))))
         (into (set (keys a)) (keys b))))
 
@@ -236,7 +237,8 @@
         (log/log! "read back" (:name file) (log/secs t) (pr-str (take 5 bad)))
         (if (seq bad)
           {:failed (str (count bad) " layers are not on the server as they were sent (" (few bad) ")")}
-          (do (if others (swap! files/in-memory dissoc id) (swap! files/in-memory assoc id (assoc file :data data :revn (:revn row) :vern (:vern row))))
+          (do (if (or others (some #(str/includes? % "mtype") bodies)) (swap! files/in-memory dissoc id) ; the server gives its own id to a picture that comes from another file: it is read again
+                  (swap! files/in-memory assoc id (assoc file :data data :revn (:revn row) :vern (:vern row))))
               {:now (:revn row) :read-back (log/secs t) :mb mb :parts (:sizes sent) :hears (:hears sent) :note (not-empty (str/join "; " (remove nil? [(when whole (str "it could not be cut (" whole ") and went whole, as the page sends it"))
                                                                 (when others "somebody else saved the same file at the same time; both changes are there")])))}))))))
 
@@ -301,6 +303,7 @@
   [jobs & {:keys [allow after record]}]
   (p/let [{:keys [jobs problems]} (prepared jobs allow)
           _     (when (seq problems) (throw (ex-info (str "it would do " (count problems) " things that nobody asked for") {:state "NOTHING WRITTEN" :problems problems})))]
+    (turn/writing!)
     (if (empty? jobs)
       (p/let [_ (when after (after))] {:state "NOTHING TO CHANGE" :written []})
       (p/let [ids   (into #{} (map (comp str :id :file)) jobs)

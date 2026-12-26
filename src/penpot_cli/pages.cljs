@@ -8,6 +8,7 @@
    ["node:path" :as path]
    [app.common.transit :as t]
    [penpot-cli.disk :as disk]
+   [penpot-cli.turn :as turn]
    [promesa.core :as p]))
 
 (def ^:private env (.. js/process -env))
@@ -29,19 +30,34 @@
 (defn- take-one! [] (let [c @spare] (reset! spare nil) (if (and c (.-connected c)) c (start!))))
 
 (defonce ^:private busy (atom 0))
+(defonce working (atom {})) ; process -> {:file :at :heard :step}: what each one does
+(def silence "A page process that says nothing for this long, in ms, is stuck: it says every few seconds that it is there, and only one calculation without a pause can take longer."
+  (let [n (js/parseInt (or (.-PENPOT_CLI_SILENCE env) ""))] (if (pos? n) n 600000)))
+(defn cancel! "Ends every page process that works: nobody waits for them." [] (doseq [^js c (keys @working)] (.kill c)))
+
 (defn run!
-  "Gives a task to a page process. Resolves to its answer, or to {:failed why :stack}: a process that ends by itself is an answer too."
+  "Gives a task to a page process. Resolves to its answer, or to {:failed why :stack}: a process that ends by itself, or that is stuck, is an answer too."
   [task]
-  (swap! busy inc)
-  (let [out (disk/fresh "answer")]
-    (p/create (fn [ok _]
-                (let [^js c (take-one!) done (volatile! false)
-                      end (fn [v] (when-not @done (vreset! done true) (disk/drop! out)
-                                               (when (zero? (swap! busy dec)) (js/setTimeout #(when (zero? @busy) (ready!)) 200)) (ok v)))]
-                  (.once c "message" (fn [^js m] (end (if (.-failed m) {:failed (.-failed m) :stack (.-stack m)}
-                                                          (try (t/decode-str (fs/readFileSync out "utf8")) (catch :default e {:failed (str "its answer cannot be read: " (ex-message e))}))))))
-                  (.once c "exit" (fn [n s] (js/setTimeout #(end {:failed (str "the page process ended in the middle (" (or s n) ")")}) 50)))
-                  (.send c (clj->js (assoc task :out out) :keyword-fn (fn [k] (subs (str k) 1)))))))))
+  (if (turn/gone?)
+    (p/resolved {:failed "the one who asked has gone"})
+    (let [out (disk/fresh "answer")]
+      (swap! busy inc)
+      (p/create (fn [ok _]
+                  (let [^js c (take-one!) done (volatile! false) watch (volatile! nil)
+                        end (fn [v] (when-not @done (vreset! done true) (js/clearInterval @watch) (swap! working dissoc c) (disk/drop! out)
+                                                 (when (zero? (swap! busy dec)) (js/setTimeout #(when (zero? @busy) (ready!)) 200)) (ok v)))]
+                    (swap! working assoc c {:file (:file task) :at (js/Date.now) :heard (js/Date.now)})
+                    (vreset! watch (js/setInterval (fn [] (let [{:keys [heard step]} (get @working c)]
+                                                            (when (and heard (> (- (js/Date.now) heard) silence))
+                                                              (end {:failed (str "the page process said nothing for " (turn/seconds heard) (when step (str ", in " step)) " and was ended")}) (.kill c))))
+                                                   (min 5000 silence)))
+                    (.on c "message" (fn [^js m]
+                                       (if (.-beat m)
+                                         (when-not @done (swap! working update c #(cond-> (assoc % :heard (js/Date.now)) (.-step m) (assoc :step (.-step m)))))
+                                         (end (if (.-failed m) {:failed (.-failed m) :stack (.-stack m)}
+                                                  (try (t/decode-str (fs/readFileSync out "utf8")) (catch :default e {:failed (str "its answer cannot be read: " (ex-message e))})))))))
+                    (.once c "exit" (fn [n s] (js/setTimeout #(end {:failed (str "the page process ended in the middle (" (or s n) ")")}) 50)))
+                    (.send c (clj->js (assoc task :out out) :keyword-fn (fn [k] (subs (str k) 1))) (fn [e] (when e (end {:failed (str "the page process does not take its task: " (.-message e))}))))))))))
 
 ;; --- memory
 

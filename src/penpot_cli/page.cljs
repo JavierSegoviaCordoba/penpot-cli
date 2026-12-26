@@ -30,6 +30,7 @@
 
 (def quiet "How long nothing has to happen, in ms, once the page says that nothing is pending." 120)
 (def limit "When the page has something pending and nothing at all happens in this time, it is an error, in ms. A big file may work for minutes." 60000)
+(def most "An operation whose events never end is an error too, in ms." 600000)
 
 ;; What came out since the last `collect!`.
 (defonce ^:private out (atom {:commits [] :said [] :errors []}))
@@ -89,6 +90,7 @@
         ((fn again []
            (let [now (js/performance.now) end (fn [f x] (rx/dispose! sub) (f x))]
              (cond (failed) (end reject (failed))
+                   (> (- now t0) most) (end reject (ex-info "the page never stops changing after the operation" {:type :timeout}))
                    @pending (if (> (- now (max t0 @last-event)) limit) (end reject (ex-info "the page did not end the operation" {:type :timeout})) (do (reset! since now) (measure! now) (js/setTimeout again 2)))
                    (> (- now (max @since @last-event)) ms) (end resolve nil)
                    :else (js/setTimeout again 2))))))))))
@@ -104,6 +106,7 @@
           (let [now (js/performance.now)]
             (cond (seq (:errors @out)) (do (rx/dispose! sub) (reject (first (:errors @out))))
                   (and (not @pending) (> (- now @last-event) quiet)) (do (rx/dispose! sub) (resolve nil))
+                  (> (- now t0) most) (do (rx/dispose! sub) (reject (ex-info "the page never stops changing after the event" {:type :timeout :pending @pending})))
                   (> (- now (max t0 @last-event)) limit) (do (rx/dispose! sub) (reject (ex-info "the page did not end the event" {:type :timeout :pending @pending})))
                   :else (do (when @pending (measure! now))
                             (when (and tell? (zero? (rem (js/Math.floor (- now t0)) 500))) (.error js/console (str "waiting " @pending " " (.toFixed (- now @last-event) 0)))) (js/setTimeout again 5))))))))))

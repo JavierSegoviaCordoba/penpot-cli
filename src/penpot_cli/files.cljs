@@ -6,6 +6,7 @@
    [penpot-cli.design :as design]
    [penpot-cli.disk :as disk]
    [penpot-cli.server :as server]
+   [penpot-cli.turn :as turn]
    [promesa.core :as p]))
 
 (defn plain [file]
@@ -103,7 +104,7 @@
     (if same old
       (p/let [{:keys [text file]} (server/file-text id) vs (server/rpc "get-font-variants" {:file-id id})]
         (swap! font-variants assoc id (vec vs))
-        (let [now (plain file)] (when design/folder (swap! stamps assoc id (design/stamp design/folder))) (disk/put! id (:data now) text) (swap! in-memory assoc id now) now)))))
+        (let [now (plain file)] (turn/step! (str "reading the files, \"" (:name now) "\" is read")) (when design/folder (swap! stamps assoc id (design/stamp design/folder))) (disk/put! id (:data now) text) (swap! in-memory assoc id now) now)))))
 
 (defn row-of [{:keys [id project-id]}] (p/fmap (fn [l] (first (filter #(= id (:id %)) l))) (server/rpc "get-project-files" {:project-id project-id})))
 

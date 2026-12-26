@@ -27,7 +27,7 @@ function run(args, { code = 0, breaks, mb } = {}) {
   if (breaks !== undefined || mb) spawnSync(process.execPath, [cli, 'stop']);
   const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd: folder, env: { ...process.env, PENPOT_CLI_TEST: breaks || '', PENPOT_CLI_MB: mb || '' } });
   assert.equal(r.status, code, `penpot-cli ${args.join(' ')}\n${(r.stdout + r.stderr).slice(0, 1500)}`);
-  return r.stdout + r.stderr;
+  return r.stdout + r.stderr.replace(/^\.\.\. .*\n/gm, '');
 }
 /** The same, without stopping this process: a socket of this test must go on answering while the program works. */
 const runAsync = args => new Promise(resolve => { const child = spawn(process.execPath, [cli, ...args], { cwd: folder, env: process.env }); let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; }); child.on('close', code => resolve({ code, out })); });

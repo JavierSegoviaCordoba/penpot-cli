@@ -8,6 +8,7 @@
    [app.common.files.changes :as ch]
    [app.common.files.helpers :as cfh]
    [app.common.transit :as t]
+   [app.common.types.fills :as fills]
    [app.common.types.path :as path]
    [app.common.types.tokens-lib :as ctob]
    [app.common.types.tokens-status :as ctos]
@@ -34,6 +35,17 @@
          (and (typed? a) (typed? b) (= (type a) (type b))) (or (= (t/encode-str a) (t/encode-str b))
                                                                (let [x (datafy a) y (datafy b)] (and (not (identical? x a)) (= (in-order a) (in-order b)) (same? x y far))))
          :else false)))
+
+(defn- pictures-by-look "A value whose pictures are what they are, name, size and type, and not their id." [x]
+  (cond (fills/fills? x) (mapv pictures-by-look (vec x))
+        (map? x) (let [m (into {} (map (fn [[k v]] [k (pictures-by-look v)])) x)] (if (:mtype m) (dissoc m :id) m))
+        (sequential? x) (mapv pictures-by-look x)
+        :else x))
+(defn as-saved?
+  "Whether what the server has is what was sent. A picture that comes from another file, as the one of a component of a library, is copied by the server into
+  the file, with an id of its own: that is what was asked, and nobody else's change. Not for the question of whether something changed: there an id counts."
+  [a b]
+  (or (same? a b) (same? (pictures-by-look a) (pictures-by-look b))))
 
 (def ^:private by-id [:components :colors :typographies])
 (def ^:private page-kept [:name :background :background-token :pixel-grid-color :pixel-grid-opacity :flows :guides :default-grids :plugin-data])
@@ -156,7 +168,7 @@
               (cond (= z x) [t bad]
                     (= z y) [(if (nil? x) (dissoc t k) (assoc t k x)) bad] ; nobody touched it: the very same value comes back
                     (and (some? x) (some? z) (not= x y) (same? z x)) [t bad]
-                    (or (same? z y) (= k :position-data)) [(if (nil? x) (dissoc t k) (assoc t k x)) bad]
+                    (or (as-saved? z y) (= k :position-data)) [(if (nil? x) (dissoc t k) (assoc t k x)) bad]
                     (= k :shapes) (if-let [l (back-list x y z)] [(assoc t k l) bad] [t (conj bad k)])
                     :else [t (conj bad k)])))
           [c []] (into [] (remove #(= (get a %) (get b %))) (into (set (keys a)) (keys b)))))
@@ -174,7 +186,7 @@
         both   (keep (fn [[id [a b]]] (when (and a b) [id (get objs id) (when-let [c (get objs id)] (if exact [a []] (back-layer a b c)))])) rows)
         bad    (concat (keep (fn [[id c [_ ks]]] (cond (nil? c) (say id (first (get rows id)) "somebody deleted it after") (seq ks) (say id c (str "somebody changed it after: " (str/join ", " (map name ks)))))) both)
                        (mapcat (fn [[id b]] (when-let [c (when-not exact (get objs id))]
-                                              (let [ks (remove #(or (= % :position-data) (same? (get b %) (get c %))) (into (set (keys b)) (keys c)))]
+                                              (let [ks (remove #(or (= % :position-data) (as-saved? (get b %) (get c %))) (into (set (keys b)) (keys c)))]
                                                 (when (seq ks) [(say id c (str "it is new and somebody changed it after: " (str/join ", " (map name ks))))]))))
                                added)
                        (keep (fn [[id a]] (when-not (or (contains? objs (:parent-id a)) (contains? lost (:parent-id a))) (say id a "the layer where it was is not there"))) lost))

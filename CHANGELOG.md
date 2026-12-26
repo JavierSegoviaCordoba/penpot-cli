@@ -33,3 +33,6 @@ Nothing here is a release yet: the repository has no tags.
 - The content of a copy in `reset` (`content`) is gone: `update` with `keep` and `reset` with `keep` keep what a person wrote.
 - With an access token alone, a job of two or more files is saved. Before, it was always rolled back, because after a save the program asked who has the file open, and Penpot does not say it to a token.
 - A library is changed even when the update of a file that uses it would be refused: that file counts as behind, and its own update gives the reasons. Before, the whole job stopped with "it could not be tried whether...".
+- Nothing hangs in silence. A command that takes more than ten seconds says every ten what it is doing, or which command it waits for, in the error output. When the one who asked goes away (Ctrl+C, a
+  limit of time), its work ends, unless it is already writing; before, it went on and the next commands waited for it without a word. A page process that says nothing for ten minutes is ended, and an operation whose events never end is an error.
+- A picture that comes from a library (a component with a photo) is saved. The server copies it into the file with another id, and that was taken for a write that went wrong and, when it was put back, for the change of somebody else: it ended in `ROLLBACK FAILED`.
