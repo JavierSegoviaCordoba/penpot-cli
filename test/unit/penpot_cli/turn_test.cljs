@@ -18,13 +18,14 @@
 
 (deftest a-page-that-says-nothing-is-ended
   (async done
-    (let [was pages/silence]
-      (set! pages/silence 1500)
+    (let [was pages/silence beats pages/beats]
+      (set! pages/silence 1000)
+      (set! pages/beats 500)
       (with-page! stuck)
       (->> (pages/run! {:file "a"})
            (p/fmap (fn [r] (is (re-find #"said nothing for .*, in operation 2 of 3 and was ended" (str (:failed r)))) (is (empty? @pages/working))))
            (p/merr (fn [e] (is (nil? e)) (p/resolved nil)))
-           (p/fnly (fn [_ _] (set! pages/silence was) (done)))))))
+           (p/fnly (fn [_ _] (set! pages/silence was) (set! pages/beats beats) (done)))))))
 
 (deftest what-nobody-waits-for-ends
   (async done

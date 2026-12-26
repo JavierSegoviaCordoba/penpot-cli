@@ -13,6 +13,7 @@
    [cuerdas.core :as str]
    [penpot-cli.design :as design]
    [penpot-cli.log :as log]
+   [penpot-cli.turn :as turn]
    [promesa.core :as p]))
 
 (defn- no [& xs] (throw (ex-info (apply str xs) {})))
@@ -40,10 +41,31 @@
     answer))
 
 (def ^:private fetch' "The page process gives another one to the page." js/globalThis.fetch)
-(defn ask "One request, with the account." [path & [{:keys [method headers body]}]]
+(def deaf "How long is waited from the first sign that Penpot may be down, in ms. While it says that it is there, there is no limit." 30000)
+(def every "How often it is asked, in ms." 5000)
+(defn- there? "Whether Penpot itself answers now, not only the door before it: that one says 502 when there is nobody behind." []
+  (->> (fetch' (str (url) "/readyz") #js {:signal (js/AbortSignal.timeout every)}) (p/fmap (fn [^js r] (< (.-status r) 500))) (p/merr (fn [_] (p/resolved false)))))
+
+(defn ask
+  "One request, with the account, and its whole answer. A big file may take Penpot minutes, so there is no limit for it: meanwhile Penpot is asked whether it is
+  there, and only when it is not, for `deaf` ms, the request is an error."
+  [path & [{:keys [method headers body]}]]
   (when design/folder (throw (ex-info "refused: with --design nothing is asked to a server" {})))
-  (->> (fetch' (str (url) path) #js {:method (or method "GET") :body body :headers (clj->js (merge (who) headers))})
-       (p/fmap keep-session!)))
+  (let [stop (js/AbortController.) begun (js/Date.now) down (volatile! nil) what (last (.split (first (.split path "?")) "/"))
+        watch (js/setInterval (fn [] (->> (there?)
+                                          (p/fmap (fn [yes]
+                                                    (if yes
+                                                      (do (vreset! down nil) (turn/step! (str "Penpot works in " what ", " (turn/seconds begun))))
+                                                      (let [since (or @down (vreset! down (js/Date.now)))]
+                                                        (if (>= (- (js/Date.now) since) deaf)
+                                                          (.abort stop (ex-info (str "Penpot is not there: it has not answered for " (turn/seconds since) ", in " what) {}))
+                                                          (turn/step! (str "Penpot may be down, it has not answered for " (turn/seconds since) ", in " what)))))))))
+                              every)]
+    (->> (p/let [^js r (fetch' (str (url) path) #js {:method (or method "GET") :body body :signal (.-signal stop) :headers (clj->js (merge (who) headers))})
+                 _     (keep-session! r)
+                 bytes (.arrayBuffer r)]
+           (js/Response. (when (pos? (.-byteLength bytes)) bytes) #js {:status (.-status r) :headers (.-headers r)}))
+         (p/fnly (fn [_ _] (js/clearInterval watch))))))
 
 (def ^:private transit {"content-type" "application/transit+json" "accept" "application/transit+json"})
 

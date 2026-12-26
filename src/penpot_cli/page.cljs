@@ -29,8 +29,8 @@
    [promesa.core :as p]))
 
 (def quiet "How long nothing has to happen, in ms, once the page says that nothing is pending." 120)
-(def limit "When the page has something pending and nothing at all happens in this time, it is an error, in ms. A big file may work for minutes." 60000)
-(def most "An operation whose events never end is an error too, in ms." 600000)
+(def limit "When the page has something pending and nothing at all happens in this time, it is an error, in ms. A big file may work for minutes, and things happen all the time." 30000)
+(def most "One operation whose events never end is an error too, in ms." 120000)
 
 ;; What came out since the last `collect!`.
 (defonce ^:private out (atom {:commits [] :said [] :errors []}))

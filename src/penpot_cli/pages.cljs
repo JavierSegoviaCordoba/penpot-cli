@@ -31,8 +31,8 @@
 
 (defonce ^:private busy (atom 0))
 (defonce working (atom {})) ; process -> {:file :at :heard :step}: what each one does
-(def silence "A page process that says nothing for this long, in ms, is stuck: it says every few seconds that it is there, and only one calculation without a pause can take longer."
-  (let [n (js/parseInt (or (.-PENPOT_CLI_SILENCE env) ""))] (if (pos? n) n 600000)))
+(def beats "While it works, however long that is, a page process says every five seconds that it is there. Without a word for this long, in ms, it may be stuck." 11000)
+(def silence "How long is waited from then on, in ms." (let [n (js/parseInt (or (.-PENPOT_CLI_SILENCE env) ""))] (if (pos? n) n 30000)))
 (defn cancel! "Ends every page process that works: nobody waits for them." [] (doseq [^js c (keys @working)] (.kill c)))
 
 (defn run!
@@ -48,9 +48,9 @@
                                                  (when (zero? (swap! busy dec)) (js/setTimeout #(when (zero? @busy) (ready!)) 200)) (ok v)))]
                     (swap! working assoc c {:file (:file task) :at (js/Date.now) :heard (js/Date.now)})
                     (vreset! watch (js/setInterval (fn [] (let [{:keys [heard step]} (get @working c)]
-                                                            (when (and heard (> (- (js/Date.now) heard) silence))
+                                                            (when (and heard (> (- (js/Date.now) heard) (+ beats silence)))
                                                               (end {:failed (str "the page process said nothing for " (turn/seconds heard) (when step (str ", in " step)) " and was ended")}) (.kill c))))
-                                                   (min 5000 silence)))
+                                                   (min 5000 beats)))
                     (.on c "message" (fn [^js m]
                                        (if (.-beat m)
                                          (when-not @done (swap! working update c #(cond-> (assoc % :heard (js/Date.now)) (.-step m) (assoc :step (.-step m)))))
