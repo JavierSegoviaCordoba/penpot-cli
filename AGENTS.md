@@ -43,6 +43,7 @@ Each file begins with a comment that says what it is for. A new test of the prog
 7. **For people and for programs.** Each answer has its `--json` and its exit code. A program is never asked anything.
 8. A fault is mended with a test that failed before.
 9. Everything in English, with LF at the end of the lines. See [.editorconfig](.editorconfig).
-10. Small files, one thing in each: people review them. Never a file of a thousand lines.
+10. Small files, one thing in each: people review them. Never a file of a thousand lines. A test may be longer, but what
+    can be reused goes in a file of its own.
 
 With a change that is seen from outside, update its page in [docs](docs), the skill if it teaches that, and [CHANGELOG.md](CHANGELOG.md).
