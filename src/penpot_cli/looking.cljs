@@ -20,6 +20,7 @@
    [penpot-cli.files :as files]
    [penpot-cli.log :as log]
    [penpot-cli.read :as read]
+   [penpot-cli.saying :as saying]
    [penpot-cli.server :as server]
    [penpot-cli.values :as values]
    [penpot-cli.verify :as verify]
@@ -221,8 +222,9 @@
 (defn picture
   "Pictures of boards from the file in memory, in each theme. Nothing is saved nor changed. With `only-board` a board has no shadow, so the picture is as
   big as the board: with it, it begins where the shadow does, often in the middle of a pixel. With `around` each one is painted in the middle of a board
-  with the color `back` and that space at each side, so its shadow and what sticks out of it are in the picture, always in the same place."
-  [{:keys [file what themes scale out only-board around back whole layers now-is]}]
+  with the color `back` and that space at each side, so its shadow and what sticks out of it are in the picture, always in the same place. With `says` its
+  texts have other words, the ones of `language`, and it is laid out again: [{id, runs: [{text, like}]} or {id, left: why it stays as it is}]."
+  [{:keys [file what themes scale out only-board around back whole layers now-is says language]}]
   (p/let [t0 (log/now)
           f (or now-is (files/read-file (uuid/uuid file)))
           sid (cfo/get-effective-tokens-source (:data f))
@@ -231,7 +233,11 @@
           found (into [] (distinct) (boards-named (:data f) what))
           _ (when (empty? found) (throw (ex-info "refused: no board or component with that name" {})))
           pages (into #{} (map :page) found)
-          objs #(get-in f [:data :pages-index % :objects])
+          drawn #(get-in f [:data :pages-index % :objects])
+          [said left] (saying/asked says)
+          with-words (into {} (map (fn [page] [page (saying/say (drawn page) said)])) pages)
+          objs with-words
+          unfit (volatile! {})
           t1 (log/now)
           {was :tokens fonts :fonts} (if (every? #(= "as-is" %) themes) (work/values-or-none f) (work/tokens-of f)) ; as it is it needs no theme
           sets (p/all (map (fn [t] (if (= t "as-is") (p/resolved [t nil]) (p/let [v (values/token-values (with-theme f source t) source)] [t v]))) themes))
@@ -250,19 +256,22 @@
           rows (p/loop [groups (seq (for [[theme values] sets [page bs] (group-by :page found)] [theme values page bs])) rows []]
                  (if-not groups rows
                    (let [[theme values page bs] (first groups)
-                         objects (timed :theme #(if values (:objects (values/with-values page (objs page) (into [] (comp (mapcat (comp inside :id)) (distinct)) bs) values was fonts)) (objs page)))
-                         objects (if only-board (reduce (fn [o {:keys [id]}] (assoc-in o [id :shadow] [])) objects bs) objects)
-                         boards (if around (into {} (map (fn [{:keys [id]}] [id (uuid/next)])) bs) {})
-                         objects (reduce (fn [o {:keys [id]}] (if-let [at (boards id)] (put-around o id at around back) o)) objects bs)
-                         objects (if whole (reduce (fn [o {:keys [id]}] (whole-pixels o id (or scale 1))) objects bs) objects)
-                         objects (smooth-corners objects (into [] (comp (mapcat (comp inside :id)) (distinct)) bs))]
-                     (p/let [rows (p/loop [todo (seq bs) rows rows]
+                         objects (timed :theme #(if values (:objects (values/with-values page (objs page) (into [] (comp (mapcat (comp inside :id)) (distinct)) bs) values was fonts)) (objs page)))]
+                     (p/let [objects (if (empty? said) objects (saying/laid-out objects (map :id bs) (set (keys said))))
+                             _ (vswap! unfit into (for [{:keys [id name]} bs i (inside id) :when (and (said i) (saying/seen? objects id i) (saying/does-not-fit? (drawn page) objects i))]
+                                                    [[id i] {:board name :id (str i) :words (saying/words-of objects i)}]))
+                             objects (if only-board (reduce (fn [o {:keys [id]}] (assoc-in o [id :shadow] [])) objects bs) objects)
+                             boards (if around (into {} (map (fn [{:keys [id]}] [id (uuid/next)])) bs) {})
+                             objects (reduce (fn [o {:keys [id]}] (if-let [at (boards id)] (put-around o id at around back) o)) objects bs)
+                             objects (if whole (reduce (fn [o {:keys [id]}] (whole-pixels o id (or scale 1))) objects bs) objects)
+                             objects (smooth-corners objects (into [] (comp (mapcat (comp inside :id)) (distinct)) bs))
+                             rows (p/loop [todo (seq bs) rows rows]
                                     (if-not todo rows
                                       (let [{:keys [id name page-name]} (first todo) a (log/now)]
                                         (p/let [bytes (engine/picture objects (get boards id id) (or scale 1))
                                                 _ (vswap! clock update :paint + (- (log/now) a))
                                                 short (.slice (.replace (.toLowerCase (first (.split name " @"))) (js/RegExp. "[^a-z0-9]+" "g") "-") 0 70)
-                                                path (str out "/" short "." (.slice (str id) -6) (when values (str "." (.toLowerCase (last (.split theme "/"))))) ".png")]
+                                                path (str out "/" short "." (.slice (str id) -6) (when values (str "." (.toLowerCase (last (.split theme "/"))))) (when language (str "." language)) ".png")]
                                           (timed :write #(fs/writeFileSync path bytes))
                                           (when layers (fs/writeFileSync (.replace path #"png$" "json") (js/JSON.stringify (clj->js (boxes objects (get boards id id) (or scale 1))))))
                                           (p/recur (next todo) (conj rows {:name name :page page-name :id (str id) :theme theme :path path :bytes (.-length bytes) :incomplete (contains? raw id)}))))))]
@@ -271,6 +280,10 @@
                          [theme (into (sorted-map) (comp (mapcat (comp vals :applied-tokens)) (distinct)
                                                          (keep (fn [n] (let [t (get values n)] (when (nil? (:resolved-value t)) [n (pr-str (or (:errors t) "not in the active sets"))])))))
                                       (for [{:keys [page id]} found i (inside id)] (get (objs page) i)))]))
+     ; the texts that are seen and stay as in the design, and the ones that some board cuts now
+     :left (into [] (for [{:keys [page id name]} found i (inside id) :let [why (get left i)] :when (and why (saying/seen? (drawn page) id i))]
+                      {:board name :id (str i) :words (saying/words-of (drawn page) i) :why why}))
+     :unfit (vec (vals @unfit))
      :pictures rows :read t-read :tokens t-tokens :load t-load :paint (log/secs t3) :clock (update-vals @clock #(/ (js/Math.round %) 1000)) :seconds (log/secs t0)}))
 
 (defn picture-of-boards

@@ -8,6 +8,8 @@ Nothing here is a release yet: the repository has no tags.
 
 - `extension`: a plugin of Penpot brings here its commands, its rules, that come out in `fixes` and `fix`, and what is right in its data, that is looked at before it is written. It is added with the
   same address as in Penpot. See `docs/extensions.md`.
+- `picture --language <code>`: the boards with the words of another language, that an extension gives with its `translations`, laid out again and without saving anything, and
+  the texts that have no words there or do not fit.
 - `fixes` and `fix` have `--from <extension>`, and a fault can have several proposals: `fix --only <id>:2`.
 - `replace`, an operation: a copy of a component takes the place of a board drawn by hand and keeps its words, links, icons and the changes of each copy inside. What the
   component has no place for is refused, and nothing is written.

@@ -30,6 +30,7 @@ penpot-cli find "Shop/Screens" "Pay"                                      # whic
 penpot-cli text "Shop/Screens" "Checkout > Pay button > Label" "Pay now"
 penpot-cli switch "Shop/Screens" "Checkout > Pay button" State=Disabled   # another variant
 penpot-cli picture "Shop/Screens" Checkout --out pictures
+penpot-cli picture "Shop/Screens" Checkout --language es                   # with the translations that an extension keeps
 ```
 
 `penpot-cli --help` lists every command and `penpot-cli <command> --help` its options. Files and layers go by their name or their id. If a name can be
@@ -39,6 +40,12 @@ two things, a person is asked and a program gets the list and exit code 1. `--js
 - [Many changes in several files as one: `run`](docs/jobs.md)
 - [A design in a folder, and mending its faults](docs/design-folder.md)
 - [What the plugins add: `extension`](docs/extensions.md)
+
+## A picture in another language
+
+`picture --language <code>` paints the boards with the words of that language, and lays them out again as the page of Penpot would if somebody wrote them. Nothing is
+saved. The words come from the [extension](docs/extensions.md) of the plugin that keeps the translations. It says which texts that are seen stay as they are, and
+why, and which ones some board cuts now and did not before. `--json` gives both lists as `left` and `unfit`. It goes with `--theme`, and not with `--design`.
 
 ## A design in a folder
 

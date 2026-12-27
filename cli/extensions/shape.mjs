@@ -11,7 +11,7 @@ const isFunction = x => typeof x === 'function';
 export function checked(extension, taken = []) {
   const no = why => { throw new Refusal(`it is not a right extension: ${why}`); };
   if (!extension || typeof extension !== 'object') no('its file has to have an object as its default export');
-  const { name, version, summary, data, read, rules = [], commands = {} } = extension;
+  const { name, version, summary, data, read, translations, rules = [], commands = {} } = extension;
   if (extension.api !== api) no(`it is made for the version ${extension.api} of the extensions, and this penpot-cli has the ${api}`);
   if (!word.test(name ?? '')) no('its `name` has to be a word in small letters, as "notes"');
   if (taken.includes(name)) no(`"${name}" is a command of penpot-cli`);
@@ -22,6 +22,8 @@ export function checked(extension, taken = []) {
   if (read && !isFunction(read)) no('its `read` is not a function');
   for (const rule of rules) if (!word.test(rule?.id ?? '') || !isText(rule.summary) || !isFunction(rule.find)) no('each one of its `rules` needs `id`, `summary` and `find`');
   if (rules.length && !read) no('it has `rules` and no `read`, that gives them the file');
+  if (translations && !(isFunction(translations.languages) && isFunction(translations.texts))) no('its `translations` need the functions `languages` and `texts`');
+  if (translations && !read) no('it has `translations` and no `read`, that gives them the file');
   for (const [key, command] of Object.entries(commands)) if (!word.test(key) || !isText(command.summary) || typeof command.args !== 'string' || !isFunction(command.run)) no(`its command "${key}" needs \`args\`, \`summary\` and \`run\``);
   return { ...extension, rules, commands };
 }

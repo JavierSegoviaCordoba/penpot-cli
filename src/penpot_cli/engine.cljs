@@ -295,7 +295,7 @@
       (h/call module "_init_headless" 1920 1080)
       (set! rw/context-initialized? true))))
 
-(defn- only-what-paints
+(defn only-what-paints
   "The layer `id`, what is inside it and the layers above it, each one with no other child than the next one: what the renderer needs to paint it. The rest of
   the page (25,000 layers in some files) would be put again for each picture."
   [objects id]
@@ -304,18 +304,22 @@
     (-> (into {} (map (fn [i] [i (assoc (get objects i) :shapes [(chain i)])])) up)
         (into (map (fn [i] [i (get objects i)])) (cfh/get-children-ids-with-self objects id)))))
 
+(defn stage!
+  "A renderer that starts new with only the layers of `objects`, their fonts and their images, a promise. `page` is the id that `apply-modifiers` gets."
+  [objects page]
+  (p/let [_ (new-renderer!)]
+    (let [shapes (vals objects) size (+ 2000 (count objects))]
+      (reset! stored #{})
+      (doseq [face (sort-by pr-str (distinct (faces shapes))) :let [bytes (get @font-bytes face)] :when bytes] (store-face! face bytes))
+      (doseq [image (sort-by str (image-ids shapes)) :let [bytes (get @image-bytes image)] :when bytes] (wasm/store-image! image bytes))
+      (h/call rw/internal-module "_init_shapes_pool" size)
+      (put-shapes! (in-tree-order objects))
+      (swap! loaded assoc :size size :page-id page :objects objects))))
+
 (defn picture
   "The picture of the layer `id` of `objects`, a promise. Something in the renderer stays from a picture to the next one: a picture painted after a big one
   came out with other edges in some vectors than the same picture painted first. So each one is painted in a renderer that starts new, with only the layer,
   its fonts and its images, and does not depend on the ones that went before."
   [objects id scale]
-  (p/let [_ (new-renderer!)]
-    (let [objects (only-what-paints objects id) shapes (vals objects)]
-      (reset! stored #{})
-      (doseq [face (sort-by pr-str (distinct (faces shapes))) :let [bytes (get @font-bytes face)] :when bytes] (store-face! face bytes))
-      (doseq [image (sort-by str (image-ids shapes)) :let [bytes (get @image-bytes image)] :when bytes] (wasm/store-image! image bytes))
-      (let [size (+ 2000 (count objects))]
-        (h/call rw/internal-module "_init_shapes_pool" size)
-        (put-shapes! (in-tree-order objects))
-        (swap! loaded assoc :size size :page-id nil :objects objects)))
+  (p/let [_ (stage! (only-what-paints objects id) nil)]
     (wasm/render-shape-raster id scale :png)))

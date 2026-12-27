@@ -4,6 +4,7 @@ import path from 'node:path';
 import * as accounts from './account.mjs';
 import { extensionCommand } from './extensions/commands.mjs';
 import { guarded, guardedPiece, marksOfAll } from './extensions/data.mjs';
+import { about, textsIn } from './extensions/languages.mjs';
 import { faultsOf } from './extensions/rules.mjs';
 import { known, loadAll } from './extensions/store.mjs';
 import { inFolder } from './names.mjs';
@@ -194,17 +195,21 @@ export const groups = {
       args: '<file> <board...>', summary: 'boards as PNG: by name, by id, or all of a page with "page:Name"', folder: true, min: 1,
       options: {
         out: ['folder', 'this one if it is not said'], theme: ['names', 'as if those themes were on, a picture for each: "Mode/Light,Mode/Dark"'], scale: ['number', '1 if it is not said'],
+        language: ['code', 'with the words of that language, as "es", that an extension gives, and laid out again with them. Nothing is saved'],
         around: ['points', 'with that space at each side, where shadows are seen'], back: ['color', 'the colour of that space: #ffffff'], 'only-board': ['', 'without the shadow of the board, so that the picture is as big as it'],
         'whole-pixels': ['', 'every layer begins and ends in a whole pixel, as on a screen'], layers: ['', 'and a JSON beside each picture with the box of each layer'], boards: ['boards.json', 'boards that are in no file, painted with the tokens of this one'],
       },
       async run(c, [file, ...what]) {
         if (!what.length && !c.boards) throw new Refusal('say which boards: a name, an id or "page:Name"');
-        const out = path.resolve(c.out || '.');
+        if (c.language && (c.design || c.boards)) throw new Refusal(`--language reads the file from the server, so it does not go with ${c.design ? '--design' : '--boards'}`);
+        const out = path.resolve(c.out || '.'), id = await c.names.file(file);
+        const says = c.language && await textsIn(c, await loadAll(), id, c.language);
         fs.mkdirSync(out, { recursive: true });
-        const asked = { cmd: 'picture', file: await c.names.file(file), what, out: slashes(out), scale: Number(c.scale || 1), themes: c.theme ? list(c.theme) : ['as-is'], 'only-board': c['only-board'], whole: c['whole-pixels'], layers: c.layers, ...(c.boards && { boards: slashes(c.boards) }), ...(c.around && { around: Number(c.around), back: c.back }) };
+        const asked = { cmd: 'picture', file: id, what, ...(says && { says, language: c.language }), out: slashes(out), scale: Number(c.scale || 1), themes: c.theme ? list(c.theme) : ['as-is'], 'only-board': c['only-board'], whole: c['whole-pixels'], layers: c.layers, ...(c.boards && { boards: slashes(c.boards) }), ...(c.around && { around: Number(c.around), back: c.back }) };
         return shown(await c.ask(asked), c, r => {
           for (const x of r.pictures) say(`${x.path}${x.incomplete ? '  INCOMPLETE: it has a kind of drawing that is not painted' : ''}`);
           for (const [theme, tokens] of Object.entries(r.unknown || {})) for (const [name, why] of Object.entries(tokens)) say(`  WARNING ${theme}: the token ${name} has no value there: ${why.slice(0, 160)}`);
+          for (const line of about(r, c.language)) say(line);
           say(`${r.pictures.length} pictures, ${seconds(r.seconds)}`);
         });
       },

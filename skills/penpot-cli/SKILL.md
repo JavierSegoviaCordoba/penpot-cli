@@ -33,6 +33,8 @@ penpot-cli check "Shop/App"                            # is every copy like its 
 - `--design <folder>` reads files that were downloaded before, without a server nor an account. See [a design in a folder](https://github.com/JavierSegoviaCordoba/penpot-cli/blob/main/docs/design-folder.md).
 - `penpot-cli diff <file...> --from <version> --out <folder> --json` says which boards look different since a version, with a picture of before and after of each
   one. Save a version before a big change (`penpot-cli tag <name> <file...>`) and run it at the end: every board in the list has to be one that you wanted to change.
+- `picture ... --language es` paints a board with its translations, laid out again, and saves nothing. It lists the texts without one and the ones that do not fit. It
+  needs the extension of the plugin that keeps the translations.
 - Look at the picture before you say that something is right. `check` does not know if a design looks good.
 
 ## Exit codes

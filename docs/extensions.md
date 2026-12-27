@@ -22,6 +22,7 @@ same computer. What is added is a copy, that does not change until you say `upda
 | Commands | `penpot-cli notes add "Shop/Screens" "Pay now" "Ask Jane"`. `penpot-cli notes` says which ones there are |
 | Rules | Their faults come out in `penpot-cli fixes`, and `fix` writes them. `--from notes`, only those |
 | A look at its data | `do`, `run` and `resume` refuse a value that its plugin would not understand, and nothing is written. `script` is not looked at |
+| Translations | `picture --language es` paints the boards with the words that the extension gives |
 | Marks | The keys that tell an open window of the plugin that something changed. They go with each write, and with `undo` |
 
 ## How it is made
@@ -48,6 +49,16 @@ export default {
       page: name, id: x.id, name: x.name, note: x.getSharedPluginData('notes', 'note') ?? '',
     })));
   `),
+
+  // Only if the plugin keeps translations, for `picture --language`.
+  translations: {
+    languages: layers => ['en', 'es'], // the ones of what `read` gave
+    texts: (layers, language) => [
+      // The look of each run is the one of the letter of the design in the place `like`, that counts the end of a paragraph as one letter.
+      { id: '3f1c…', runs: [{ text: 'Pagar ', like: 0 }, { text: 'ahora', like: 4 }] },
+      { id: '40cb…', left: 'without a translation' }, // why it stays as it is
+    ],
+  },
 
   rules: [{
     id: 'spaces',
