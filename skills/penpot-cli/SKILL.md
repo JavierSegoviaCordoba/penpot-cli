@@ -19,6 +19,7 @@ there before you guess one.
 - A file is `"Project/File"`, its id or its address in the browser. A layer is `"Board > Row > Label"`, the end of that way, or its id.
 - A name that can be several things ends with exit code 1 and the list of them. Take the id from there: do not try other names.
 - `penpot-cli find "Shop/App" "Pay"` says which layers have those words in their name or their text.
+- Boards of two widths can have the same name: `tree` gives each one with its size and its id.
 
 ## Reading
 
@@ -30,6 +31,7 @@ penpot-cli check "Shop/App"                            # is every copy like its 
 ```
 
 - `--json` gives the whole answer, for programs.
+- A command waits for its turn behind a long write of another one, and says for which. Let it wait, or run it in the background: do not stop the other one.
 - `--design <folder>` reads files that were downloaded before, without a server nor an account. See [a design in a folder](https://github.com/JavierSegoviaCordoba/penpot-cli/blob/main/docs/design-folder.md).
 - `penpot-cli diff <file...> --from <version> --out <folder> --json` says which boards look different since a version, with a picture of before and after of each
   one. Save a version before a big change (`penpot-cli tag <name> <file...>`) and run it at the end: every board in the list has to be one that you wanted to change.
