@@ -38,6 +38,7 @@ two things, a person is asked and a program gets the list and exit code 1. `--js
 - [Many changes in one file: `do`, `script`](docs/operations.md)
 - [Many changes in several files as one: `run`](docs/jobs.md)
 - [A design in a folder, and mending its faults](docs/design-folder.md)
+- [What the plugins add: `extension`](docs/extensions.md)
 
 ## A design in a folder
 
@@ -66,7 +67,7 @@ penpot-cli undo                                                 # the last write
 | In `fixes` | Meaning | `fix` with no `--only` |
 |---|---|---|
 | `FIX` | the value of a layer is not the one of the token that it has, or a drawing has another size and its lines did not go with it; a drawing is out of its box; a copy lost the token of its component and kept its value; a copy has a piece that follows nothing, because its component made that one again: one right answer | writes it |
-| `ASK` | the fix is a token that was found only because its value is equal (a colour by hand that is the colour of one token). It may be by chance | does not write it: it says how many it left and that `--only <id>` writes them |
+| `ASK` | the fix is a token that was found only because its value is equal (a colour by hand that is the colour of one token), and it may be by chance; or the rule of an [extension](docs/extensions.md) has several proposals, and `--only <id>:2` chooses the second one | does not write it: it says how many it left and that `--only <id>` writes them |
 | `PERSON` | there is no single answer (two tokens with that colour, a copy that is not like its component) | nothing to do |
 
 `fix` looks for the faults again before it writes. It refuses an id that does not exist, that has no fix or that is the id of several faults, and, with

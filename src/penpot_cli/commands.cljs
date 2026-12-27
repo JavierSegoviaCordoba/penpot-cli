@@ -37,9 +37,11 @@
                 :pieces (mapv #(dissoc % :def) rows) :reports (mapv of (sort-by #(not= id %) (keys (:first w))))})))
 
 (defn undo
-  "Puts back what a job or a command wrote, in all its files; without a job, the last one that is not undone. What somebody changed after in the same place stops it, and it says where."
-  [{:keys [job dry ask]}]
-  (p/let [job (or job (:id (last (remove #(or (:undone %) (:undoes %) (not= "SAVED" (:state %))) (history/records)))) (write/nothing! "there is nothing to undo"))
+  "Puts back what a job or a command wrote, in all its files; without a job, the last one that is not undone. What somebody changed after in the same place stops it, and it says where.
+  `marks`: see `history/marks-of`."
+  [{:keys [job dry ask marks]}]
+  (p/let [marks (history/marks-of marks)
+          job (or job (:id (last (remove #(or (:undone %) (:undoes %) (not= "SAVED" (:state %))) (history/records)))) (write/nothing! "there is nothing to undo"))
           r (or (history/record job) (write/nothing! "no job " job))
           _ (when-not (contains? #{"SAVED" "ROLLBACK FAILED"} (:state r)) (write/nothing! "\"" job "\" ended in " (:state r) ": there is nothing to undo"))
           _ (when (:undone r) (write/nothing! "\"" job "\" is undone already by " (:undone r)))
@@ -51,7 +53,7 @@
                                              files)))
           _ (when left (write/nothing! "what \"" job "\" changed is not kept any more, so it cannot be undone layer by layer. A version of the whole file can come back, and what was changed after it goes too:\n  " (str/join "\n  " left)))
           rows (p/all (mapv (fn [{:keys [id n name]}]
-                              (p/let [f (files/read-file (uuid/uuid id)) {:keys [changes conflicts]} (history/back (:data f) (history/read-delta job n))]
+                              (p/let [f (files/read-file (uuid/uuid id)) {:keys [changes conflicts]} (history/back (:data f) (history/read-delta job n) false marks)]
                                 {:file f :redo (vec (write/open-changes (:data f) changes)) :bad (map #(assoc % :file name) conflicts)}))
                             files))
           bad (into [] (mapcat :bad) rows)

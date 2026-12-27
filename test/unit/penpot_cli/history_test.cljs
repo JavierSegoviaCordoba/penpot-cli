@@ -93,3 +93,26 @@
         (is (history/same? (:fills (layer (:data f) f :one)) (:fills (layer (ch/process-changes now (vec changes) false) f :one))))))
     (testing "another picture that somebody put is a conflict"
       (is (= ["somebody changed it after: fills"] (map :what (:conflicts (history/back (saved 90) delta))))))))
+
+(deftest the-data-of-plugins-goes-back-key-by-key
+  (let [saved   (fn [key value] {:type :set-plugin-data :object-type :file :namespace :shared/notes :key key :value value})
+        said    (fn [data] (get-in data [:plugin-data :shared/notes]))
+        before  (after (file) (saved "title" "Trips") (saved "gone" "x") (saved "revision" "1"))
+        ours    (ch/process-changes before [(saved "title" "Travel") (saved "gone" nil) (saved "new" "y") (saved "revision" "2")] false)
+        delta   (history/delta before ours)
+        back    (fn [now marks] (let [{:keys [changes conflicts]} (history/back now delta false marks)] [(said (ch/process-changes now (vec changes) false)) (map :what conflicts)]))]
+    (is (= [{"title" "Trips" "gone" "x" "revision" "1"} []] (back ours nil)))
+    (testing "another key that somebody wrote after stays"
+      (is (= [{"title" "Trips" "gone" "x" "revision" "1" "other" "z"} []] (back (ch/process-changes ours [(saved "other" "z")] false) nil))))
+    (testing "the same key is a conflict, and a mark never is"
+      (let [theirs (ch/process-changes ours [(saved "title" "Journeys") (saved "revision" "3")] false)]
+        (is (= ["somebody changed the data of a plugin after: notes title" "somebody changed the data of a plugin after: notes revision"] (sort-by #(re-find #"revision" %) (second (back theirs nil)))))
+        (is (= ["somebody changed the data of a plugin after: notes title"] (second (back theirs (history/marks-of {:notes {:revision "9"}})))))
+        (is (= "9" (get (first (back ours (history/marks-of {:notes {:revision "9"}}))) "revision")))))))
+
+(deftest the-data-of-a-plugin-in-a-layer-goes-back
+  (let [f (file) saved (fn [key value] {:type :set-plugin-data :object-type :shape :object-id (example/id :one) :page-id (example/page-id f) :namespace :notes :key key :value value})
+        ours (after f (saved "click" "pay")) theirs (ch/process-changes ours [(saved "list" "trips")] false)
+        {:keys [changes conflicts]} (history/back theirs (history/delta (:data f) ours))]
+    (is (empty? conflicts))
+    (is (= {:notes {"list" "trips"}} (:plugin-data (layer (ch/process-changes theirs (vec changes) false) f :one))))))

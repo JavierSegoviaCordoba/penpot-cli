@@ -3,6 +3,8 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { account } from './account.mjs';
 import { commands, groups } from './commands.mjs';
+import { commandsOf } from './extensions/commands.mjs';
+import { installed } from './extensions/store.mjs';
 import { inFolder, names } from './names.mjs';
 import { Refusal, say, table } from './print.mjs';
 import { program } from './program.mjs';
@@ -13,31 +15,45 @@ const writing = { dry: ['', 'says what it would do and writes nothing'], allow: 
 
 const optionsOf = command => ({ ...command.options, ...(command.writes && writing), ...(command.folder && folder), ...common });
 
-function help(name) {
-  if (name) {
-    const command = commands[name];
-    say(`penpot-cli ${name} ${command.args}`.trim());
-    say(`\n${command.summary}\n`);
-    table(Object.entries(optionsOf(command)).map(([key, [value, what]]) => [`  --${key}${value ? ` <${value}>` : ''}`, what]));
-    return;
-  }
+function helpOf(name, command) {
+  say(`penpot-cli ${name} ${command.args}`.trim());
+  say(`\n${command.summary}\n`);
+  table(Object.entries(optionsOf(command)).map(([key, [value, what]]) => [`  --${key}${value ? ` <${value}>` : ''}`, what]));
+}
+
+function helpOfExtension(name, { summary, commands: own }) {
+  say(`penpot-cli ${name} <command> ...\n\n${summary}\n`);
+  table(Object.entries(own).map(([key, { args, summary: what }]) => [`  ${key} ${args}`, what]));
+  say(`\n\`penpot-cli ${name} <command> --help\` says its options.`);
+}
+
+function help() {
   say('Reads and changes Penpot files, with the same result as its page.\n\n  penpot-cli <command> "Project/File" ...');
   for (const [title, group] of Object.entries(groups)) { say(`\n${title}`); table(Object.entries(group).map(([key, { args, summary }]) => [`  ${key} ${args}`, summary])); }
+  const extensions = installed();
+  if (extensions.length) { say('\nExtensions'); table(extensions.map(x => [`  ${x.name} <command>`, x.summary])); }
   say('\n`penpot-cli <command> --help` says its options. Files and layers go by their name, "Project/File" and "Board > Row > Label", or by their id.');
   say('Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back, 5 `check` or `status` found something.');
 }
 
 async function main([name, ...rest]) {
-  if (!name || name === 'help' || name === '--help') { help(commands[rest[0]] && rest[0]); return 0; }
-  const command = commands[name];
-  if (!command) throw new Refusal(`there is no command "${name}": \`penpot-cli --help\``);
+  if (!name || name === 'help' || name === '--help') { if (commands[rest[0]]) helpOf(rest[0], commands[rest[0]]); else help(); return 0; }
+  if (commands[name]) return launch(name, commands[name], rest);
+  const extension = await commandsOf(name), [own, ...more] = rest;
+  if (!extension) throw new Refusal(`there is no command "${name}": \`penpot-cli --help\``);
+  if (!own || own === 'help' || own === '--help') { helpOfExtension(name, extension); return 0; }
+  if (!Object.hasOwn(extension.commands, own)) throw new Refusal(`"${name}" has no command "${own}": \`penpot-cli ${name} --help\``);
+  return launch(`${name} ${own}`, extension.commands[own], more);
+}
+
+async function launch(name, command, rest) {
   const options = { ...optionsOf(command), dry: writing.dry };
   let parsed;
   try {
     parsed = parseArgs({ args: rest, allowPositionals: true, options: Object.fromEntries(Object.entries(options).map(([key, [value]]) => [key, { type: value ? 'string' : 'boolean' }])) });
   } catch (error) { throw new Refusal(`${error.message.split('. ')[0]}: \`penpot-cli ${name} --help\``); }
   const { values, positionals } = parsed;
-  if (values.help) { help(name); return 0; }
+  if (values.help) { helpOf(name, command); return 0; }
   const needed = command.min ?? (command.args.match(/<[^>]+>/g) || []).length, open = /\.\.\.[>\]]$/.test(command.args), most = (command.args.match(/<[^>]+>|\[[^\]]+\]/g) || []).length;
   if (positionals.length < needed || (positionals.length > most && !open)) throw new Refusal(`it is \`penpot-cli ${name} ${command.args}\``);
 

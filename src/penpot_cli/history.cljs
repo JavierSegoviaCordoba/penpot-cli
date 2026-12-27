@@ -160,6 +160,29 @@
                                  (into (conj (subvec l 0 i) id) (subvec l i)))))
                 base (remove ina theirs))))))
 
+(defn key-name "The whole word: a page can be called \"Home / Light\"." [k] (if (keyword? k) (subs (str k) 1) (str k)))
+;; Penpot keeps what a plugin shares, `setSharedPluginData`, in `:shared/<namespace>`.
+(defn marks-of "The keys that only say that something changed, as Penpot keeps them, from {\"namespace\" {\"key\" \"value\"}} of JSON." [marks]
+  (into {} (map (fn [[space l]] [(keyword "shared" (key-name space)) (update-keys l key-name)])) marks))
+(defn- back-data
+  "[data conflicts] of what plugins saved in one place: `c`, as it is now, with the keys that went from `a` to `b` put back, one by one. `marks`: see
+  `marks-of`; they are never a conflict, and take that value."
+  [a b c marks]
+  (let [at (fn [m] (into #{} (mapcat (fn [[space l]] (map #(vector space %) (keys l)))) m))]
+    (reduce (fn [[t bad] [space key :as k]]
+              (let [x (get-in a k) y (get-in b k) z (get-in c k) mark (when (not= (get a space) (get b space)) (get-in marks k))]
+                (cond mark [(assoc-in t k mark) bad]
+                      (or (= x y) (= z x)) [t bad]
+                      (not= z y) [t (conj bad (str (name space) " " key))]
+                      (nil? x) [(update t space dissoc key) bad]
+                      :else [(assoc-in t k x) bad])))
+            [c []] (into (at a) (at b)))))
+
+(defn- data-changes "The changes that take the data of plugins of one place from `c` to `t`." [place c t]
+  (into [] (mapcat (fn [[space l]] (keep (fn [key] (let [v (get l key)] (when (not= v (get-in c [space key])) (merge place {:type :set-plugin-data :namespace space :key key :value v}))))
+                                         (into (set (keys l)) (keys (get c space))))))
+        t))
+
 (defn- back-layer
   "[target conflicts]: `c`, as it is now, with what went from `a` to `b` put back."
   [a b c]
@@ -169,6 +192,7 @@
                     (= z y) [(if (nil? x) (dissoc t k) (assoc t k x)) bad] ; nobody touched it: the very same value comes back
                     (and (some? x) (some? z) (not= x y) (same? z x)) [t bad]
                     (or (as-saved? z y) (= k :position-data)) [(if (nil? x) (dissoc t k) (assoc t k x)) bad]
+                    (= k :plugin-data) (let [[l odd] (back-data x y z nil)] [(assoc t k l) (cond-> bad (seq odd) (conj k))])
                     (= k :shapes) (if-let [l (back-list x y z)] [(assoc t k l) bad] [t (conj bad k)])
                     :else [t (conj bad k)])))
           [c []] (into [] (remove #(= (get a %) (get b %))) (into (set (keys a)) (keys b)))))
@@ -203,6 +227,7 @@
         meta'  (when page
                  (concat (let [m (into {} (keep (fn [k] (when (not= (k pa) (k pb)) [k (k pa)]))) [:name :background :background-token :pixel-grid-color :pixel-grid-opacity])]
                            (when (seq m) [(assoc m :type :mod-page :id page-id)]))
+                         (let [c (get-in now [:pages-index page-id :plugin-data])] (data-changes {:object-type :page :object-id page-id} c (first (back-data (:plugin-data pa) (:plugin-data pb) c nil))))
                          (ones :flows :set-flow :id) (ones :guides :set-guide :id) (ones :default-grids :set-default-grid :grid-type)))]
     {:changes (-> adds (into mods) (into dels) (into meta')) :conflicts bad}))
 
@@ -223,22 +248,25 @@
 (defn back
   "The changes that put back in `now` what the write of `delta` changed. {:changes [...] :conflicts [{:kind :page :id :name :what}]}: what somebody
   else changed in the same place is a conflict; what they changed anywhere else stays. With `exact`, `now` is just the state after `delta` and
-  each layer ends as it was to the last decimal."
-  [now {:keys [pages new gone order components colors typographies] :as delta} & [exact]]
+  each layer ends as it was to the last decimal. `marks`: see `back-data`."
+  [now {:keys [pages new gone order components colors typographies] :as delta} & [exact marks]]
   (let [rows   (mapv (fn [[id p]] (if (get-in now [:pages-index id]) (back-page now exact id p) {:changes [] :conflicts [{:kind :others :page (:name p) :name (:name p) :what "somebody deleted the page after"}]})) pages)
         moved  (fn [k word m] (keep (fn [[id [a b]]] (let [c (get-in now [k id])] (when-not (or (= c a) (= c b) (and b c (same-component? b c)) (and a c (same-component? a c)) (and (nil? b) (nil? c)))
                                                                                     {:kind :others :id (str id) :name (:name (or c b a)) :what (str "somebody changed this " word " after")}))) m))
         single (fn [k] (when-let [[a b] (get delta k)] (let [c (get now k)] (cond (same? c a) nil (same? c b) [a] :else :bad))))
         flat   (fn [k add mod del key'] (mapcat (fn [[id [a b]]] (let [c (get-in now [k id])] (cond (nil? a) (when c [{:type del :id id}]) (nil? c) [{:type add key' a}] :else [{:type mod key' a}]))) (get delta k)))
-        status (single :tokens-status) own (single :own-tokens-status) lib (single :tokens-lib) source (single :tokens-source)]
+        status (single :tokens-status) own (single :own-tokens-status) lib (single :tokens-lib) source (single :tokens-source)
+        [saved odd] (when-let [[a b] (:plugin-data delta)] (back-data a b (:plugin-data now) marks))]
     {:conflicts (into (into [] (mapcat :conflicts) rows)
                       (concat (moved :components "component" components) (moved :colors "colour" colors) (moved :typographies "typography" typographies)
                               (keep (fn [[id p]] (let [c (get-in now [:pages-index id])] (when (and c (not (same? (:objects c) (:objects p)))) {:kind :others :page (:name p) :name (:name p) :what "it is a new page and somebody changed it after"}))) new)
                               (keep (fn [[k v]] (when (= v :bad) {:kind :others :name (name k) :what "somebody changed the tokens after"})) {:tokens-status status :own-tokens-status own :tokens-lib lib :tokens-source source})
-                              (when (or (:plugin-data delta) (:options delta)) [{:kind :others :name "file" :what "data of plugins or options cannot go back by themselves"}])))
+                              (map (fn [k] {:kind :others :name "file" :what (str "somebody changed the data of a plugin after: " k)}) odd)
+                              (when (:options delta) [{:kind :others :name "file" :what "its options cannot go back by themselves"}])))
      :changes (-> []
                   (into (map (fn [[_ p]] {:type :add-page :page p})) gone)
                   (into (mapcat :changes) rows)
+                  (into (when saved (data-changes {:object-type :file} (:plugin-data now) saved)))
                   (into (back-components now components))
                   (into (flat :colors :add-color :mod-color :del-color :color)) (into (flat :typographies :add-typography :mod-typography :del-typography :typography))
                   (into (when (vector? lib) [{:type :set-tokens-lib :tokens-lib (first lib)}]))
@@ -253,7 +281,6 @@
 (defn- path [& xs] (str dir "/" (apply str xs)))
 (defn put! "Whole or nothing: never half a file." [name text]
   (fs/mkdirSync dir #js {:recursive true}) (fs/writeFileSync (path name ".new") text) (fs/renameSync (path name ".new") (path name)))
-(defn key-name "The whole word: a page can be called \"Home / Light\"." [k] (if (keyword? k) (subs (str k) 1) (str k)))
 (defn- text-of [x] (js/JSON.stringify (clj->js x :keyword-fn key-name) nil 1))
 (defn put-record! [r] (put! (str (:id r) ".json") (text-of r)) r)
 (defn put-request! "What was asked, as it was written: <id>.job." [id r] (put! (str id ".job") (text-of r)))

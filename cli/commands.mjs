@@ -2,6 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as accounts from './account.mjs';
+import { extensionCommand } from './extensions/commands.mjs';
+import { guarded, guardedPiece, marksOfAll } from './extensions/data.mjs';
+import { faultsOf } from './extensions/rules.mjs';
+import { known, loadAll } from './extensions/store.mjs';
 import { inFolder } from './names.mjs';
 import { Refusal, exits, looks, pieces, report, say, state, table } from './print.mjs';
 
@@ -91,6 +95,17 @@ function printCheck(r) {
   say(`${r.faults.length} faults, ${seconds(r.seconds)}`);
 }
 
+const ofOne = c => c.from && known(c.from).name;
+
+function printFaults({ faults, seconds: took }) {
+  for (const x of faults) {
+    say(`${x.ask || x.proposals ? 'ASK   ' : x.fix ? 'FIX   ' : 'PERSON'} ${x.id}  ${x.file} > ${x.layer}: ${x.problem}${x.fix ? `. ${x.fix}` : ''}`);
+    for (const y of x.proposals ?? []) say(`         ${y.id}  ${y.why ? `cannot be done: ${y.why}` : y.fix}`);
+  }
+  const ask = faults.filter(x => x.ask || x.proposals).length, sure = faults.filter(x => x.fix && !x.ask).length;
+  say(`${faults.length} faults: ${sure} with one right answer, that \`penpot-cli fix\` writes; ${ask} with a fix that is only proposed, that it writes if you name it (\`fix --only <id>\`); ${faults.length - sure - ask} for a person; ${seconds(took)}`);
+}
+
 /** The end of a job: its state, its pieces and how its files look now. */
 function said(r, c, request) {
   if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : 0; }
@@ -118,6 +133,7 @@ export const groups = {
       args: '[file...]', summary: 'gets files ready, so that the first command is as fast as the others',
       async run(c, files) { return shown(await c.ask({ cmd: 'warm', files: await Promise.all(files.map(f => c.names.file(f))) }), c, r => { table(r.warm.map(x => [x.name, seconds(x.seconds)])); say(`ready, ${r.memory} MB`); }); },
     },
+    extension: extensionCommand(() => Object.keys(commands)),
     stop: { args: '', summary: 'ends the program that stays in memory', alone: true, folder: true, async run(c) { say(await c.stop() ? 'stopped' : 'it was not running'); return 0; } },
   },
   'Looking': {
@@ -172,21 +188,19 @@ export const groups = {
   },
   'Mending': {
     fixes: {
-      args: '[file...]', summary: 'the faults of the design, each with its id and, if there is one right answer, its fix; ASK if only an equal value proposes it. Exit code 5 if any', folder: true,
-      options: { out: ['folder', 'leaves there `faults.json` and a picture of before and after for each fix'], theme: ['names', 'the themes of those pictures'], scale: ['number', '2 if it is not said'] },
+      args: '[file...]', summary: 'the faults of the design, each with its id and, if there is one right answer, its fix; ASK if it is only proposed. Exit code 5 if any', folder: true,
+      options: { from: ['extension', 'only the faults of its rules'], out: ['folder', 'leaves there `faults.json` and a picture of before and after for each fix'], theme: ['names', 'the themes of those pictures'], scale: ['number', '2 if it is not said'] },
       async run(c, files) {
         const ids = await c.names.files(files);
         if (!ids.length) throw new Refusal('say a file');
         const out = c.out && path.resolve(c.out);
         if (out) fs.mkdirSync(out, { recursive: true });
-        const r = read(await c.ask({ cmd: 'fixes', files: ids, names: c.design && Object.fromEntries(inFolder(c.design).map(f => [f.id, f.name])), out: out && slashes(out), themes: c.theme ? list(c.theme) : ['as-is'], scale: Number(c.scale || 2) }));
-        r.faults = r.faults.map(x => Object.fromEntries(['id', 'file', 'page', 'layer', 'layer-id', 'problem', 'fix', 'ask', 'why', 'before', 'after'].filter(k => k in x).map(k => [k, x[k]])));
+        const r = read(await c.ask({ cmd: 'fixes', files: ids, from: ofOne(c), more: await faultsOf(c, await loadAll(), ids), names: c.design && Object.fromEntries(inFolder(c.design).map(f => [f.id, f.name])), out: out && slashes(out), themes: c.theme ? list(c.theme) : ['as-is'], scale: Number(c.scale || 2) }));
+        r.faults = r.faults.map(x => Object.fromEntries(['id', 'file', 'page', 'layer', 'layer-id', 'problem', 'fix', 'ask', 'proposals', 'from', 'why', 'before', 'after'].filter(k => k in x).map(k => [k, x[k]])));
         if (out) fs.writeFileSync(path.join(out, 'faults.json'), `${JSON.stringify(r.faults, null, 1)}\n`);
         if (c.json) say(JSON.stringify(r, null, 1));
         else {
-          for (const x of r.faults) say(`${x.ask ? 'ASK   ' : x.fix ? 'FIX   ' : 'PERSON'} ${x.id}  ${x.file} > ${x.layer}: ${x.problem}${x.fix ? `. ${x.fix}` : ''}`);
-          const sure = r.faults.filter(x => x.fix && !x.ask).length, ask = r.faults.filter(x => x.ask).length, rest = r.faults.length - sure - ask;
-          say(`${r.faults.length} faults: ${sure} with one right answer, that \`penpot-cli fix\` writes; ${ask} with a fix that only an equal value proposes, that it writes if you name it (\`fix --only <id>\`); ${rest} for a person; ${seconds(r.seconds)}`);
+          printFaults(r);
           if (out) say(path.join(out, 'faults.json'));
         }
         return r.faults.length ? 5 : 0;
@@ -194,14 +208,14 @@ export const groups = {
     },
     fix: {
       args: '[file...]', summary: 'looks for the faults again and writes the sure fixes, all of them or none. Those marked ASK wait for --only', writes: true,
-      options: { design: ['folder', 'the files of that folder; if one has changed on the server since, nothing is written'], only: ['ids', 'only those, as `fixes` calls them. The way to write the ones marked ASK'] },
+      options: { design: ['folder', 'the files of that folder; if one has changed on the server since, nothing is written'], from: ['extension', 'only the faults of its rules'], only: ['ids', 'only those, as `fixes` calls them. The way to write the ones marked ASK'] },
       async run(c, files) {
         const ids = await c.names.files(files);
         if (!ids.length) throw new Refusal('say a file, or --design with a folder');
-        const r = await c.ask({ cmd: 'fix', files: ids, names: c.design && Object.fromEntries(inFolder(c.design).map(f => [f.id, f.name])), design: c.design, only: c.only === undefined ? undefined : list(c.only), dry: c.dry });
+        const r = await c.ask({ cmd: 'fix', files: ids, from: ofOne(c), more: await faultsOf(c, await loadAll(), ids), names: c.design && Object.fromEntries(inFolder(c.design).map(f => [f.id, f.name])), design: c.design, only: c.only === undefined ? undefined : list(c.only), dry: c.dry });
         if (!c.json) {
           for (const x of r.fixed || []) say(`  ${x.id}  ${x.file} > ${x.layer}: ${x.problem}. ${x.fix}`);
-          if (r.left?.length) say(`${r.left.length} fixes left for you to choose, because only an equal value proposes them: ${r.left.map(x => x.id).join(', ')}. \`penpot-cli fix --only <id>\` writes the ones you want`);
+          if (r.left?.length) say(`${r.left.length} fixes left for you to choose: ${r.left.slice(0, 10).map(x => x.id).join(', ')}${r.left.length > 10 ? ', ... (--json)' : ''}. \`penpot-cli fix --only <id>\` writes the ones you want`);
         }
         return said(r, c, {});
       },
@@ -227,7 +241,7 @@ export const groups = {
     },
     do: {
       args: '<file> <operations.json>', summary: 'a list of operations, one after the other, as one write. See docs/operations.md', writes: true,
-      async run(c, [file, from]) { const r = await c.ask({ cmd: 'ops', file: await c.names.file(file), ops: operations(from), dry: c.dry, allow: c.allow }); if (!c.json && !r.error) table(Object.entries(r.names || {})); return written(r, c); },
+      async run(c, [file, from]) { const r = await c.ask({ cmd: 'ops', file: await c.names.file(file), ops: guarded(await loadAll(), operations(from)), dry: c.dry, allow: c.allow }); if (!c.json && !r.error) table(Object.entries(r.names || {})); return written(r, c); },
     },
     script: {
       args: '<file> <code.js>', summary: 'JavaScript inside the page of Penpot, with its `penpot` of the plugins. See docs/operations.md', writes: true,
@@ -250,7 +264,7 @@ export const groups = {
   'Many changes as one': {
     run: {
       args: '<job.json>', summary: 'pieces of several files: all of it is saved, or nothing. See docs/jobs.md', writes: true,
-      async run(c, [from]) { const j = readJson(from), folder = path.dirname(path.resolve(from)); return job(c, { cmd: 'run', request: { ...j, allow: [...(j.allow || []), ...c.allow], pieces: await Promise.all((j.pieces || []).map(x => tidyPiece(x, folder, c.names))) } }); },
+      async run(c, [from]) { const j = readJson(from), folder = path.dirname(path.resolve(from)), extensions = await loadAll(); return job(c, { cmd: 'run', request: { ...j, allow: [...(j.allow || []), ...c.allow], pieces: await Promise.all((j.pieces || []).map(async x => guardedPiece(extensions, await tidyPiece(x, folder, c.names)))) } }); },
     },
     resume: {
       args: '<job>', summary: 'runs a job again with only some pieces changed', writes: true, options: { fix: ['fix.json', 'what changes: {"piece": {"ops": {"3": {...}}}}'], without: ['pieces', 'the ones to leave out'] },
@@ -260,7 +274,7 @@ export const groups = {
         return job(c, { cmd: 'resume', job: id, fix, without: list(c.without) });
       },
     },
-    undo: { args: '[job]', summary: 'puts back what a job or a command wrote, in all its files; the last one if it is not said', writes: true, async run(c, [id]) { return job(c, { cmd: 'undo', job: id }); } },
+    undo: { args: '[job]', summary: 'puts back what a job or a command wrote, in all its files; the last one if it is not said', writes: true, async run(c, [id]) { return job(c, { cmd: 'undo', job: id, marks: marksOfAll(await loadAll()) }); } },
     history: {
       args: '[job]', summary: 'what was written, and how each piece of a job ended', options: { last: ['number', '20 if it is not said'] },
       async run(c, [id]) {

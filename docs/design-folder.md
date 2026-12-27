@@ -41,6 +41,7 @@ penpot-cli fixes --design build/design --out analysis
 - `fix` is `null` (or not there) when a person has to decide; `why` says it when there is a fix that Penpot would not take.
 - `"ask": true` is a fix that only an equal value proposes: the colour of a layer by hand is the colour of one token, and that may be by chance. It keeps its
   fix, and its `before` and `after`, so that a person can look; `fix` does not write it unless it is named with `--only`.
+- `"proposals": [{ "id": "...:1", "fix": "..." }]` are the answers that the rule of an [extension](extensions.md) leaves for a person, and `from` is that extension.
 - With several themes, `before` and `after` have a picture for each one.
 - When several faults would have the same id, each takes the end of the id of its layer: `button-primary-color-40cbdd`, that is always accepted too.
   The short one is then refused: it says which faults it could be.

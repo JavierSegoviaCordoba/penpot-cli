@@ -6,6 +6,9 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Added
 
+- `extension`: a plugin of Penpot brings here its commands, its rules, that come out in `fixes` and `fix`, and what is right in its data, that is looked at before it is written. It is added with the
+  same address as in Penpot. See `docs/extensions.md`.
+- `fixes` and `fix` have `--from <extension>`, and a fault can have several proposals: `fix --only <id>:2`.
 - `replace`, an operation: a copy of a component takes the place of a board drawn by hand and keeps its words, links, icons and the changes of each copy inside. What the
   component has no place for is refused, and nothing is written.
 - `--design <folder>` in `files`, `find`, `tree`, `layer`, `components`, `tokens`, `check`, `picture` and `fixes`: files that were downloaded before, with no account and
@@ -25,6 +28,7 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- `undo` puts back what a plugin keeps in the file, key by key. Before, it only could with the data of a layer.
 - `update` left some swapped pieces as their component is and not as their place says: a hidden icon was seen again, and another one lost its width. They have again what
   the layer of their place says, and a write that shows a hidden swapped piece without being asked is refused.
 - `to-variants` keeps the whole name of a component with a path.

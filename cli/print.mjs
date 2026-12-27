@@ -20,7 +20,7 @@ export function table(rows) {
 
 export function problems(list) {
   list ??= [];
-  for (const x of list.slice(0, 40)) say(`  ${x.kind.padEnd(10)} ${x.page ? `${x.page} > ` : ''}${x.name} (${x.id}): ${x.what}`);
+  for (const x of list.slice(0, 40)) say(`  ${x.kind.padEnd(10)} ${x.page ? `${x.page} > ` : ''}${x.name}${x.id ? ` (${x.id})` : ''}: ${x.what}`);
   more(list, 40);
 }
 
