@@ -1,70 +1,15 @@
 // Every kind of write, against a real Penpot: node test/server/proof.mjs (npm run test:server)
 // It makes a project of its own in the server of `penpot-cli login`, with invented files, and deletes it at the end (KEEP=1 leaves it there).
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { deflateSync } from 'node:zlib';
 import { WebSocket } from 'undici';
-import { account } from '../../cli/account.mjs';
+import { png } from './png.mjs';
+import { clean, does, folder, json, leave, list, offline, plain, run, runAsync } from './program.mjs';
+import { finish, near, proof } from './proofs.mjs';
+import { deleteProject, download, ids, layer, layers, library, more, project, revisions, saved, screens, server, who } from './server.mjs';
 
-const cli = path.join(import.meta.dirname, '..', '..', 'cli', 'main.mjs');
-const project = `${process.env.PENPOT_CLI_PROOF_NAME ?? 'penpot-cli proof'} ${Date.now()}`, folder = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-'));
-const library = `${project}/Library`, screens = `${project}/Screens`, more = `${project}/More screens`;
-
-const saved = account(), who = saved.file ? JSON.parse(fs.readFileSync(saved.file, 'utf8')) : { token: process.env.PENPOT_CLI_TOKEN, session: process.env.PENPOT_CLI_SESSION };
-/** What the program has no command for, and what it is compared with: the server itself. */
-async function server(command, body) {
-  const answer = await fetch(`${saved.url}/api/rpc/command/${command}`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', ...(who.token ? { authorization: `Token ${who.token}` } : { cookie: who.session }) }, body: JSON.stringify(body) });
-  if (!answer.ok) throw new Error(`${command}: ${answer.status} ${(await answer.text()).slice(0, 300)}`);
-  return answer.status === 204 ? null : answer.json();
-}
-
-/** `breaks` spoils a write on purpose (see write.cljs) and `mb` is the size of the parts of a save; both are taken when the program starts. */
-function run(args, { code = 0, breaks, mb } = {}) {
-  if (breaks !== undefined || mb) spawnSync(process.execPath, [cli, 'stop']);
-  const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd: folder, env: { ...process.env, PENPOT_CLI_TEST: breaks || '', PENPOT_CLI_MB: mb || '' } });
-  assert.equal(r.status, code, `penpot-cli ${args.join(' ')}\n${(r.stdout + r.stderr).slice(0, 1500)}`);
-  return r.stdout + r.stderr.replace(/^\.\.\. .*\n/gm, '');
-}
-/** The same, without stopping this process: a socket of this test must go on answering while the program works. */
-const runAsync = args => new Promise(resolve => { const child = spawn(process.execPath, [cli, ...args], { cwd: folder, env: process.env }); let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; }); child.on('close', code => resolve({ code, out })); });
-const json = (args, options) => JSON.parse(run([...args, '--json'], options));
-const near = (value, expected) => assert.ok(Math.abs(value - expected) < 0.001, `${value} is not ${expected}`);
-const list = (name, value) => { fs.writeFileSync(path.join(folder, name), JSON.stringify(value)); return name; };
-const does = (file, operations, options, ...rest) => json(['do', file, list('operations.json', operations), ...rest], options);
-const ids = {};
-/** The layers of a file, as the server has them now. */
-async function layers(file) {
-  ids[file] ??= json(['files']).files.find(f => `${f.project}/${f.name}` === file).id;
-  return Object.values((await server('get-file', { id: ids[file] })).data.pagesIndex).flatMap(p => Object.values(p.objects));
-}
-const layer = async (file, name) => { const found = (await layers(file)).filter(l => l.name === name); assert.equal(found.length, 1, `${found.length} layers "${name}" in ${file}`); return found[0]; };
-const revisions = () => Promise.all([library, screens, more].map(async f => { await layers(f); return (await server('get-file', { id: ids[f] })).revn; }));
-
-let wrong = 0, done = 0;
-/** ONLY="some words": the first proof, that makes the project, and the ones with those words in their name. */
-const only = process.env.ONLY; let first = true;
-async function proof(name, work) {
-  if (only && !first && !name.includes(only)) return; first = false;
-  const start = Date.now();
-  try { await work(); done += 1; console.log(`ok     ${name} (${((Date.now() - start) / 1000).toFixed(1)} s)`); } catch (error) { wrong += 1; console.log(`WRONG  ${name}\n${error.message}`); }
-}
-
-/** A picture of one colour, so that no file of anybody is needed. */
-function png(width, height) {
-  const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k += 1) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
-  const crc = bytes => { let c = 0xffffffff; for (const b of bytes) c = table[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-  const chunk = (type, bytes) => { const body = Buffer.concat([Buffer.from(type), bytes]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(bytes.length); body.copy(out, 4); out.writeUInt32BE(crc(body), body.length + 4); return out; };
-  const head = Buffer.alloc(13); head.writeUInt32BE(width); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 2;
-  const rows = Buffer.concat(Array.from({ length: height }, () => Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 120)])));
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
-}
-
-/** An empty home and no address: the program as somebody with no account has it. */
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-home-')), alone = { ...process.env, PENPOT_CLI_HOME: home, PENPOT_CLI_SERVER: '', PENPOT_CLI_TOKEN: '', PENPOT_CLI_SESSION: '' };
 try {
   await proof('three files, a library and its links', async () => {
     run(['create', project, 'Library', '--new-project']);
@@ -494,26 +439,6 @@ try {
   // --- faults of the design: fixes, fix, undo and tag
   const mend = `${project}/Mend`, mend2 = `${project}/Mend 2`;
   const dots = async (file, name) => (await layers(file)).filter(l => l.name === name);
-  /** The files as the page of Penpot gets them in JSON, in a folder: files.json and one JSON for each. */
-  async function download(files) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-design-')), rows = [];
-    for (const file of files) {
-      await layers(file);
-      const answer = await fetch(`${saved.url}/api/rpc/command/get-file`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', ...(who.token ? { authorization: `Token ${who.token}` } : { cookie: who.session }) }, body: JSON.stringify({ id: ids[file] }) });
-      fs.writeFileSync(path.join(dir, `${ids[file]}.json`), await answer.text());
-      rows.push({ id: ids[file], name: file.split('/').pop(), file: `${ids[file]}.json` });
-    }
-    fs.writeFileSync(path.join(dir, 'files.json'), JSON.stringify(rows));
-    return dir;
-  }
-  const offline = (args, code = 0) => {
-    const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd: folder, env: alone });
-    assert.equal(r.status, code, `penpot-cli ${args.join(' ')}\n${(r.stdout + r.stderr).slice(0, 1500)}`);
-    return r.stdout + r.stderr;
-  };
-  const leave = dir => { spawnSync(process.execPath, [cli, 'stop', '--design', dir], { env: alone }); fs.rmSync(dir, { recursive: true, force: true }); };
-  const plain = text => text.replace(/\d+(\.\d+)? s\b/g, 'N s');
-
   await proof('fixes: a fix for a token of the layer, a fix to ask, faults for a person', async () => {
     for (const name of ['Mend', 'Mend 2']) run(['create', project, name]);
     for (const file of [mend, mend2]) {
@@ -679,11 +604,7 @@ try {
 
   await proof('at the end every copy is like its component', async () => { for (const file of [screens, more]) run(['check', file]); });
 } finally {
-  spawnSync(process.execPath, [cli, 'stop']);
-  spawnSync(process.execPath, [cli, 'stop'], { env: alone });
-  fs.rmSync(home, { recursive: true, force: true });
-  if (!process.env.KEEP) for (const team of await server('get-teams', {})) for (const p of await server('get-projects', { 'team-id': team.id })) if (p.name === project) await server('delete-project', { id: p.id });
-  fs.rmSync(folder, { recursive: true, force: true });
+  clean();
+  if (!process.env.KEEP) await deleteProject();
 }
-console.log(`${done} right, ${wrong} wrong`);
-process.exitCode = wrong ? 1 : 0;
+finish();
