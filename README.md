@@ -130,12 +130,13 @@ can read as a guide too. Copy or link its folder where your agent reads its skil
 ## What has not been tried
 
 It was made on Windows, against a Penpot of its own in Docker. Not tried: Penpot's own cloud (design.penpot.app), a server with other limits or with
-file validation on, macOS and Linux.
+file validation on, and macOS. On Linux its tests are right, and nobody has used it there yet.
 
 ## Work on it
 
 `npm test` needs no server. `npm run test:server` makes a project of its own in the server of `login`, tries every kind of write there and deletes it
-(`PENPOT_CLI_PROOF_NAME` changes the start of that project's name). `npm run changes` says what a newer Penpot changes in what this program takes from it, and
+(`PENPOT_CLI_PROOF_NAME` changes the start of that project's name), and `npm run test:temporary` does it in a Penpot that it starts in Docker and takes down.
+A new Penpot opens a pull request by itself, checked and with what there is to read. `npm run changes` says what a newer Penpot changes in what this program takes from it, and
 [`skills/penpot-update`](skills/penpot-update/SKILL.md) how to go to it. [CHANGELOG](CHANGELOG.md).
 
 [MPL 2.0](LICENSE.txt). What comes from Penpot and from others is in [NOTICE](NOTICE).

@@ -1,0 +1,65 @@
+# The parts of Penpot that the proofs need, as in its own docker-compose.yaml. Everything of it is thrown away: temporary.mjs starts it and takes it down.
+x-penpot: &penpot
+  PENPOT_FLAGS: >-
+    enable-registration enable-login-with-password disable-email-verification disable-secure-session-cookies
+    disable-telemetry disable-onboarding disable-dashboard-templates-section disable-admin-console
+  PENPOT_PUBLIC_URI: http://localhost:${PROOF_PORT}
+
+services:
+  penpot-frontend:
+    image: penpotapp/frontend:${PROOF_VERSION}
+    ports:
+      - 127.0.0.1:${PROOF_PORT}:8080
+    volumes:
+      - assets:/opt/data/assets
+    depends_on:
+      - penpot-backend
+    environment:
+      <<: *penpot
+      # Its nginx does not start without an address for the exporter. The program does not use it, and its image is the biggest one
+      PENPOT_EXPORTER_URI: http://penpot-backend:6060
+
+  penpot-backend:
+    image: penpotapp/backend:${PROOF_VERSION}
+    volumes:
+      - assets:/opt/data/assets
+    depends_on:
+      penpot-postgres:
+        condition: service_healthy
+      penpot-valkey:
+        condition: service_healthy
+    environment:
+      <<: *penpot
+      PENPOT_SECRET_KEY: ${PROOF_KEY}
+      PENPOT_DATABASE_URI: postgresql://penpot-postgres/penpot
+      PENPOT_DATABASE_USERNAME: penpot
+      PENPOT_DATABASE_PASSWORD: penpot
+      PENPOT_REDIS_URI: redis://penpot-valkey/0
+      PENPOT_OBJECTS_STORAGE_BACKEND: fs
+      PENPOT_OBJECTS_STORAGE_FS_DIRECTORY: /opt/data/assets
+      PENPOT_TELEMETRY_ENABLED: "false"
+
+  penpot-postgres:
+    image: postgres:15
+    tmpfs:
+      - /var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: penpot
+      POSTGRES_USER: penpot
+      POSTGRES_PASSWORD: penpot
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U penpot"]
+      interval: 2s
+      timeout: 10s
+      retries: 30
+
+  penpot-valkey:
+    image: valkey/valkey:8.1
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  assets:

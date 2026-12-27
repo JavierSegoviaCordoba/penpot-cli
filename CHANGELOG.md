@@ -26,7 +26,11 @@ Nothing here is a release yet: the repository has no tags.
   that piece), a drawing painted out of its box, and a copy that lost the token of its component and kept its value. A piece that is not made as its component is only said.
 - The operation `follow-again`: a piece of a copy follows its component again, and keeps all that it has.
 - `npm run changes`: looks for a newer Penpot and says what it changes in what this program takes from it: the functions copied as they are, the ones done by hand here, the
-  ones called by name, the commands of the server, the renderer, the libraries and the stand-ins. See `skills/penpot-update`.
+  ones called by name, the commands of the server, the renderer, the libraries and the stand-ins. See `skills/penpot-update`. `--from <version>` looks back, from a version to the
+  one in use.
+- `npm run pins [-- <version>]`: writes what is only a number of a version of Penpot: its commit, the layer of its renderer, the versions of the libraries and the texts that say it.
+- `npm run test:temporary`: the tests that write, against a Penpot that lives in Docker only while they run.
+- A new Penpot opens a pull request by itself (Renovate), and a workflow writes there what is pinned, builds, tests, and says in a comment what fails and what has to be read.
 
 ### Fixed
 

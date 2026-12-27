@@ -9,10 +9,12 @@ It needs Node 24, Java 21 and git.
 
 ```sh
 npm install
-npm run build        # what it takes from Penpot, the compiled source and the renderer, into build/
-npm test             # needs no server
-npm run test:server  # makes a project of its own in the server of `login`, tries every kind of write there and deletes it
-npm run changes      # looks for a newer Penpot and says what it changes in what is taken from it; it changes nothing
+npm run build             # what it takes from Penpot, the compiled source and the renderer, into build/
+npm test                  # needs no server
+npm run test:server       # makes a project of its own in the server of `login`, tries every kind of write there and deletes it
+npm run test:temporary    # the same against a Penpot of the version in use that it starts in Docker and takes down, with an invented account
+npm run changes           # looks for a newer Penpot and says what it changes in what is taken from it; it changes nothing
+npm run pins              # writes what is only a number of the version of Penpot in use: commits, the layer of the renderer, versions of libraries
 ```
 
 `npm test` builds the program again when its source is newer. Run `test:server` only against a Penpot of your own.
@@ -25,7 +27,9 @@ npm run changes      # looks for a newer Penpot and says what it changes in what
 | `cli/extensions/` | The extensions: where they come from, how they are checked, their rules, commands and data |
 | `src/penpot_cli/` | The program, in ClojureScript: it opens a file as the page of Penpot does, works out the changes and saves them |
 | `src/penpot_cli/ops.js` | The operations of `do` |
-| `scripts/` | The build, the tests, `vendor.mjs`, that brings Penpot, and `changes.mjs`, that says what a newer one changes |
+| `scripts/` | The build, the tests, `vendor.mjs`, that brings Penpot, `changes.mjs`, that says what a newer one changes, and `update.mjs`, that writes its numbers |
+| `scripts/ci/` | How a workflow runs a check with a limit, and what it says of it in its page and in the pull request |
+| `.github/` | Renovate, that looks for a newer Penpot, and `penpot-update`, that checks it |
 | `scripts/penpot/` | What is taken from Penpot: the versions (`pins.mjs`), the functions copied as they are (`pieces.mjs`) and the ones done again by hand here (`adapted.mjs`) |
 | `stand-in/` | Empty packages in the place of what the page needs and the program does not |
 | `test/unit/`, `test/cli/`, `test/scripts/`, `test/server/` | The program, the command line, the scripts, and a real server |
@@ -49,5 +53,7 @@ Each file begins with a comment that says what it is for. A new test of the prog
     can be reused goes in a file of its own.
 11. Penpot's code is taken as it is, by `scripts/vendor.mjs`, and never copied into this repository. What has to be done again here, because there it needs a
     browser or a server, is declared in `scripts/penpot/adapted.mjs` with its original, so that `npm run changes` watches it.
+12. A workflow has the least permissions, no secret, a limit in every job and step, and no cache that nobody would read again. Its logic goes in `scripts/ci`,
+    with tests, and its actions are the ones of [JavierSegoviaCordoba/actions](https://github.com/JavierSegoviaCordoba/actions) when there is one.
 
 With a change that is seen from outside, update its page in [docs](docs), the skill if it teaches that, and [CHANGELOG.md](CHANGELOG.md).

@@ -1,0 +1,189 @@
+# Checks a newer Penpot. Renovate only changes its version, in the branch renovate/penpot: `pins` writes the rest there, `check` builds and proves it, and
+# the result goes to the page of the run and to one comment of the pull request. By hand (workflow_dispatch) it checks any branch.
+#
+# It uses no secret and no cache: it runs once in some weeks, GitHub deletes a cache that is not used in 7 days, and the one of a branch is not seen by
+# another one. The downloads (npm, Maven, the images of Penpot) would fill it for nothing.
+name: penpot-update
+
+on:
+  push:
+    branches:
+      - 'renovate/penpot'
+
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  pins:
+    if: startsWith(github.ref, 'refs/heads/renovate/')
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+      summary: ${{ steps.summary.outputs.summary }}
+
+    steps:
+      - name: Checkout
+        uses: JavierSegoviaCordoba/actions/git/checkout@main
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Write what is pinned
+        id: pins
+        timeout-minutes: 12
+        run: |
+          node scripts/ci/step.mjs pins 10 -- npm run --silent pins
+          if [ -n "$(git status --porcelain)" ]; then echo 'changed=true' >> "$GITHUB_OUTPUT"; fi
+
+      - name: Commit and push
+        if: steps.pins.outputs.changed == 'true'
+        timeout-minutes: 2
+        uses: JavierSegoviaCordoba/actions/git/commit@main
+        with:
+          message: 'Write what is pinned of the new Penpot'
+          push: true
+
+      - name: Commit to check
+        id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        id: summary
+        if: always()
+        run: node scripts/ci/summary.mjs 'What is pinned' pins
+
+  check:
+    needs: pins
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.pins.result) }}
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      summary: ${{ steps.summary.outputs.summary }}
+      verdict: ${{ steps.summary.outputs.verdict }}
+
+    steps:
+      - name: Checkout
+        uses: JavierSegoviaCordoba/actions/git/checkout@main
+
+      - name: Go to the commit with what is pinned
+        if: needs.pins.outputs.commit != ''
+        env:
+          COMMIT: ${{ needs.pins.outputs.commit }}
+        run: git checkout --quiet --detach "$COMMIT"
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Set up Java
+        uses: JavierSegoviaCordoba/actions/java/setup@main
+        with:
+          java-version: '21'
+
+      - name: What this Penpot changes
+        timeout-minutes: 12
+        run: |
+          before="$(git show origin/main:scripts/penpot/pins.mjs | sed -n "s/^export const penpot = { version: '\([^']*\)'.*/\1/p")"
+          node scripts/ci/step.mjs changes 10 --answer -- npm run --silent changes -- --from "$before"
+
+      - name: Install
+        id: install
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: node scripts/ci/step.mjs install 5 -- npm ci --no-audit --no-fund
+
+      - name: Build
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 22
+        run: node scripts/ci/step.mjs build 20 -- npm run build
+
+      - name: Test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 17
+        run: node scripts/ci/step.mjs test 15 -- npm test
+
+      - name: Test against a temporary Penpot
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 52
+        run: node scripts/ci/step.mjs server 50 -- npm run test:temporary
+
+      - name: Summary
+        id: summary
+        if: always()
+        run: node scripts/ci/summary.mjs 'Penpot update' changes install build test server
+
+  # The page of the run and the pull request say the same, also when something fails or does not end. A run that a newer one takes the place of says nothing.
+  comment:
+    needs: [pins, check]
+    if: ${{ !cancelled() }}
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Find the pull request
+        id: pull-request
+        uses: JavierSegoviaCordoba/actions/github/pull-request/find@main
+        with:
+          branch: ${{ github.ref_name }}
+
+      - name: Write its comment
+        if: steps.pull-request.outputs.number != ''
+        timeout-minutes: 2
+        env:
+          CHECK: ${{ needs.check.outputs.summary }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pull-request.outputs.number }}
+          PINS: ${{ needs.pins.outputs.summary }}
+          RESULTS: 'pins: ${{ needs.pins.result }}, check: ${{ needs.check.result }}'
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mark='<!-- penpot-update -->'
+          printf '%s\n\n' "$mark" "${CHECK:-### ❌ The checks did not end ($RESULTS)}" "$PINS" "[The whole log]($RUN)" > comment.md
+          id="$(gh api --paginate "repos/{owner}/{repo}/issues/$NUMBER/comments" --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$mark\"))) | .id" | head -n 1)"
+          if [ -n "$id" ]; then
+            gh api --silent --method PATCH "repos/{owner}/{repo}/issues/comments/$id" --field body=@comment.md
+          else
+            gh api --silent --method POST "repos/{owner}/{repo}/issues/$NUMBER/comments" --field body=@comment.md
+          fi
+
+  # The commit of `pins` starts no run, so its result is written on it
+  status:
+    needs: [pins, check]
+    if: ${{ !cancelled() && needs.pins.outputs.commit != '' }}
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+
+    steps:
+      - name: Write the status of the commit
+        timeout-minutes: 2
+        env:
+          COMMIT: ${{ needs.pins.outputs.commit }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATE: ${{ needs.check.result == 'success' && 'success' || 'failure' }}
+          VERDICT: ${{ needs.check.outputs.verdict || 'The checks did not end' }}
+        run: |
+          gh api --silent --method POST "repos/{owner}/{repo}/statuses/$COMMIT" \
+            --raw-field state="$STATE" --raw-field context='penpot-update' --raw-field target_url="$RUN" --raw-field description="${VERDICT:0:140}"
