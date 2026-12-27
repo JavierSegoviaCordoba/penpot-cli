@@ -117,8 +117,9 @@ When the design cannot carry the marks, a JSON file named by `PENPOT_CLI_RULES` 
 
 | Variable | |
 |---|---|
-| `PENPOT_CLI_SERVER`, and `PENPOT_CLI_TOKEN` or `PENPOT_CLI_SESSION` | the server and who is asking, where nobody can run `login`; nothing is kept in a file |
-| `PENPOT_CLI_HOME` | where the session and the history are kept, instead of the folder of the user |
+| `PENPOT_CLI_SERVER`, and `PENPOT_CLI_TOKEN` or `PENPOT_CLI_SESSION` | the server and who is asking, where nobody can run `login`; they are kept in no file |
+| `PENPOT_CLI_HOME` | where the session, the history and the downloaded files are kept, instead of the folder of the user |
+| `PENPOT_CLI_CACHE_MB` | how much disk the downloaded files may take, 1000 MB if it is not said; `0` keeps none |
 | `PENPOT_CLI_RULES` | the file of rules above |
 | `PENPOT_CLI_PAGES` | how many processes (pages, and the analyses of `fixes`) work at once at most, if they fit in the free memory; half of the cores if it is not said |
 | `PENPOT_CLI_MB` | the size where a big save is cut, in MB; see [jobs](docs/jobs.md#big-files) |
@@ -130,6 +131,13 @@ A big file takes some GB while it is looked at or changed. The program regulates
 that is free at that moment has room for it, with some left for the other programs. It remembers on the disk of the user how much each file took. A process that has no memory
 is run again with half of the others beside it, and at last alone: nothing is written to the server there, so it can be repeated. Only when one does not fit even
 alone does the command end, and it says how much it needs and how much there is. A piece with a `script` is not repeated by itself, as it may have sent pictures.
+
+## Downloaded files
+
+A file is downloaded once and kept on the disk of the user, compressed. Before each use the server is asked, in a request of some KB, which number of change the
+file has now: only if it is that one, with the same name and the same version of Penpot, is it taken from the disk. What is damaged, half written or older than a day
+is downloaded again, and the ones used longest ago go when there is no more room. Only the design is there, nothing of the account, and `penpot-cli logout` deletes it. After a write the
+server is still read back.
 
 ## For AI agents
 

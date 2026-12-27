@@ -75,6 +75,7 @@
   (p/let [^js r (ask (str "/api/rpc/command/" cmd) {:method "POST" :body body :headers transit})
           text  (.text r)]
     (when-not (.-ok r) (no cmd " " (.-status r) " " (subs text 0 (min 400 (count text)))))
+    (log/log! "got" cmd (.toFixed (/ (count text) 1e6) 3) "MB")
     text))
 
 (defn post "A command with its body ready to send." [cmd body] (p/fmap (fn [text] (when (seq text) (t/decode-str text))) (post-text cmd body)))
@@ -85,6 +86,9 @@
 (defn file-text "A file as the server says it: {:text :file}, so that the page processes are given the same text." [id]
   (if design/folder (p/fmap (fn [f] {:text (t/encode-str f) :file f}) (from-folder "get-file" {:id id}))
       (p/fmap (fn [text] {:text text :file (t/decode-str text)}) (post-text "get-file" (t/encode-str {:id id})))))
+
+(defn build "Which Penpot is there now, or nil if it does not say: a newer one may give the same file in another way." []
+  (p/let [^js r (ask "/" {:method "HEAD"}) of (fn [k] (.get (.-headers r) k))] (when (.-ok r) (or (of "etag") (of "last-modified")))))
 
 (defn asset "The bytes of something that the server keeps, by its address there." [path what]
   (p/let [bytes (when design/folder (design/asset path)) ^js r (if bytes (js/Response. bytes) (ask path))] (if (.-ok r) (.arrayBuffer r) (no what " " (.-status r)))))

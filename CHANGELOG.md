@@ -19,6 +19,8 @@ Nothing here is a release yet: the repository has no tags.
   it, it says how many it left.
 - `run`, `resume` and `update --all` have `--independent`, and a job `"independent": true`: when a piece fails, the ones that do not need it are saved, as one thing, instead of
   nothing. Without it, all or nothing as always. Exit code 6: only a part was done.
+- Downloaded files stay on the disk of the user, and one is downloaded again only when it is another one on the server. `PENPOT_CLI_CACHE_MB` is how much they may take,
+  and `0` keeps none. See the README.
 - `tag <name> <file...>`: a version with that name in several files, in all or in none.
 - `undo` without a job puts back the last write. `fonts <folder>` brings the fonts of a folder with a design.
 - `script`, `picture --around --back --only-board --whole-pixels --layers --boards`, `update --from`, `reset --keep`, the `tokens-from` operation and the `@own` marks.

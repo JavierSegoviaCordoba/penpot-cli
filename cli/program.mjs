@@ -30,9 +30,9 @@ export function program({ design, built = ours, ...account }) {
     if (!fs.existsSync(path.join(built, 'program.js'))) throw new Refusal('the program is not built: `npm install` and `npm run build`');
     if (process.platform !== 'win32') { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); fs.rmSync(pipe, { force: true }); }
     const env = { ...process.env, PENPOT_CLI_PIPE: pipe, PENPOT_CLI_RENDERER: path.join(built, 'renderer'), PENPOT_CLI_MEMORY: path.join(data, 'memory.json'), PENPOT_CLI_FULL_SPEED: lines('PID') };
-    for (const name of ['PENPOT_CLI_DESIGN', 'PENPOT_CLI_ACCOUNT', ...(design ? ['PENPOT_CLI_SERVER', 'PENPOT_CLI_TOKEN', 'PENPOT_CLI_SESSION'] : [])]) delete env[name];
+    for (const name of ['PENPOT_CLI_DESIGN', 'PENPOT_CLI_ACCOUNT', 'PENPOT_CLI_CACHE', ...(design ? ['PENPOT_CLI_SERVER', 'PENPOT_CLI_TOKEN', 'PENPOT_CLI_SESSION'] : [])]) delete env[name];
     if (design) Object.assign(env, { PENPOT_CLI_DESIGN: design, PENPOT_CLI_HISTORY: path.join(data, 'history', 'folders'), PENPOT_CLI_IDLE: process.env.PENPOT_CLI_IDLE || '5' });
-    else Object.assign(env, { PENPOT_CLI_SERVER: account.url, ...(account.file && { PENPOT_CLI_ACCOUNT: account.file }), PENPOT_CLI_HISTORY: path.join(data, 'history', account.slug) });
+    else Object.assign(env, { PENPOT_CLI_SERVER: account.url, ...(account.file && { PENPOT_CLI_ACCOUNT: account.file }), PENPOT_CLI_HISTORY: path.join(data, 'history', account.slug), PENPOT_CLI_CACHE: path.join(data, 'cache', account.slug) });
     // A ceiling, not what it takes: a job with many files keeps all of them until it is saved.
     const log = words.open();
     const running = spawn(process.execPath, ['--max-old-space-size=16384', path.join(built, 'program.js')], { cwd: os.tmpdir(), detached: true, stdio: ['ignore', 'ignore', log], windowsHide: true, env });

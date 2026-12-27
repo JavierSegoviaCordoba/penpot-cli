@@ -64,6 +64,7 @@ export async function login(server, { token, email }) {
 export function logout(server) {
   const { url, file } = account(server);
   fs.rmSync(file);
+  fs.rmSync(path.join(data, 'cache', slug(url)), { recursive: true, force: true }); // the files downloaded with it
   if (fs.existsSync(current) && fs.readFileSync(current, 'utf8').trim() === url) fs.rmSync(current);
   return { url };
 }

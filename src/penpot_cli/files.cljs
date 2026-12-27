@@ -3,8 +3,10 @@
   (:require
    [app.common.transit :as t]
    [app.common.uuid :as uuid]
+   [penpot-cli.cache :as cache]
    [penpot-cli.design :as design]
    [penpot-cli.disk :as disk]
+   [penpot-cli.log :as log]
    [penpot-cli.server :as server]
    [penpot-cli.turn :as turn]
    [promesa.core :as p]))
@@ -97,6 +99,25 @@
   (reset! in-memory {})
   (design/forget!))
 
+(defn- about "What changes when a file does, as its answer and the list of its project say it." [build {:keys [id project-id revn vern name is-shared modified-at]}]
+  {:build build :id id :project-id project-id :revn revn :vern vern :name name :is-shared (boolean is-shared) :modified-at (some-> modified-at inst-ms)})
+(defn- there-now "What the server says now of a file whose project is known; a list of some KB instead of the whole file." [{:keys [id project-id]}]
+  (p/let [[build rows] (p/all [(server/build) (server/rpc "get-project-files" {:project-id project-id})]) row (first (filter #(= id (:id %)) rows))]
+    (when (and build row) (about build (assoc row :project-id project-id)))))
+(defn download
+  "A file as the server has it now: {:text :file}. If the one that was downloaded before is still that one it is taken from the disk; whatever is not sure is downloaded."
+  [id]
+  (if-not (and (cache/on?) (not design/folder)) (server/file-text id)
+    (p/let [old  (cache/look id)
+            now  (when old (p/catch (p/do (there-now (:about old))) (fn [_] nil)))
+            text (when (and now (= now (:about old))) ((:text old)))
+            file (when text (try (t/decode-str text) (catch :default _ (cache/drop! id) nil)))]
+      (if file (do (log/log! "from the disk" (str id) (.toFixed (/ (count text) 1e6) 3) "MB") {:text text :file file})
+          ;; the Penpot of before the answer: if it is changed meanwhile, what is kept is of nobody and is not used
+          (p/let [build (p/catch (server/build) (fn [_] nil)) {:keys [text file] :as answer} (server/file-text id)]
+            (when build (cache/keep! id (about build file) text))
+            answer)))))
+
 (defonce ^:private stamps (atom {}))
 (defn- same? "Whether what is in memory is what there is now." [{:keys [id project-id revn vern]}]
   (if design/folder
@@ -108,7 +129,7 @@
   (watch-file! id)
   (p/let [old (get @in-memory id) same (when old (same? old))]
     (if same old
-      (p/let [{:keys [text file]} (server/file-text id) vs (server/rpc "get-font-variants" {:file-id id})]
+      (p/let [{:keys [text file]} (download id) vs (server/rpc "get-font-variants" {:file-id id})]
         (swap! font-variants assoc id (vec vs))
         (let [now (plain file)] (turn/step! (str "reading the files, \"" (:name now) "\" is read")) (when design/folder (swap! stamps assoc id (design/stamp design/folder))) (disk/put! id (:data now) text) (swap! in-memory assoc id now) now)))))
 

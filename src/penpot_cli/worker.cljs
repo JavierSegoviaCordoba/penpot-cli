@@ -81,7 +81,7 @@
           _     (reset! the-task {:rules (:rules task)})
           a     (js/performance.now)
           id    (uuid/uuid file)
-          get'  (fn [id] (if-let [f (get given (keyword (str id)))] (files/plain (t/decode-str (fs/readFileSync f "utf8"))) (p/fmap files/plain (server/rpc "get-file" {:id id}))))
+          get'  (fn [id] (if-let [f (get given (keyword (str id)))] (files/plain (t/decode-str (fs/readFileSync f "utf8"))) (p/fmap (comp files/plain :file) (files/download id))))
           [f rows vars] (p/all [(get' id) (server/rpc "get-file-libraries" {:file-id id}) (server/rpc "get-font-variants" {:file-id id})])
           libs  (p/all (mapv (fn [{:keys [id] :as row}] (p/fmap (fn [l] [id (merge row (dissoc l :synced-at))]) (get' id))) rows))
           libs  (into {} libs)
