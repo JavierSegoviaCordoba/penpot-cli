@@ -472,6 +472,59 @@ try {
     does(screens, [moved, renamed, painted, hidden].map(x => ({ op: 'remove', id: x.id })));
   });
 
+  await proof('only what was not expected fails a comparison', async () => {
+    const at = path.join(folder, 'expected'), diff = (code, ...expect) => json(['diff', screens, '--from', 'before the pictures', '--expect', expect.join(','), '--out', at], { code });
+    does(screens, ['Framed', 'Aside'].map((name, i) => ({ op: 'board', page: 'Page 1', name, x: 2000 + 300 * i, y: 500, width: 200, height: 100, fills: ['#ffffff'] })));
+    const [framed, aside] = await Promise.all(['Framed', 'Aside'].map(name => layer(screens, name)));
+    does(screens, [{ op: 'rectangle', to: framed.id, name: 'Inside', x: 2010, y: 510, width: 50, height: 50, fills: ['#336699'] }]);
+    const inside = await layer(screens, 'Inside');
+    // with a shadow the picture is bigger than the board, and it still has to be known where each pixel is
+    does(screens, [{ op: 'set', id: framed.id, shadows: [{ style: 'drop-shadow', offsetX: 0, offsetY: 8, blur: 16, spread: 0, color: { color: '#000000', opacity: 0.3 } }] }]);
+    run(['save', screens, 'before the pictures']);
+    does(screens, [{ op: 'set', id: inside.id, fills: ['#993366'] }]);
+    let r = diff(0, `layer:${inside.id}`);
+    assert.deepEqual([r.surprises, r.files[0].changed.map(b => [b.name, b.expected]), r.expect[0].layers], [0, [['Framed', true]], 1]);
+    does(screens, [{ op: 'set', id: aside.id, fills: ['#eeeeee'] }]);
+    r = diff(5, `layer:${inside.id}`, 'layer:no such name');
+    assert.deepEqual([r.surprises, Object.fromEntries(r.files[0].changed.map(b => [b.name, b.expected])), r.expect[1].layers], [1, { Framed: true, Aside: false }, 0]);
+    assert.equal(diff(0, `layer:${inside.id}`, `layer:${aside.id}`).surprises, 0);
+    // only one screen
+    r = json(['diff', screens, '--from', 'before the pictures', '--board', 'Framed', '--expect', `layer:${inside.id}`, '--out', at]);
+    assert.deepEqual([r.boards, r.surprises, r.others > 0], [1, 0, true]);
+    assert.match(run(['diff', screens, '--from', 'before the pictures', '--board', 'No screen', '--out', at], { code: 1 }), /there is no board/);
+    does(screens, [{ op: 'rectangle', to: aside.id, name: 'Inside', x: 2310, y: 510, width: 10, height: 10, fills: ['#000000'] }]);
+    assert.match(run(['diff', screens, '--from', 'before the pictures', '--expect', 'layer:Inside', '--out', at], { code: 1 }), /can be 2 of them, say its id/);
+    does(screens, [{ op: 'set', id: inside.id, x: 2100 }]);
+    r = diff(5, `layer:${inside.id}`, `board:${aside.id}`);
+    assert.deepEqual(r.files[0].changed.find(b => b.name === 'Framed').surprises.map(x => [x.id, x.what]), [[inside.id, ['place and size']]]);
+    assert.equal(diff(0, `layer:${inside.id}+box`, `board:${aside.id}`).surprises, 0);
+    // a layer may be expected, and what it paints far from its box is not
+    does(screens, [{ op: 'board', to: framed.id, name: 'Holder', x: 2060, y: 560, width: 20, height: 20, fills: [], clip: false }]);
+    const holder = await layer(screens, 'Holder');
+    does(screens, [{ op: 'rectangle', to: holder.id, name: 'Dot', x: 2062, y: 562, width: 10, height: 10, fills: ['#000000'] }]);
+    run(['save', screens, 'before the dot']);
+    const dot = await layer(screens, 'Dot');
+    does(screens, [{ op: 'set', id: dot.id, x: 2180 }]);
+    r = json(['diff', screens, '--from', 'before the dot', '--expect', `layer:${holder.id}`, '--out', at], { code: 5 });
+    assert.match(r.files[0].changed[0].why.join(), /different out of the expected layers/);
+    does(screens, [framed, aside].map(x => ({ op: 'remove', id: x.id })));
+  });
+
+  await proof('the components that changed in a library are expected, and only their copies', async () => {
+    const at = path.join(folder, 'updated');
+    does(library, [{ op: 'board', page: 'Page 1', as: '$m', name: 'Mark', x: 3000, y: 900, width: 40, height: 40, fills: ['#00aa00'] }, { op: 'component', id: '$m' }]);
+    does(screens, [{ op: 'board', page: 'Page 1', as: '$s', name: 'Marked', x: 4000, y: 500, width: 100, height: 100, fills: ['#ffffff'] }, { op: 'copy', component: 'Mark', to: '$s', as: '$k' }, { op: 'set', id: '$k', x: 4030, y: 530 }]);
+    run(['update', screens]);
+    run(['save', screens, 'before the library']);
+    const mark = await layer(library, 'Mark');
+    does(library, [{ op: 'set', id: mark.id, fills: ['#aa0000'] }]);
+    run(['update', screens]);
+    const diff = (code, ...more) => json(['diff', screens, '--from', 'before the library', '--board', 'Marked', '--out', at, ...more], { code });
+    diff(5);
+    const r = diff(0, '--expect', 'library');
+    assert.deepEqual([r.library.components.map(c => c.name), r.library.unknown, r.files[0].changed.map(b => b.expected)], [['Mark'], [], [true]]);
+  });
+
   await proof('rename, export, unlink', async () => {
     run(['export', screens, 'screens.penpot']);
     assert.equal(fs.readFileSync(path.join(folder, 'screens.penpot')).toString('latin1', 0, 2), 'PK');

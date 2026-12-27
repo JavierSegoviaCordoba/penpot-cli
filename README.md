@@ -109,10 +109,18 @@ penpot-cli tag "before the new header" "Shop/Library" "Shop/App"
 penpot-cli diff "Shop/App" "Shop/Library" --from "before the new header" --out changes
 ```
 
+`diff` has two modes:
+
+| Mode | It answers | Exit code 5 |
+|---|---|---|
+| `diff ... --from <version>` | which boards look different | if any board does |
+| `diff ... --from <version> --expect <rules>` | [whether anything changed that you did not expect](#only-what-was-not-expected) | only if something was not expected |
+
 It compares each file with that version of it and says which boards **look** different: how many pixels, by how much, where, and the layers that may be the
 reason. `changes/<id of the file>/before` and `after` have a picture of each one, and of the ones that are only in one of both. `--json` gives the same to a
-program. Exit code 5 if any is different, 0 if none is. Nothing is written in Penpot.
+program. Without `--expect`, exit code 5 if any is different, 0 if none is. Nothing is written in Penpot.
 
+- `--board "Checkout, Home"` compares only those screens, by name or id, and says how many it left out. Without it, all the boards of the files.
 - `--from` is the whole name of a version, its id, or `last`: the one before the last write of this program. If a file does not have it, or has several
   with that name, nothing is looked at and it says so.
 - The pixels decide: both states are painted here, with the same renderer. A board is not painted only when nothing that a picture has is different in its layers: a new
@@ -120,6 +128,46 @@ program. Exit code 5 if any is different, 0 if none is. Nothing is written in Pe
 - A difference of 1 of 255 counts too: `most` says how big the biggest one is.
 - It is the file as it was saved. What changed in a library is seen in the file when the file takes it. The fonts are the ones of now in both.
 - Several files are looked at in parallel, as many as fit in the memory.
+
+### Only what was not expected
+
+The second mode, only when you ask for it: `--expect` says what may look different. The boards whose differences are all said are listed as expected and counted
+(`3 different: 1 surprises, 2 as expected`), with their pictures. The other differences are surprises, listed first with their layers, and only they give exit code 5.
+
+One screen, and the only two layers of it that were going to change, each with all that is inside (the ids are the ones that `tree` and `check` print):
+
+```sh
+penpot-cli tree "Shop/App" Checkout                                       # the id of each layer
+penpot-cli diff "Shop/App" --from "before the new total" --board Checkout \
+  --expect "layer:11111111-0000-4000-8000-000000000001, layer:11111111-0000-4000-8000-000000000002"
+```
+
+After a change in a library, so that only what follows from it passes:
+
+```sh
+penpot-cli diff "Shop/App" --from "before the new button" --expect library
+```
+
+| Rule | What may be different |
+|---|---|
+| `layer:<id or name>` | how that layer is painted, and anything inside it. A name can be the end of the way to it: `Card > Title` |
+| `library` | the same, for the copies of the components that changed in the libraries of the file since the version, which are said |
+| `component:<name or id>` | the same, for one component and its copies |
+| `board:<name or id>` | the same, for a board |
+| `images` | how a layer that shows a picture, before and after, is painted: its picture, fills, strokes, corners, shadow, blur, opacity and blend mode |
+
+- Anything out of what the rules say is a surprise. A layer that a rule is about still may not move, be resized, appear, go or be hidden: add `+box` to the rule
+  for that (`images+box`, `library+box` when the new component has another size).
+- A name of `layer:`, `board:` or `--board` that several have is refused, with the id of each one: it is never guessed. Each rule says how many layers it is
+  about: `NO LAYER` is most likely a name that was not written right.
+- The layers say it, not the pictures: a layer that was pushed, resized or painted by the change of another one is a surprise. The pictures are looked at
+  too: a different pixel out of the expected layers, further than their shadows and lines go, is a surprise, as is a board that looks different without a layer that says why.
+- `library` reads in each component when it changed the last time, so it also takes one that was changed and put back. A component that changed before the
+  version and that the file took after it is not in the list, nor are the colors, typographies and tokens of a library. What it cannot work out (no library,
+  one that cannot be read, a component without that moment) is said, and it is not expected.
+- **What it does not see**: what gives the same pixels (a link, a name, a token with the same value, a move under what covers it); the place of a board on its page;
+  the color of the page; boards that are hidden in both, that it counts; and what a library changed that the file did not take yet. It does not know if the new
+  look is right: it knows that it is where you said.
 
 ## Copies that are different on purpose
 

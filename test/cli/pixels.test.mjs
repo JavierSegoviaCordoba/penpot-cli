@@ -1,7 +1,7 @@
 // Two pictures are compared by their pixels, however each one was written.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compare, pixels } from '../../src/penpot_cli/pixels.js';
+import { compare, outside, pixels } from '../../src/penpot_cli/pixels.js';
 import { painted } from './painting.mjs';
 
 const photo = (x, y) => [(x * 37 + y * 11) & 255, (x * 5 + y * 91) & 255, (x * y * 13) & 255, 255 - ((x + y) & 63)];
@@ -36,4 +36,14 @@ test('what it cannot read is an error, never a picture that is the same', () => 
   assert.throws(() => pixels(Buffer.from('a text that is no picture')), /not a PNG/);
   assert.throws(() => pixels(painted(2, 2, () => [1], { type: 3 })), /another kind/);
   assert.throws(() => pixels(painted(2, 2, () => [1, 1, 1, 1], { bits: 16 })), /another kind/);
+});
+
+test('the different pixels out of the areas where it may be different, with each picture at its corner', () => {
+  const plain = painted(10, 10, () => [9, 9, 9, 255]), dot = painted(10, 10, (x, y) => (x === 7 && y === 2 ? [200, 0, 0, 255] : [9, 9, 9, 255]));
+  const at = { beforeAt: [0, 0], afterAt: [0, 0] };
+  assert.equal(outside(plain, dot, { ...at, areas: [[6, 1, 3, 3]] }), null);
+  assert.deepEqual(outside(plain, dot, { ...at, areas: [[0, 0, 5, 5]] }), { pixels: 1, box: [7, 2, 1, 1] });
+  // a picture that begins two pixels before, for a shadow, is the same board
+  const shadowed = painted(12, 12, (x, y) => (x < 2 || y < 2 ? [0, 0, 0, 40] : [9, 9, 9, 255]));
+  assert.deepEqual(outside(plain, shadowed, { beforeAt: [0, 0], afterAt: [-2, -2], areas: [] }), { pixels: 44, box: [-2, -2, 12, 12] });
 });

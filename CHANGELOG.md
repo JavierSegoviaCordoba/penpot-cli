@@ -17,6 +17,10 @@ Nothing here is a release yet: the repository has no tags.
   no server. See `docs/design-folder.md`.
 - `diff <file...> --from <version>`: the boards that look different since a saved version, by their pixels, with a picture of before and after of each one and the layers that may be the
   reason. Exit code 5 if any. See the README.
+- `diff --expect <rules>`, a second mode of `diff`, that without it does what it did: says what is expected to look different (`layer:` by id or name, with all
+  inside; `library`, the components that changed in the libraries; `component:`, `board:` and `images`; `+box` if those may also move or change size), so that
+  only the rest fails, with its layers and pictures. A name that several layers have is refused. See the README.
+- `diff --board <names or ids>`: compares only those boards, and says how many it left out.
 - `fixes`: the faults of a design, each with an id, the reason and, when there is a right answer, its fix and a picture of before and after. `faults.json` with `--out`.
 - `fix`: writes the sure fixes, all of them or none. `--only <id,id>`, `--dry`, and with `--design` it refuses a file that changed since it was downloaded. A fix that
   only an equal value proposes (a colour by hand that is the colour of one token) is `"ask": true` in `fixes`, and `fix` writes it only when it is named with `--only`; without
@@ -42,6 +46,7 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- `diff` no longer says that every layer of a board moved when only the board has another place on its page.
 - A piece swapped in a board without layout came with the size of its new component: it keeps the size, the place and the edges of the one before.
 - An update gave the texts of the copies the alignment of their component, also where a person had chosen another one, which Penpot does not write down.
 - `set` with a token of a size, padding, gap or margin moved the layers around that have a margin of one side only, as a badge with 8 under it: they are laid out again as the

@@ -35,6 +35,14 @@ penpot-cli check "Shop/App"                            # is every copy like its 
 - `--design <folder>` reads files that were downloaded before, without a server nor an account. See [a design in a folder](https://github.com/JavierSegoviaCordoba/penpot-cli/blob/main/docs/design-folder.md).
 - `penpot-cli diff <file...> --from <version> --out <folder> --json` says which boards look different since a version, with a picture of before and after of each
   one. Save a version before a big change (`penpot-cli tag <name> <file...>`) and run it at the end: every board in the list has to be one that you wanted to change.
+- `diff` has two modes. Without `--expect` every board that looks different is in the list and is for you to judge. When you know what has to change, ask for
+  the other one: it fails only for the rest, and still counts what changed as expected. `--board <names or ids>` compares only those screens, in both modes.
+  - The layers that you are going to change, each with all inside, by id (`tree` and `check` print them):
+    `diff "Shop/App" --from v --board Checkout --expect "layer:<id>,layer:<id>"`
+  - What follows from a change of a library: `--expect library`. Read the components that it says, and what it could not work out.
+  - Also `component:`, `board:` and `images`; `+box` if those may also move or change size. A name that several have is refused: give the id.
+  - Say the least that is true: a `board:` of a whole screen hides what you were looking for in it. Read the surprises and their pictures; do not add a rule to
+    make them go. `NO LAYER` beside a rule is a name that is not right.
 - `picture ... --language es` paints a board with its translations, laid out again, and saves nothing. It lists the texts without one and the ones that do not fit. It
   needs the extension of the plugin that keeps the translations.
 - Look at the picture before you say that something is right. `check` does not know if a design looks good.
@@ -48,7 +56,7 @@ penpot-cli check "Shop/App"                            # is every copy like its 
 | 2 | Nothing was written |
 | 3 | It was written and put back |
 | 4 | It could not be put back: stop, and tell a person |
-| 5 | `check`, `status`, `fixes` or `diff` found something. It is an answer, not an error |
+| 5 | `check`, `status`, `fixes` or `diff` found something (`diff --expect`: something that was not expected). It is an answer, not an error |
 | 6 | Only a part was done: the answer says what was left out and why. Do not go on as if it were all |
 
 ## The account

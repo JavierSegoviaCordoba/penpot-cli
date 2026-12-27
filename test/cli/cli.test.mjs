@@ -54,6 +54,23 @@ test('`diff` says what looks different, file by file, and its exit code', async 
   assert.deepEqual([asked[0].cmd, asked[0].files, asked[0].from, asked[0].names], ['diff', ['id of Shop/Screens'], 'before', { 'id of Shop/Screens': 'Shop/Screens' }]);
 });
 
+test('`diff --expect` fails only for what nobody said, and says what it did not compare', async t => {
+  const lines = said(t), asked = [];
+  const since = { id: 'v1', label: 'before', at: '2027-01-01T10:00:00.000Z' };
+  const of = (name, expected, more) => ({ is: 'changed', page: 'Page 1', name, id: name, expected, surprises: [], why: [], layers: [{ id: 'l1', name: 'Photo', what: ['fills'] }], ...more });
+  const good = of('Home', true), bad = of('Checkout', false, { surprises: [{ id: 'l2', name: 'Total', what: ['place and size'] }], why: ['it looks different and no layer says why'] });
+  const answer = (changed, more) => ({ files: [{ file: 'Screens', since, boards: 3, changed }], boards: 3, painted: 2, changed: changed.length, equal: 3 - changed.length, surprises: changed.filter(b => !b.expected).length, expect: [{ rule: 'images', layers: 2 }, { rule: 'layer:Nothing', layers: 0 }], hidden: 1, seconds: 1, ...more });
+  const diff = r => commands.diff.run({ from: 'before', expect: 'images, layer:Nothing', ask: async request => { asked.push(request); return r; }, names: { files: async list => list } }, ['Screens']);
+  assert.equal(await diff(answer([good])), 0);
+  assert.match(lines.splice(0).join('\n'), /expected changed Page 1 > Home[^]*1 different: 0 surprises, 1 as expected[^]*--expect images: 2 layers\n +--expect layer:Nothing: NO LAYER[^]*Not compared: 1 hidden boards/);
+  assert.equal(await diff(answer([good, bad])), 5);
+  assert.match(lines.splice(0).join('\n'), /SURPRISE changed Page 1 > Checkout[^]*no layer says why\n +Total \(l2\): place and size[^]*expected changed Page 1 > Home/);
+  assert.deepEqual(asked[0].expect, ['images', 'layer:Nothing']);
+  const library = { components: [{ name: 'button / primary', library: 'Library' }], unknown: ['the library "Lost" could not be read: no answer'] };
+  assert.equal(await diff(answer([good], { library, others: 4 })), 0);
+  assert.match(lines.splice(0).join('\n'), /changed in the libraries since then: button \/ primary \(Library\)\n +Could not be worked out, so it is not expected: the library "Lost"[^\n]*\nNot compared: 4 boards that --board does not name/);
+});
+
 test('files and layers by name', async () => {
   const id = '11111111-2222-3333-4444-555555555555', files = [{ id, team: 'Default', project: 'Shop', name: 'Screens' }];
   const asked = [], ask = async request => { asked.push(request); return request.cmd === 'files' ? { files } : { layers: [{ id, path: 'A > Label' }, { id, path: 'B > Label' }] }; };

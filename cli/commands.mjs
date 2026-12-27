@@ -6,6 +6,7 @@ import { extensionCommand } from './extensions/commands.mjs';
 import { guarded, guardedPiece, marksOfAll } from './extensions/data.mjs';
 import { about, textsIn } from './extensions/languages.mjs';
 import { faultsOf } from './extensions/rules.mjs';
+import { printDifferences } from './differences.mjs';
 import { known, loadAll } from './extensions/store.mjs';
 import { inFolder } from './names.mjs';
 import { Refusal, exits, looks, part, pieces, report, say, state, table } from './print.mjs';
@@ -114,21 +115,6 @@ function notLookedAt(failed, names) {
   return part;
 }
 
-/** What looks different since a version, file by file. A board that is in only one of both has only one picture. */
-function printDifferences(r, out) {
-  for (const f of r.files) {
-    say(`${f.file}: ${f.changed.length} of ${f.boards} boards look different since "${f.since.label || f.since.id}" (${f.since.at})`);
-    for (const b of f.changed) {
-      const how = b.pixels ? `${b.pixels} pixels, ${(b.share * 100).toPrecision(2)} %, by ${b.most} of 255 at most, in ${b.box[2]}x${b.box[3]} at ${b.box[0]},${b.box[1]}` : '';
-      say(`  ${b.is.padEnd(7)} ${b.page} > ${b.name} (${b.id})${how && `: ${how}`}${b.incomplete ? '  INCOMPLETE: it has a kind of drawing that is not painted, and it is another one' : ''}`);
-      for (const x of (b.layers ?? []).slice(0, 5)) say(`          ${x.name} (${x.id}): ${x.what.join(', ')}`);
-      if (b.layers?.length > 5) say(`          ... and ${b.layers.length - 5} layers more (--json)`);
-      for (const x of [b.before, b.after]) if (x) say(`          ${x}`);
-    }
-  }
-  say(`${r.changed} different, ${r.equal} equal (${r.boards - r.painted} of them not painted: nothing that is seen changed in them), ${seconds(r.seconds)}${r.changed ? `. The pictures are in ${out}` : ''}`);
-}
-
 /** The end of a job: its state, its pieces and how its files look now. */
 function said(r, c, request) {
   if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : r['left-out'] ? part : 0; }
@@ -215,15 +201,19 @@ export const groups = {
       },
     },
     diff: {
-      args: '<file...>', summary: 'the boards that look different since a version, with a picture of before and after of each one. Exit code 5 if any', min: 1,
-      options: { from: ['version', 'its name, its id, or "last": before the last write of this program'], out: ['folder', '`penpot-diff` if it is not said'], scale: ['number', 'of the pictures; 1 if it is not said'] },
+      args: '<file...>', summary: 'the boards (all, or the ones of --board) that look different since a version, with pictures of before and after. Exit code 5 if any; with --expect, only if something was not expected', min: 1,
+      options: {
+        from: ['version', 'its name, its id, or "last": before the last write of this program'], out: ['folder', '`penpot-diff` if it is not said'], scale: ['number', 'of the pictures; 1 if it is not said'],
+        board: ['list', 'only these boards are compared, by name or id'],
+        expect: ['list', 'the second mode, only what was not expected fails: images, library, board:<name>, layer:<name>, component:<name>; +box if those may also move or change size'],
+      },
       async run(c, files) {
         if (!c.from) throw new Refusal('say since when: --from "name of a version". `penpot-cli versions <file>` says the ones that there are');
         const ids = await c.names.files(files), out = path.resolve(c.out || 'penpot-diff'), names = Object.fromEntries(ids.map((id, i) => [id, files[i]]));
-        const r = read(await c.ask({ cmd: 'diff', files: ids, from: c.from, names, out: slashes(out), scale: Number(c.scale || 1) }));
+        const r = read(await c.ask({ cmd: 'diff', files: ids, from: c.from, names, out: slashes(out), scale: Number(c.scale || 1), ...(c.expect && { expect: list(c.expect) }), ...(c.board && { board: list(c.board) }) }));
         if (c.json) say(JSON.stringify(r, null, 1));
         else printDifferences(r, out);
-        return notLookedAt(r.failed, names) || (r.changed ? 5 : 0);
+        return notLookedAt(r.failed, names) || ((r.surprises ?? r.changed) ? 5 : 0);
       },
     },
   },
