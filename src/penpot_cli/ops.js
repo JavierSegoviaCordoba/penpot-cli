@@ -127,14 +127,16 @@ export const checkRemove = s => {
   return s;
 };
 
-// What was put in the old piece goes with the new one: its name, its links and that it fills its place. The new one has another id: it is found by its place.
+// What was put in the old piece goes with the new one: its name, its links, that it fills its place and the tokens of its margin. The new one has another id: it is found by its place.
 async function change(s, c) {
   const up = s.parent, at = up.children.findIndex(k => k.id === s.id), name = ctx.renamed(s.id) && s.name, links = s.interactions.map(i => ({ trigger: i.trigger, action: i.action, delay: i.delay }));
   const fills = ['horizontalSizing', 'verticalSizing'].filter(k => s.layoutChild?.[k] === 'fill');
+  const tokens = ctx.placeTokens(s.id);
   s.swapComponent(c); await ctx.settle(); const now = up.children[at]; if (now?.component()?.id !== c.id) no('Penpot has not put the new component');
   if (name && now.name !== name) now.name = name;
   if (!now.interactions.length) for (const l of links) now.addInteraction(l.trigger, l.action, l.delay ?? undefined);
   for (const k of fills) if (now.layoutChild && now.layoutChild[k] !== 'fill') now.layoutChild[k] = 'fill';
+  ctx.givePlaceTokens(now.id, tokens);
   await ctx.settle(); return now;
 }
 

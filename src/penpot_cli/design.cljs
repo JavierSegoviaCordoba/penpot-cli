@@ -3,7 +3,7 @@
 ;;
 ;; That JSON has the names of the attributes in another form and does not say the types of the values, so they are given back with Penpot's own decoders, the
 ;; ones with which it reads a .penpot file. What JSON loses and nothing gives back: the ids and dates of the tokens and their sets (see
-;; `status-of`), and the namespace of the data of plugins (`shared/my-data` is only `myData` there). Nothing that is read here depends on them.
+;; `status-of`), the order of the ones of different groups in a set, and the namespace of the data of plugins (`shared/my-data` is only `myData` there). Nothing that is read here depends on them.
 (ns penpot-cli.design
   (:require
    ["node:fs" :as fs]

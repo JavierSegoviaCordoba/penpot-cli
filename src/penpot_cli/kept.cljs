@@ -16,3 +16,18 @@
 
 (defn lost "[[layer attribute] token] that are not there anymore, of the layers that are." [asked tokens-of]
   (into [] (remove (fn [[[id attr] token]] (let [now (tokens-of id)] (or (nil? now) (= token (get now attr)))))) asked))
+
+;; What Penpot lays out again changes in its last decimals (48.000006 is 48), and for that it takes the token of the size off.
+(defn slipped
+  "{id {attribute token}} of the sizes that are as they were and that lost their token in the operation `op`, in layers that it does not name.
+  `ids` are the layers that it changed; `was` and `now` give the layer of an id, before and after."
+  [op named ids was now]
+  (if (or (remakes op) (everywhere op)) {}
+      (into {} (keep (fn [id]
+                       (let [a (was id) b (now id)
+                             lost (when (and a b (not (contains? named id)))
+                                    (filter (fn [k] (and (get-in a [:applied-tokens k]) (not (get-in b [:applied-tokens k]))
+                                                         (< (abs (- (get-in a [:selrect k]) (get-in b [:selrect k]))) 0.02)))
+                                            [:width :height]))]
+                         (when (seq lost) [id (select-keys (:applied-tokens a) lost)]))))
+            ids)))

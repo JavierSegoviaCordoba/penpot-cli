@@ -28,6 +28,8 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- A piece that is swapped, and one that an update makes again, keeps the tokens of its margin and of its least and most size, that belong to its place. It kept the value and lost the token.
+- An operation that lays a board out again, as its height, does not take the tokens of the sizes off the layers inside whose size only changes in its last decimals. It said nothing of it.
 - `do` keeps the tokens that it was asked for until its last operation. Penpot took the token of a size off when a later operation laid its board out again or combined it in
   variants, and nothing said it. They are put back, and it is an error if one does not stay. What an operation takes off on purpose stays off.
 - `undo` puts back what a plugin keeps in the file, key by key. Before, it only could with the data of a layer.

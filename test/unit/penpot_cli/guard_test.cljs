@@ -52,7 +52,11 @@
 (deftest what-an-update-took-out-of-its-place
   (let [[f piece] (with-a-hidden-swapped-piece) f' (shown f piece)]
     (is (empty? (seen/out-of-place (:data f) f {(:id f) f})))
-    (is (= {piece {:page (page-id f) :own {:hidden true} :size {}}} (seen/out-of-place (:data f) f' {(:id f) f'})))
+    (is (= {piece {:page (page-id f) :own {:hidden true} :size {} :tokens {}}} (seen/out-of-place (:data f) f' {(:id f) f'})))
     (testing "it follows the layer of its place, not what it was"
       (let [now (assoc f' :data (after f' (set-of f' :place {:hidden false})))]
-        (is (not (get-in (seen/out-of-place (:data f) now {(:id f) now}) [piece :own :hidden])))))))
+        (is (not (get-in (seen/out-of-place (:data f) now {(:id f) now}) [piece :own :hidden])))))
+    (testing "the token of its margin is of its place too"
+      (let [with (fn [f data tokens] (update-in data [:pages-index (page-id f) :objects piece] assoc :applied-tokens tokens))
+            was  (with f (:data f) {:m1 "space.xs" :fill "color.text"}) now (assoc f :data (with f (:data f) {}))]
+        (is (= {:m1 "space.xs"} (get-in (seen/out-of-place was now {(:id f) now}) [piece :tokens])))))))

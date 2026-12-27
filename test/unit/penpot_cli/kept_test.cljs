@@ -24,3 +24,13 @@
 
 (deftest a-layer-that-is-not-there-has-lost-nothing
   (testing "it was removed" (is (= [] (kept/lost asked {})))))
+
+(deftest a-size-that-only-changes-in-its-last-decimals-keeps-its-token
+  (let [layer (fn [h tokens] {:selrect {:width 80 :height h} :applied-tokens tokens}) was {:icon (layer 48.000006 {:height "size.md" :fill "color.text"})} without {:icon (layer 48 {:fill "color.text"})}
+        slipped (fn [op named now] (kept/slipped op named [:icon] was now))]
+    (is (= {:icon {:height "size.md"}} (slipped "set" #{:board} without)))
+    (is (= {} (slipped "set" #{:board} was)) "it still has it")
+    (is (= {} (slipped "set" #{:board} {:icon (layer 60 {})})) "it has another size")
+    (is (= {} (slipped "set" #{:icon} without)) "it was asked of that layer")
+    (is (= {} (slipped "reset" #{:board} without)) "its component says its tokens")
+    (is (= {} (slipped "remove" #{:board} {})) "it is not there")))

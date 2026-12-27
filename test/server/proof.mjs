@@ -138,6 +138,24 @@ try {
     for (const l of small) { assert.deepEqual([l.name, l.appliedTokens?.width, l.appliedTokens?.height], [l.name, 'size.icon', 'size.icon']); near(l.width, 20); near(l.height, 20) }
   });
 
+  await proof('the height of a board leaves what is inside its tokens', async () => {
+    run(['create', project, 'Tall']); const file = `${project}/Tall`, column = id => ({ op: 'layout', id, type: 'flex', layout: { 'layout-flex-dir': 'column' } });
+    does(file, [
+      { op: 'token-set', name: 'core', on: true }, { op: 'token', set: 'core', name: 'size.line', type: 'sizing', value: '1' }, { op: 'token', set: 'core', name: 'size.action', type: 'sizing', value: '48.1' },
+      { op: 'board', page: 'Page 1', as: '$row', name: 'Row', x: 600.3, y: 0.7, width: 200, height: 60 }, column('$row'),
+      { op: 'board', to: '$row', as: '$line', name: 'line', width: 200, height: 1 }, { op: 'board', to: '$row', as: '$action', name: 'action', width: 80, height: 48.1 },
+      { op: 'set', id: '$line', tokens: { 'size.line': ['height'] }, layout: { 'layout-item-h-sizing': 'fill' } }, { op: 'set', id: '$action', tokens: { 'size.action': ['height'] } }, { op: 'component', id: '$row', as: '$r' },
+      { op: 'board', page: 'Page 1', as: '$screen', name: 'Screen', x: 0.1, y: 1200.3, width: 400, height: 300 }, column('$screen'),
+      { op: 'board', to: '$screen', as: '$body', name: 'body', width: 400, height: 200 }, column('$body'), { op: 'set', id: '$body', layout: { 'layout-item-h-sizing': 'fill', 'layout-item-v-sizing': 'fill' } },
+      { op: 'copy', component: '$r', to: '$body', name: 'row' },
+    ]);
+    does(file, [{ op: 'set', id: (await layer(file, 'Screen')).id, height: 500 }]);
+    const inside = (await layers(file)).filter(l => ['line', 'action'].includes(l.name));
+    assert.equal(inside.length, 4);
+    for (const l of inside) assert.equal(l.appliedTokens?.height, `size.${l.name}`, `${l.name}, ${l.height} high`);
+    near((await layer(file, 'Screen')).height, 500);
+  });
+
   await proof('a new variant has the values of the one that it copies, and the ones asked', async () => {
     const file = more;
     const values = () => json(['components', file]).components.filter(c => c.name === 'Chips / chip').map(c => Object.values(c.variant).join()).sort();
@@ -245,6 +263,29 @@ try {
     assert.deepEqual(await seen(), before);
     assert.ok((await pieces()).every(l => l.r1 === 7), 'what changed in the component reaches it');
     run(['check', uses]);
+  });
+
+  await proof('the update leaves a swapped piece the tokens of its margin', async () => {
+    run(['create', project, 'Margins']); run(['create', project, 'Uses margins']);
+    const lib = `${project}/Margins`, uses = `${project}/Uses margins`;
+    does(lib, [
+      { op: 'token-set', name: 'core', on: true }, { op: 'token', set: 'core', name: 'space.xs', type: 'spacing', value: '4' },
+      { op: 'board', page: 'Page 1', as: '$one', name: 'One', x: 0, y: 0, width: 24, height: 24, fills: ['#eeeeee'] }, { op: 'component', id: '$one', as: '$k1' },
+      { op: 'board', page: 'Page 1', as: '$two', name: 'Two', x: 50, y: 0, width: 24, height: 24, fills: ['#cccccc'] }, { op: 'component', id: '$two', as: '$k2' },
+      { op: 'board', page: 'Page 1', as: '$row', name: 'Row', x: 0, y: 100, width: 200, height: 40, fills: ['#dddddd'] }, { op: 'layout', id: '$row', type: 'flex', layout: { 'layout-flex-dir': 'row' } },
+      { op: 'copy', component: 'One', to: '$row', as: '$status', name: 'status' }, { op: 'set', id: '$status', tokens: { 'space.xs': ['m1'] } }, { op: 'component', id: '$row', as: '$r' },
+    ]);
+    run(['publish', lib]); run(['link', uses, lib]);
+    does(uses, [{ op: 'copy', component: 'Row', library: 'Margins', page: 'Page 1', name: 'line', x: 0, y: 0 }]);
+    does(uses, [{ op: 'swap', id: (await layer(uses, 'status')).id, component: 'Two', library: 'Margins' }]);
+    // the swap gives the piece the name of its new component
+    const piece = async () => (await layers(uses)).find(l => l.name === 'Two');
+    const margin = async () => { const s = await piece(); return [s.layoutItemMargin?.m1 ?? 0, s.appliedTokens?.m1 ?? null]; };
+    assert.deepEqual(await margin(), [4, 'space.xs'], 'after the swap');
+    does(lib, [{ op: 'set', id: (await layers(lib)).find(l => l.name === 'Two' && l.mainInstance).id, corners: 7 }]);
+    run(['update', uses]);
+    assert.deepEqual(await margin(), [4, 'space.xs'], 'after the update');
+    assert.equal((await piece()).r1, 7, 'what changed in the component reaches it');
   });
 
   await proof('a piece drawn by hand gives its place to a copy of its component, with all that it has', async () => {
@@ -585,7 +626,9 @@ try {
       for (const [file, command, code = 0] of [[mend, ['tree']], [mend, ['find', 'dot']], [mend, ['layer', 'Brand dot']], [mend, ['tokens']], [more, ['check']], [library, ['components']], [library, ['tokens']]]) {
         const [verb, ...rest] = command;
         const there = plain(run([verb, file, ...rest], { code })), here = plain(offline([verb, folderOf(file), ...rest, '--design', dir], code));
-        assert.equal(here, there, `${command.join(' ')} of ${folderOf(file)} is not the same in the folder`);
+        // JSON keeps the tokens of a set by groups, and not which one of another group goes between them
+        const same = text => verb === 'tokens' ? text.split('\n').sort().join('\n') : text;
+        assert.equal(same(here), same(there), `${command.join(' ')} of ${folderOf(file)} is not the same in the folder`);
       }
       // a file that is written again is read again
       assert.match(offline(['find', 'Mend', 'Brand dot', '--design', dir]), /1 layers?\b/);

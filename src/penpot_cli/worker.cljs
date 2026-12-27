@@ -281,6 +281,8 @@
          :reset (fn [ids keep] (reset-copies! ids keep))
          :layOut (fn [v] (p/let [id (the-page v) _ (goto! id)] (st/emit! (dwtp/propagate-workspace-tokens)) (p/do (page/settle!) (lay-out-page! id) (page/settle!))))
          :redraw (fn [ids] (redraw! (mapv id-of (js->clj ids))))
+         :placeTokens (fn [id] (select-keys (:applied-tokens (layer (id-of id))) seen/place-tokens))
+         :givePlaceTokens (fn [id given] (when (seq given) (st/emit! (dwsh/update-shapes [(id-of id)] #(seen/with-place-tokens % given) {:ignore-touched true}))) nil)
          :renamed (fn [id] (contains? (:touched (layer (id-of id))) :name-group))
          :followAgain (fn [id] (let [id (id-of id) objects (:objects (get-in (data-now) [:pages-index (page-with id)])) s (get objects id)
                                      to (or (fixes/follow-again (:files (page/state)) objects s) (no (:name s) " is not made as its component, or its component is not there: swap the whole copy"))]
@@ -298,6 +300,18 @@
                          (st/emit! (cond id (dp/set-plugin-data fid :shape (uuid/uuid id) (page-with (uuid/uuid id)) space key value) page (dp/set-plugin-data fid :page (uuid/uuid page) space key value)
                                          comp (dp/set-plugin-data fid :component (uuid/uuid comp) space key value) :else (dp/set-plugin-data fid :file space key value)))))}))
 
+(defn- give-back! "The tokens of the sizes that Penpot took off for a change in the last decimals (kept.cljs)." [op named before n]
+  (let [ids     (into #{} (comp (filter #(= (file-id) (:file-id %))) (mapcat :redo) (filter #(= :mod-obj (:type %))) (map :id)) (subvec (:commits @done) n))
+        find-in (fn [data] (let [pages (map :objects (vals (:pages-index data)))] (fn [id] (some #(get % id) pages))))
+        back    (kept/slipped op named ids (find-in before) (find-in (data-now)))]
+    (p/loop [l (seq (group-by page-with (keys back)))]
+      (when-let [[page-id ids] (first l)]
+        (p/do (goto! page-id)
+              (st/emit! (dwsh/update-shapes ids (fn [s] (update s :applied-tokens merge (get back (:id s)))) {:ignore-touched true}))
+              (page/settle!)
+              (drain!)
+              (p/recur (next l)))))))
+
 (def AsyncFunction (.-constructor (js/eval "(async function(){})")))
 (def operations (delay ((js/Function. "penpot" "ctx" (str (.replace (rc/inline "./ops.js") (js/RegExp. "^export " "gm") "") "\nreturn operations;")) @the-api ctx)))
 
@@ -311,6 +325,8 @@
           _      (page/settle!)
           _      (when (#{"token" "token-set" "theme"} (:op e)) (st/emit! (dwtp/propagate-workspace-tokens)) (page/settle!))
           _      (drain!)
+          named  (into #{} (keep #(try (id-of %) (catch :default _ nil))) (concat [(:id e) (:as e)] (:ids e)))
+          _      (give-back! (:op e) named before n)
           redo   (into [] (comp (filter #(= (file-id) (:file-id %))) (mapcat :redo)) (subvec (:commits @done) n))
           s      {:names @names :ids (into #{} (keep #(try (id-of %) (catch :default _ nil))) (cons (:id e) (:ids e)))}]
     (-> acc (update :asked #(merge-with into % (asked/asked-of before (data-now) e redo s))) (update :declared #(merge-with into % (asked/declared-of s before redo))))))
@@ -499,7 +515,7 @@
     (p/loop [l (seq (group-by #(:page (get wants %)) (keys wants)))]
       (when-let [[page-id ids] (first l)]
         (p/do (goto! page-id)
-              (st/emit! (dwsh/update-shapes ids (fn [s] (reduce-kv (fn [s k v] (if (nil? v) (dissoc s k) (assoc s k v))) s (:own (get wants (:id s))))) {:ignore-touched true}))
+              (st/emit! (dwsh/update-shapes ids (fn [s] (let [{:keys [own tokens]} (get wants (:id s))] (seen/with-place-tokens (reduce-kv (fn [s k v] (if (nil? v) (dissoc s k) (assoc s k v))) s own) tokens))) {:ignore-touched true}))
               (page/settle!)
               (doseq [id ids [k v] (:size (get wants id))] (st/emit! (dwt/update-dimensions [id] k v {:ignore-touched true})))
               (page/settle!)

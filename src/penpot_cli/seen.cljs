@@ -43,18 +43,25 @@
         (when ref (room f c libs shape ref)))
       (ctf/find-ref-shape f c libs shape :include-deleted? true :with-context? true))))
 
+(def place-tokens "The tokens that a layer has for the place where it is, and not for what it is." [:m1 :m2 :m3 :m4 :layout-item-min-w :layout-item-max-w :layout-item-min-h :layout-item-max-h])
+(defn with-place-tokens "The layer `s` with the ones of `tokens` for its place that it does not have." [s tokens]
+  (let [lost (into {} (remove (fn [[k v]] (or (nil? v) (get-in s [:applied-tokens k])))) (select-keys tokens place-tokens))]
+    (cond-> s (seq lost) (update :applied-tokens merge lost))))
+
 (defn out-of-place
-  "The swapped pieces that an update left without what the layer of their place says, when nothing marks it as theirs: id -> {:page :own :size}, with what
+  "The swapped pieces that an update left without what the layer of their place says, when nothing marks it as theirs: id -> {:page :own :size :tokens}, with what
   each of them has to have. `before`: the data of the file before the update."
   [before file libs]
   (into {} (for [[page-id page] (get-in file [:data :pages-index]) :let [objects (:objects page)]
                  [id s] objects :when (ctk/get-swap-slot s)
                  :let [b (get-in before [:pages-index page-id :objects id])] :when (and b (= (:component-id b) (:component-id s)))
                  :let [differs (into [] (remove #(= (get b %) (get s %))) [:name :hidden :layout-item-h-sizing :layout-item-v-sizing])
-                       resized (into [] (filter #(> (abs (- (get-in b [:selrect %]) (get-in s [:selrect %]))) 0.01)) [:width :height])]
-                 :when (or (seq differs) (seq resized))
+                       resized (into [] (filter #(> (abs (- (get-in b [:selrect %]) (get-in s [:selrect %]))) 0.01)) [:width :height])
+                       lost    (into [] (filter #(and (get-in b [:applied-tokens %]) (not (get-in s [:applied-tokens %])))) place-tokens)]
+                 :when (or (seq differs) (seq resized) (seq lost))
                  :let [to (try (near-main {:file file :libs libs} {:page-id page-id :objects objects} s) (catch :default _ nil))]]
              [id {:page page-id
+                  :tokens (into {} (map (fn [k] [k (or (get-in to [:applied-tokens k]) (get-in b [:applied-tokens k]))])) lost)
                   :own  (into {} (map (fn [k] [k (get (if (and to (not= k :name)) to b) k)])) differs)
                   :size (into {} (keep (fn [k] (when (contains? #{nil :fix} (get (or to b) (if (= k :width) :layout-item-h-sizing :layout-item-v-sizing))) [k (get-in (or to b) [:selrect k])]))) resized)}])))
 
