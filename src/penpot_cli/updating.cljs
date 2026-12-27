@@ -5,8 +5,8 @@
    [app.main.data.workspace.libraries :as dwl]
    [app.main.data.workspace.tokens.propagation :as dwtp]
    [promesa.core :as p]
-   [penpot-cli.carrying :refer [carry!]]
-   [penpot-cli.following :refer [follow! in-their-place!]]
+   [penpot-cli.carrying :refer [carry! carry-align!]]
+   [penpot-cli.following :refer [follow! in-their-place! thin-new!]]
    [penpot-cli.laying-out :refer [lay-out-again!]]
    [penpot-cli.opened :refer [done take! data-now file-id]]
    [penpot-cli.page :as page]))
@@ -16,11 +16,13 @@
     (if-let [lib (first l)]
       (p/do (->> (page/event! (dwl/sync-file (file-id) (uuid/uuid lib))) (p/fmap take!)) (p/recur (next l) before n))
       (p/let [_ (in-their-place! before) followed (when follow (follow!)) _ (->> (page/event! (dwtp/propagate-workspace-tokens)) (p/fmap take!))]
-            (p/let [asked (when (seq keep) (carry! before (into #{} (map {"text" :text "component" :swap "hidden" :hidden}) keep))) _ (->> (page/end!) (p/fmap take!))
+            (p/let [asked (when (seq keep) (carry! before (into #{} (map {"text" :text "component" :swap "hidden" :hidden}) keep)))
+                    lined (carry-align! before) _ (->> (page/end!) (p/fmap take!))
                     _     (lay-out-again! n follow)
                     ;; a piece that was just put in its place has the size of its component on its own, and a frame of another size leaves its drawing as it was
                     more  (p/loop [left 3 got {}]
                             (p/let [now (when (and follow (pos? left)) (follow!))]
                               (if (empty? now) got
-                                (p/do (->> (page/end!) (p/fmap take!)) (lay-out-again! n follow) (p/recur (if (= now got) 0 (dec left)) (merge got now))))))]
-              {:asked (merge-with into {} asked followed more) :carried (count asked) :followed (count followed)})))))
+                                (p/do (->> (page/end!) (p/fmap take!)) (lay-out-again! n follow) (p/recur (if (= now got) 0 (dec left)) (merge got now))))))
+                    _     (thin-new! before) _ (->> (page/end!) (p/fmap take!))]
+              {:asked (merge-with into {} asked lined followed more) :carried (count asked) :followed (count followed)})))))

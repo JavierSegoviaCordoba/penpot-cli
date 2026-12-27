@@ -13,6 +13,7 @@
    [penpot-cli.seen :as seen]))
 
 (def ^:private margins #{:m1 :m2 :m3 :m4 :layout-item-min-w :layout-item-max-w :layout-item-min-h :layout-item-max-h})
+(def ^:private corners #{:r1 :r2 :r3 :r4})
 (def ^:private place-attrs [:layout-item-margin :layout-item-align-self :layout-item-absolute :layout-item-min-w :layout-item-max-w :layout-item-min-h :layout-item-max-h])
 (def ^:private box-attrs [:layout :layout-flex-dir :layout-align-items :layout-justify-content :layout-align-content :layout-wrap-type :layout-gap :layout-padding
                           :layout-grid-dir :layout-grid-rows :layout-grid-columns])
@@ -49,9 +50,12 @@
         own-size (set given)
         ;; a piece that was put there and has the size of the place is right, also when on its own it has another one: a link as tall as the button it replaces
         as-place? (fn [k] (and swapped? place (= (get ts k) (get tp k)) (or (get ts k) (< (abs (- (get-in s [:selrect k]) (get-in place [:selrect k]))) 0.6))))
+        ;; the corners of a picture are of the frame where it is: right as its component has them, and as its place says
+        as-its-place? (fn [k] (and swapped? place (= (get ts k) (get tp k)) (or (get ts k) (= (blank (get s k)) (blank (get place k))))))
         want (fn [k] (cond (and (#{:width :height} k) (as-place? k)) ::own
                            (and root? (or (margins k) (= k :width) (and (= k :height) (= :fill (:layout-item-v-sizing s))))) ::own
                            (and swapped? (margins k)) (get tp k)
+                           (and swapped? (corners k) (as-its-place? k)) (get tp k)
                            (and swapped? (contains? own-size k) (not= :fix (sizing s (if (= k :width) :layout-item-h-sizing :layout-item-v-sizing)))) ::own
                            (and swapped? (contains? own-size k)) (get tp k)
                            :else (get tm k)))
@@ -80,7 +84,7 @@
              (when (and (cfh/text-shape? s) (cfh/text-shape? m) (contains? (txt/get-diff-type (:content s) (:content m)) :text-content-attribute)
                         (not (same? :typography)) (not (same? :fill))) [:text-style ["another" "the one of its component"]])
              (when (not= (:type s) (:type m)) [:type [(:type s) (:type m)]])]
-           (for [k [:r1 :r2 :r3 :r4] :when (not (or (same? k) (contains? odd-tokens k)))] (cmp k (get s k) (get m k)))
+           (for [k [:r1 :r2 :r3 :r4] :when (not (or (same? k) (as-its-place? k) (contains? odd-tokens k)))] (cmp k (get s k) (get m k)))
            (for [axis [:width :height]
                  :let [mode (sizing s (if (= axis :width) :layout-item-h-sizing :layout-item-v-sizing))
                        from (if (and swapped? (contains? own-size axis)) place m)

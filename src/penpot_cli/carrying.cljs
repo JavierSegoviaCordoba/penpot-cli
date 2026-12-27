@@ -53,3 +53,25 @@
                 (page/settle!)
                 (p/recur (next todo) (into done (map (fn [[s _]] [(:id s) #{:layers}])) pairs) claimed))))
       done)))
+
+(defn- align-of "The alignment of all the paragraphs of a text; nil if it has several." [s]
+  (let [l (into #{} (comp (filter #(= "paragraph" (:type %))) (map #(or (:text-align %) "left"))) (tree-seq :children :children (:content s)))]
+    (when (= 1 (count l)) (first l))))
+
+(defn carry-align!
+  "Penpot does not write down that a person aligned a text of a copy, so an update gives it the alignment of its component without a word. A text goes back
+  to the one that it had when another copy of the same layer already had the one of now: the component is the same, so a person chose it."
+  [before]
+  (let [seen (into #{} (for [[_ {:keys [objects]}] (:pages-index before) [_ s] objects :when (and (cfh/text-shape? s) (:shape-ref s))] [(:shape-ref s) (align-of s)]))]
+    (p/loop [todo (seq (:pages-index before)) done {}]
+      (if-let [[page-id {old :objects}] (first todo)]
+        (let [new  (get-in (data-now) [:pages-index page-id :objects])
+              lost (when-not (identical? new old)
+                     (for [[id s] new :when (and (cfh/text-shape? s) (:shape-ref s))
+                           :let [was (align-of (get old id)) now (align-of s)] :when (and was (not= was now) (seen [(:shape-ref s) now]))] [id was]))]
+          (if (empty? lost) (p/recur (next todo) done)
+            (p/do (goto! page-id)
+                  (doseq [[id was] lost] (let [^js x (shape/shape-proxy me (file-id) page-id id)] (set! (.-align x) was)))
+                  (page/settle!)
+                  (p/recur (next todo) (into done (map (fn [[id _]] [id #{:text-style}])) lost)))))
+        done))))

@@ -48,6 +48,18 @@
   (let [lost (into {} (remove (fn [[k v]] (or (nil? v) (get-in s [:applied-tokens k])))) (select-keys tokens place-tokens))]
     (cond-> s (seq lost) (update :applied-tokens merge lost))))
 
+;; The corners of a picture are of the frame where it is, and not of the picture: another one in its place has them too.
+(def ^:private corners [:r1 :r2 :r3 :r4])
+(defn- corners-of [s] (mapv (fn [k] [(or (get s k) 0) (get-in s [:applied-tokens k])]) corners))
+(defn place-corners
+  "The corners of a copy when they are not the ones of its component, as [value token] of each one."
+  [libs s]
+  (when-let [c (component-of libs s)]
+    (let [root (ctf/get-component-root (get-in libs [(:component-file s) :data]) c)]
+      (when (and root (not= (corners-of s) (corners-of root))) (corners-of s)))))
+(defn with-corners [s given]
+  (reduce (fn [s [k [value token]]] (if token (-> s (assoc k value) (assoc-in [:applied-tokens k] token)) (-> s (assoc k value) (update :applied-tokens dissoc k)))) s (map vector corners given)))
+
 (defn out-of-place
   "The swapped pieces that an update left without what the layer of their place says, when nothing marks it as theirs: id -> {:page :own :size :tokens}, with what
   each of them has to have. `before`: the data of the file before the update."

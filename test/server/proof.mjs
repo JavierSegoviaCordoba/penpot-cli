@@ -7,6 +7,11 @@ import path from 'node:path';
 import { WebSocket } from 'undici';
 import { png } from './png.mjs';
 import { clean, does, folder, json, leave, list, offline, plain, run, runAsync } from './program.mjs';
+import { copyAlign } from './copy-align.mjs';
+import { drawingLines } from './drawing-lines.mjs';
+import { oneSideMargin } from './one-side-margin.mjs';
+import { placeCorners } from './place-corners.mjs';
+import { swapSize } from './swap-size.mjs';
 import { finish, near, proof } from './proofs.mjs';
 import { deleteProject, download, ids, layer, layers, library, more, project, revisions, saved, screens, server, who } from './server.mjs';
 
@@ -100,6 +105,8 @@ try {
     for (const l of inside) assert.equal(l.appliedTokens?.height, `size.${l.name}`, `${l.name}, ${l.height} high`);
     near((await layer(file, 'Screen')).height, 500);
   });
+
+  await oneSideMargin();
 
   await proof('a new variant has the values of the one that it copies, and the ones asked', async () => {
     const file = more;
@@ -232,6 +239,13 @@ try {
     assert.deepEqual(await margin(), [4, 'space.xs'], 'after the update');
     assert.equal((await piece()).r1, 7, 'what changed in the component reaches it');
   });
+
+  await placeCorners();
+
+  await swapSize();
+  await copyAlign();
+
+  await drawingLines();
 
   await proof('a piece drawn by hand gives its place to a copy of its component, with all that it has', async () => {
     run(['create', project, 'Lists']);

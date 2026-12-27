@@ -12,6 +12,7 @@
    [app.plugins.shape :as shape]
    [app.plugins.tokens :as tokens]
    [cuerdas.core :as str]
+   [potok.v2.core :as ptk]
    [promesa.core :as p]
    [penpot-cli.asked :as asked]
    [penpot-cli.opened :refer [no data-now goto! file-id me id-of page-with layer]]
@@ -25,6 +26,13 @@
     (when (seq own) (st/emit! (dwsl/update-layout [id] own)))
     (when (seq item) (st/emit! (dwsl/update-layout-child [id] item)))))
 
+;; The page gives the size of a token to its layer with the old engine of the browser, that takes a margin of one side for one of two when its kind is not
+;; said, and so moves its layer. What is around is laid out again with the renderer, as a person sees it.
+(defn- lay-out-around! [id]
+  (let [objects (:objects (get-in (data-now) [:pages-index (page-with id)]))]
+    (when-let [ids (seq (filter #(:layout (get objects %)) (cons id (cfh/get-parent-ids objects id))))]
+      (st/emit! (ptk/data-event :layout/update {:ids (vec ids)})))))
+
 (defn token! [id n attrs]
   (let [id (id-of id) state @st/state lib (dsh/lookup-tokens-lib state) status (dsh/lookup-tokens-status state)
         active (when (and lib status) (cfo/get-tokens-in-active-sets status lib)) attrs (tokens/expand-token-attrs attrs)
@@ -36,8 +44,10 @@
     (when-not token (no "no token " n " in the active sets"))
     (when (empty? attrs) (no "the token " n " needs the values that it gives"))
     (when-let [odd (seq (remove tokens/token-attr? attrs))] (no "a token does not give " (str/join ", " (map name odd))))
-    (doseq [l kinds :when (not (every? #(= n (get now %)) l))]
-      (st/emit! (dwta/toggle-token {:token token :attrs (set l) :shape-ids [id] :expand-with-children false})))))
+    (when-let [new (seq (remove (fn [l] (every? #(= n (get now %)) l)) kinds))]
+      (p/do (doseq [l new] (st/emit! (dwta/toggle-token {:token token :attrs (set l) :shape-ids [id] :expand-with-children false})))
+            (when (some (some-fn #{:width :height :p1 :p2 :p3 :p4 :m1 :m2 :m3 :m4 :row-gap :column-gap} #(str/starts-with? (name %) "layout-item")) (mapcat identity new))
+              (p/do (page/settle!) (lay-out-around! id)))))))
 
 (defn linked? [id e]
   (let [a (get e "action") same (fn [i] (and (= (or (get e "event") "click") (name (:event-type i))) (= (get a "type") (case (:action-type i) :navigate "navigate-to" :prev-screen "previous-screen" (name (:action-type i))))

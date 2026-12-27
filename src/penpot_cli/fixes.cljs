@@ -36,9 +36,9 @@
 (defn- drawing "The whole drawing that a line is a part of." [objects s]
   (loop [s s] (let [p (get objects (:parent-id s))] (if (= :group (:type p)) (recur p) s))))
 
-(defn- lines
-  "The lines of the drawings that a copy has at another size: Penpot changes the drawing and not its lines."
-  [file libs {:keys [objects] :as page}]
+(defn lines
+  "The lines of the drawings that a copy has at another size: Penpot changes the drawing and not its lines. `shapes`: only of those layers of the page."
+  [file libs {:keys [objects] :as page} & [shapes]]
   (let [c    (ctn/make-container page :page)
         ref  (fn [s] (try (ctf/find-ref-shape file c libs s :include-deleted? true :with-context? true) (catch :default _ nil)))
         from (memoize (fn [id] (loop [s (get objects id) n 0] (if-let [m (when (and (:shape-ref s) (< n 20)) (if (zero? n) (ref s) (or (get objects (:shape-ref s)) (some #(get-in % [:objects (:shape-ref s)]) (mapcat #(vals (get-in % [:data :pages-index])) (vals libs))))))] (recur m (inc n)) (when (pos? n) s)))))
@@ -53,7 +53,7 @@
                     (when-let [m (from (:id s))]
                       (when-let [w (line-width s m (scale (:parent-id s)))]
                         {:rule :lines :page page :shape s :of (drawing objects s) :property "line-width" :is (near (:stroke-width (first (:strokes s)))) :to w}))))
-          (vals objects))))
+          (or shapes (vals objects)))))
 
 (def ^:private property-of
   "The name of an attribute as a person says it."

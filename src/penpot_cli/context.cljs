@@ -20,7 +20,7 @@
    [penpot-cli.copies :refer [keywords layout! token! linked? reset-copies!]]
    [penpot-cli.finding :refer [find-component find-asset component-at props-of]]
    [penpot-cli.fixes :as fixes]
-   [penpot-cli.following :refer [redraw!]]
+   [penpot-cli.following :refer [redraw! thin-inside!]]
    [penpot-cli.laying-out :refer [lay-out-page!]]
    [penpot-cli.opened :refer [no names data-now goto! file-id me id-of page-with layer the-page]]
    [penpot-cli.page :as page]
@@ -60,8 +60,11 @@
          :reset (fn [ids keep] (reset-copies! ids keep))
          :layOut (fn [v] (p/let [id (the-page v) _ (goto! id)] (st/emit! (dwtp/propagate-workspace-tokens)) (p/do (page/settle!) (lay-out-page! id) (page/settle!))))
          :redraw (fn [ids] (redraw! (mapv id-of (js->clj ids))))
+         :thinInside (fn [id] (thin-inside! (id-of id)))
          :placeTokens (fn [id] (select-keys (:applied-tokens (layer (id-of id))) seen/place-tokens))
          :givePlaceTokens (fn [id given] (when (seq given) (st/emit! (dwsh/update-shapes [(id-of id)] #(seen/with-place-tokens % given) {:ignore-touched true}))) nil)
+         :placeCorners (fn [id] (seen/place-corners (:files (page/state)) (layer (id-of id))))
+         :giveCorners (fn [id given] (when (seq given) (st/emit! (dwsh/update-shapes [(id-of id)] #(seen/with-corners % given)))) nil)
          :renamed (fn [id] (contains? (:touched (layer (id-of id))) :name-group))
          :followAgain (fn [id] (let [id (id-of id) objects (:objects (get-in (data-now) [:pages-index (page-with id)])) s (get objects id)
                                      to (or (fixes/follow-again (:files (page/state)) objects s) (no (:name s) " is not made as its component, or its component is not there: swap the whole copy"))]

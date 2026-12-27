@@ -42,6 +42,13 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- A piece swapped in a board without layout came with the size of its new component: it keeps the size, the place and the edges of the one before.
+- An update gave the texts of the copies the alignment of their component, also where a person had chosen another one, which Penpot does not write down.
+- `set` with a token of a size, padding, gap or margin moved the layers around that have a margin of one side only, as a badge with 8 under it: they are laid out again as the
+  page of Penpot does.
+- `swap` keeps the corners that the place gives to a piece, as the rounded ones of a picture in a card, with their token. The new picture came out square. `check` takes them as
+  right, and not as something of its own.
+- The lines of a drawing go with its size when `swap` or `update` makes it again in a smaller or bigger place: the thin ones of a small picture were a blot. `fixes` finds the others.
 - the program that stays between commands kept its memory for an hour, also the one of an older build, that nobody calls: it ends after 15 minutes without work, and after one
   when the computer is short of memory or there is another build. `PENPOT_CLI_IDLE` as before.
 - A command whose program ends in the middle says why: that there was no memory left, how much it was using and what to do, or the error that ended it. It only said "the program

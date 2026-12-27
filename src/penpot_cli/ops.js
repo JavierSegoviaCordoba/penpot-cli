@@ -44,7 +44,7 @@ async function set(s, e) {
   if (e.constraints?.v) s.constraintsVertical = e.constraints.v;
   for (const [k, to] of Object.entries(plain)) if (!['name', 'growType', 'flipX', 'flipY'].includes(k) && e[k] !== undefined) s[to] = e[k];
   if (e.dropTokens) ctx.dropTokens(s.id, e.dropTokens);
-  for (const [name, attrs] of Object.entries(e.tokens || {})) { ctx.token(s.id, name, list(attrs)); await ctx.settle() }
+  for (const [name, attrs] of Object.entries(e.tokens || {})) { await ctx.token(s.id, name, list(attrs)); await ctx.settle() }
   if (e.layout) { ctx.layout(s.id, e.layout); await ctx.settle() }
   if (e.width !== undefined || e.height !== undefined) { await ctx.settle(); s.resize(e.width ?? s.width, e.height ?? s.height) }
   if (e.rotation !== undefined) s.rotation = e.rotation;
@@ -127,17 +127,30 @@ export const checkRemove = s => {
   return s;
 };
 
-// What was put in the old piece goes with the new one: its name, its links, that it fills its place and the tokens of its margin. The new one has another id: it is found by its place.
+// In a board without layout only the piece says where it is: Penpot gives the new one the size of its component, and it would come out of its frame.
+const placeOf = s => s.parent && !s.parent.flex && !s.parent.grid || s.layoutChild?.absolute ? { x: s.x, y: s.y, width: s.width, height: s.height, across: s.constraintsHorizontal, down: s.constraintsVertical } : null;
+async function hold(s, was) {
+  if (!was) return;
+  if (was.across) s.constraintsHorizontal = was.across;
+  if (was.down) s.constraintsVertical = was.down;
+  const other = (a, b) => Math.abs(a - b) > 0.01;
+  if (other(s.width, was.width) || other(s.height, was.height)) { s.resize(was.width, was.height); await ctx.settle() }
+  if (other(s.x, was.x) || other(s.y, was.y)) { s.x = was.x; s.y = was.y; await ctx.settle() }
+}
+
+// What was put in the old piece goes with the new one: its name, its links, that it fills its place, the tokens of its margin and the corners of its place. Its lines go with its size. The new one has another id: it is found by its place.
 async function change(s, c) {
+  const held = placeOf(s);
   const up = s.parent, at = up.children.findIndex(k => k.id === s.id), name = ctx.renamed(s.id) && s.name, links = s.interactions.map(i => ({ trigger: i.trigger, action: i.action, delay: i.delay }));
   const fills = ['horizontalSizing', 'verticalSizing'].filter(k => s.layoutChild?.[k] === 'fill');
-  const tokens = ctx.placeTokens(s.id);
+  const tokens = ctx.placeTokens(s.id), corners = ctx.placeCorners(s.id);
   s.swapComponent(c); await ctx.settle(); const now = up.children[at]; if (now?.component()?.id !== c.id) no('Penpot has not put the new component');
+  await hold(now, held);
   if (name && now.name !== name) now.name = name;
   if (!now.interactions.length) for (const l of links) now.addInteraction(l.trigger, l.action, l.delay ?? undefined);
   for (const k of fills) if (now.layoutChild && now.layoutChild[k] !== 'fill') now.layoutChild[k] = 'fill';
-  ctx.givePlaceTokens(now.id, tokens);
-  await ctx.settle(); return now;
+  ctx.givePlaceTokens(now.id, tokens); ctx.giveCorners(now.id, corners);
+  await ctx.settle(); await ctx.thinInside(now.id); return now;
 }
 
 export const operations = {
