@@ -9,7 +9,7 @@
    [app.common.types.file :as ctf]
    [app.common.uuid :as uuid]
    [clojure.string :as str]
-   [penpot-cli.values :as values]))
+   [penpot-page.values :as penpot]))
 
 (defn- near [v] (/ (js/Math.round (* 1000 v)) 1000))
 (defn- flat? "A line that is straight: one of its sides has nothing." [{:keys [width height]}] (or (< width 0.05) (< height 0.05)))
@@ -105,7 +105,7 @@
   "Colours by hand in a design that has tokens. When exactly one token has that colour it is the one. With several or
   none a person decides. The inside of a drawing is left alone: its colours are its own, also when one is by chance the one of a token."
   [tokens {:keys [objects] :as page}]
-  (let [by-color (reduce (fn [m [n t]] (if-let [c (when (= :color (:type t)) (values/value->color (:resolved-value t)))]
+  (let [by-color (reduce (fn [m [n t]] (if-let [c (when (= :color (:type t)) (penpot/value->color (:resolved-value t)))]
                                          (cond-> m (= 1 (:opacity c 1)) (update (str/upper-case (:color c)) (fnil conj (sorted-set)) n)) m)) {} tokens)]
     (when (seq by-color)
       (for [s (vals objects) :when (not (or (= uuid/zero (:id s)) (drawn (:type s)) (in-drawing? objects s))) [attr color] (paints s) :let [l (get by-color color)]]

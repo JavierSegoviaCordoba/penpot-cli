@@ -20,158 +20,10 @@
    [app.common.types.token :as ctt]
    [app.common.types.typography :as cty]
    [app.main.data.style-dictionary :as sd]
-   [app.main.data.tinycolor :as tinycolor]
    [clojure.set :as set]
    [cuerdas.core :as str]
+   [penpot-page.values :as page :refer [value->color value->shadow]]
    [promesa.core :as p]))
-
-;; --- copied from the page
-
-(defn fix-parent-sizing
-  [parent objects ids-set changes]
-
-  (let [auto-width? (ctl/auto-width? parent)
-        auto-height? (ctl/auto-height? parent)
-        grid? (ctl/grid-layout? parent)
-        col? (and (not grid?) (ctl/col? parent))
-        row? (and (not grid?) (ctl/row? parent))
-
-        all-children
-        (->> parent :shapes
-             (map (d/getf objects))
-             (map (fn [shape]
-                    (if (contains? ids-set (:id shape))
-                      (d/deep-merge shape changes)
-                      shape)))
-             (remove ctl/position-absolute?))]
-
-    (cond-> parent
-      ;; Grid layout and parent is hug if any children is fill on that axis
-      ;; change parent to fixed
-      (and grid? auto-width? (some ctl/fill-width? all-children))
-      (assoc :layout-item-h-sizing :fix)
-
-      (and grid? auto-height? (some ctl/fill-height? all-children))
-      (assoc :layout-item-v-sizing :fix)
-
-      ;; Col layout and parent is hug-width if all children are fill-width
-      ;; change parent to fixed
-      (and col? auto-width? (every? ctl/fill-width? all-children))
-      (assoc :layout-item-h-sizing :fix)
-
-      ;; Col layout and parent is hug-height if any children is fill-height
-      ;; change parent to fixed
-      (and col? auto-height? (some ctl/fill-height? all-children))
-      (assoc :layout-item-v-sizing :fix)
-
-      ;; Row layout and parent is hug-width if any children is fill-width
-      ;; change parent to fixed
-      (and row? auto-width? (some ctl/fill-width? all-children))
-      (assoc :layout-item-h-sizing :fix)
-
-      ;; Row layout and parent is hug-height if all children are fill-height
-      ;; change parent to fixed
-      (and row? auto-height? (every? ctl/fill-height? all-children))
-      (assoc :layout-item-v-sizing :fix))))
-
-(defn update-shape-layout
-  "Patch the layout attributes of `shape` with `changes`. A padding always
-  keeps its four sides: after patching, a missing or nil side becomes 0."
-  [shape changes]
-  (let [shape (d/patch-object shape changes)]
-    (cond-> shape
-      (map? (:layout-padding shape))
-      (update :layout-padding #(merge {:p1 0 :p2 0 :p3 0 :p4 0}
-                                      (d/without-nils %))))))
-
-(def ^:private stroke-style-attrs
-  [:stroke-style
-   :stroke-alignment
-   :stroke-width
-   :stroke-dash
-   :stroke-gap
-   :stroke-width-top
-   :stroke-width-right
-   :stroke-width-bottom
-   :stroke-width-left
-   :stroke-cap-start
-   :stroke-cap-end
-   :hidden])
-
-(defn- build-stroke-style-attrs
-  [stroke]
-  (let [attrs (select-keys stroke stroke-style-attrs)]
-    (cond-> attrs
-      (not (contains? attrs :stroke-width))
-      (assoc :stroke-width 1)
-
-      (not (contains? attrs :stroke-style))
-      (assoc :stroke-style :solid)
-
-      (not (contains? attrs :stroke-alignment))
-      (assoc :stroke-alignment :inner)
-
-      :always
-      (d/without-nils))))
-
-(defn update-shape-stroke-color
-  "Given a shape, update color attributes on the stroke on the specified
-  `position`; if no stroke is found a new empty stroke is created."
-  [shape position color]
-  (update shape :strokes
-          (fn [strokes]
-            (let [stroke (if (nil? strokes)
-                           (build-stroke-style-attrs nil)
-                           (build-stroke-style-attrs (get strokes position)))
-                  stroke (cond-> (build-stroke-style-attrs stroke)
-                           (contains? color :color)
-                           (assoc :stroke-color (:color color))
-
-                           (contains? color :ref-id)
-                           (assoc :stroke-color-ref-id (:ref-id color))
-
-                           (contains? color :ref-file)
-                           (assoc :stroke-color-ref-file (:ref-file color))
-
-                           (contains? color :gradient)
-                           (assoc :stroke-color-gradient (:gradient color))
-
-                           (contains? color :opacity)
-                           (assoc :stroke-opacity (:opacity color))
-
-                           (contains? color :image)
-                           (assoc :stroke-image (:image color))
-
-                           :always
-                           (d/without-nils))]
-              (if (nil? strokes)
-                [stroke]
-                (assoc strokes position stroke))))))
-
-(defn value->color
-  "Transform a token color value into penpot color data structure"
-  [color]
-  (when-let [tc (tinycolor/valid-color color)]
-    (let [hex (tinycolor/->hex-string tc)
-          opacity (tinycolor/alpha tc)]
-      {:color hex :opacity opacity})))
-
-(defn value->shadow
-  "Transform a token shadow value into penpot shadow data structure"
-  [value]
-  (mapv (fn [{:keys [offset-x offset-y blur spread color inset]}]
-          {:id (random-uuid)
-           :hidden false
-           :offset-x offset-x
-           :offset-y offset-y
-           :blur (cond-> blur (number? blur) (max 0))
-           :color (value->color color)
-           :spread spread
-           :style
-           (case inset
-             true :inner-shadow
-             :drop-shadow)})
-        value))
 
 ;; --- one step
 
@@ -183,7 +35,7 @@
      (-> st (assoc :objects (pcb/lookup-objects changes)) (update :redo into (:redo-changes changes))))))
 
 (defn set-layout [st id changes opts]
-  (step st [id] #(update-shape-layout % changes)
+  (step st [id] #(page/update-shape-layout % changes)
         (cond-> opts (seq (:layout-padding changes)) (assoc :changed-sub-attr (set (keys (:layout-padding changes)))))))
 
 (defn set-layout-child [{:keys [objects] :as st} id attrs opts]
@@ -191,7 +43,7 @@
                  (cond-> opts (seq (:layout-item-margin attrs)) (assoc :changed-sub-attr (set (keys (:layout-item-margin attrs))))))
         st (step st (get-in objects [id :shapes]) (partial ctl/fix-child-sizing objects attrs) opts)]
     (step st [(get-in objects [id :parent-id])]
-          (fn [parent objects] (cond-> (fix-parent-sizing parent objects #{id} attrs) (ctl/grid-layout? parent) (ctl/assign-cells objects)))
+          (fn [parent objects] (cond-> (page/fix-parent-sizing parent objects #{id} attrs) (ctl/grid-layout? parent) (ctl/assign-cells objects)))
           (merge opts {:with-objects? true}))))
 
 (defn set-size [st id {:keys [width height touch?]}]
@@ -277,7 +129,7 @@
                    (if (cfh/text-shape? shape)
                      (fn [s] (-> s (dissoc :fills) (d/update-when :content #(txt/transform-nodes (some-fn txt/is-text-node? txt/is-paragraph-node?) put %))))
                      put)) opts)
-      (has? #{:stroke-color}) (step [id] #(update-shape-stroke-color % 0 (value->color value)) (assoc opts :changed-sub-attr [:stroke-color]))
+      (has? #{:stroke-color}) (step [id] #(page/update-shape-stroke-color % 0 (value->color value)) (assoc opts :changed-sub-attr [:stroke-color]))
       (has? ctt/border-radius-keys) (step [id] #(ctsr/set-radius-for-corners % (set/intersection attrs ctt/border-radius-keys) pos) (assoc opts :attrs ctt/border-radius-keys))
       (has? ctt/stroke-width-keys)
       (step [id] (fn [s] (let [side (stroke/materialize-stroke-side-widths (first (:strokes s)) (set/intersection attrs ctt/stroke-width-keys) pos)]

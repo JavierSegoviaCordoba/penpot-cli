@@ -17,21 +17,17 @@
    [app.common.logic.shapes :as cls]
    [app.common.render-wasm.api.select :as wselect]
    [app.common.render-wasm.helpers :as h]
-   [app.common.render-wasm.mem :as mem]
-   [app.common.render-wasm.mem.heap32 :as mem.h32]
    [app.common.render-wasm.serialize-shape :as serialize-shape]
-   [app.common.render-wasm.serializers :as sr]
    [app.common.render-wasm.wasm :as rw]
    [app.common.types.modifiers :as ctm]
    [app.common.types.shape.layout :as ctl]
-   [app.common.types.text :as txt]
    [app.common.uuid :as uuid]
    [app.wasm :as wasm]
    [app.wasm.text :as text]
-   [cuerdas.core :as str]
    [penpot-cli.server :as server]
    [penpot-page.grid :as grid]
    [penpot-page.modifiers :as hm]
+   [penpot-page.render :as render]
    [promesa.core :as p]
    [shadow.esm :refer [dynamic-import]]))
 
@@ -105,11 +101,11 @@
 (defonce loaded (atom {}))
 
 (defn in-tree-order
-  "The layers of `objects` as Penpot's page puts them in the renderer (`set-objects` of render_wasm/api.cljs): from the root, each layer before its children,
+  "The layers of `objects` as Penpot's page puts them in the renderer (`shapes-in-tree-order`): from the root, each layer before its children,
   the children in the order of their parent. The order of the map is not used: it comes from the ids, and a board that is made for a picture has a random
   one. What no root reaches goes last, by id."
   [objects]
-  (let [seen (into [] (keep #(get objects %)) (cfh/get-children-ids-with-self objects uuid/zero))
+  (let [seen (render/shapes-in-tree-order objects)
         in   (into #{} (map :id) seen)]
     (into seen (sort-by (comp str :id) (remove #(in (:id %)) (vals objects))))))
 
@@ -125,55 +121,6 @@
          (put-shapes! (in-tree-order objects))
          (swap! loaded assoc :size size)))
      (swap! loaded assoc :page-id page-id :objects objects))))
-
-(defn text-dimensions [id]
-  (wselect/use-shape id)
-  (let [ptr (h/call rw/internal-module "_get_text_dimensions")]
-    (when-not (zero? ptr)
-      (let [o (mem/->offset-32 ptr) f (mem/get-heap-f32)
-            r {:width (aget f o) :height (aget f (+ o 1))}]
-        (mem/free)
-        r))))
-
-;; `calculate-position-data` of frontend/src/app/render_wasm/api.cljs: where each run of text is drawn.
-(defn position-data [{:keys [id content]}]
-  (wselect/use-shape id)
-  (let [o (mem/->offset-32 (h/call rw/internal-module "_calculate_position_data"))
-        f (mem/get-heap-f32) u (mem/get-heap-u32) n (aget u o)
-        rows (into [] (map (fn [i] (let [b (+ o 1 (* i 9)) uu #(aget u (+ b %)) ff #(aget f (+ b %))]
-                                     {:paragraph (uu 0) :span (uu 1) :start (uu 2) :end (uu 3) :x (ff 4) :y (ff 5) :width (ff 6) :height (ff 7) :direction (uu 8)})))
-                   (range n))]
-    (mem/free)
-    (into []
-          (keep (fn [{:keys [paragraph span start end x y width height direction]}]
-                  (let [e (-> content :children (get 0) :children (get paragraph) :children (get span))]
-                    (when (:text e)
-                      (d/patch-object
-                       (txt/get-default-text-attrs)
-                       (d/without-nils
-                        {:x x :y (+ y height) :width width :height height
-                         :direction (case direction 0 "rtl" 1 "ltr" "ltr")
-                         :font-id (:font-id e) :font-family (:font-family e) :font-size (str (:font-size e) "px") :font-weight (:font-weight e)
-                         :text-transform (:text-transform e) :text-decoration (:text-decoration e) :letter-spacing (str (:letter-spacing e) "px")
-                         :font-style (:font-style e) :fills (:fills e) :text (subs (:text e) start end)}))))))
-          rows)))
-
-;; `propagate-modifiers` of frontend/src/app/render_wasm/api.cljs, with the pixel grid on as in a new workspace.
-(defn- propagate [entries snap?]
-  (let [offset (mem/alloc->offset-32 (mem/get-alloc-size entries 44)) f (mem/get-heap-f32) u (mem/get-heap-u32)]
-    (reduce (fn [o [id {:keys [transform kind]}]]
-              (-> o (mem.h32/write-uuid u id) (mem.h32/write-matrix f transform)
-                  (mem.h32/write-u32 u (sr/translate-transform-entry-kind kind))))
-            offset entries)
-    (let [o (mem/->offset-32 (h/call rw/internal-module "_propagate_modifiers" (if snap? 1 0)))
-          f (mem/get-heap-f32) u (mem/get-heap-u32) n (aget u o)
-          r (into [] (map (fn [i]
-                            (let [b (+ o 1 (* i 10))]
-                              [(uuid/from-unsigned-parts (aget u b) (aget u (+ b 1)) (aget u (+ b 2)) (aget u (+ b 3)))
-                               (gmt/matrix (aget f (+ b 4)) (aget f (+ b 5)) (aget f (+ b 6)) (aget f (+ b 7)) (aget f (+ b 8)) (aget f (+ b 9)))])))
-                  (range n))]
-      (mem/free)
-      r)))
 
 ;; `apply-wasm-modifiers` and `update-shapes` of the workspace, for size and position only.
 (defn- moves?
@@ -231,7 +178,7 @@
 (defn apply-modifiers
   "Returns [objects redo-changes] of a page after laying it out again."
   [page-id objects modif-tree & {:keys [touch? raw?]}]
-  (let [all        (when (seq modif-tree) (propagate (hm/parse-geometry-modifiers modif-tree) (not raw?)))
+  (let [all        (when (seq modif-tree) (render/propagate-modifiers (hm/parse-geometry-modifiers modif-tree) (not raw?) nil))
         transforms (into {} (filter #(moves? objects %)) all)
         transform  (hm/cached-transform transforms)
         ;; The page also writes the layers that stay where they are: that assigns again the cells of the grids laid out.
@@ -268,7 +215,7 @@
         (keep (fn [id]
                 (let [{:keys [selrect points grow-type] :as shape} (get objects id)]
                   (when (auto-grow? shape)
-                    (when-let [size (text-dimensions id)]
+                    (when-let [size (render/get-text-dimensions id)]
                       (let [child? (ctl/any-layout-immediate-child? objects shape)
                             w (if (or (= :auto-height grow-type) (and child? (ctl/fill-width? shape))) (:width selrect) (:width size))
                             hh (if (and child? (ctl/fill-height? shape)) (:height selrect) (:height size))]
@@ -282,7 +229,7 @@
   "Auto-grow texts whose stored size is not the measured one, the check of the page when it opens."
   [objects tolerance]
   (into [] (comp (filter auto-grow?)
-                 (filter (fn [{:keys [id] :as s}] (when-let [{:keys [width height]} (text-dimensions id)] (gsht/text-size-drifted? s width height tolerance))))
+                 (filter (fn [{:keys [id] :as s}] (when-let [{:keys [width height]} (render/get-text-dimensions id)] (gsht/text-size-drifted? s width height tolerance))))
                  (map :id))
         (vals objects)))
 

@@ -1,4 +1,4 @@
-// The tests that need no server: the command line and the program. `npm run test:server` has the ones that write.
+// The tests that need no server: the command line, the program and the scripts. `npm run test:server` has the ones that write.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,6 +16,6 @@ try {
   await bring();
   if (!fs.existsSync(built) || fs.statSync(built).mtimeMs < newest(path.join(root, 'src'))) execFileSync(process.execPath, [path.join(import.meta.dirname, 'build.mjs')], { stdio: 'inherit' });
   shadow('release', 'unit');
-  const right = [run(['--test', 'test/cli/*.test.mjs']), run(['build/unit/unit.js'], { PENPOT_CLI_HISTORY: history })];
+  const right = [run(['--test', 'test/scripts/*.test.mjs', 'test/cli/*.test.mjs']), run(['build/unit/unit.js'], { PENPOT_CLI_HISTORY: history })];
   process.exitCode = right.every(Boolean) ? 0 : 1;
 } finally { fs.rmSync(history, { recursive: true, force: true }); }

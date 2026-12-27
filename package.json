@@ -13,6 +13,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "changes": "node scripts/changes.mjs",
     "test": "node scripts/test.mjs",
     "test:server": "node test/server/proof.mjs"
   },

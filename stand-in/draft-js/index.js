@@ -25,3 +25,5 @@ export function setInlineStyleOverride() { throw new Error("no screen"); }
 export function selectionEquals() { throw new Error("no screen"); }
 export function convertFromRaw() { throw new Error('no screen'); }
 export function convertToRaw() { throw new Error('no screen'); }
+export function Editor() { throw new Error('no screen'); }
+export function EditorBlock() { throw new Error('no screen'); }

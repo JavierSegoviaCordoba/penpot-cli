@@ -25,6 +25,8 @@ Nothing here is a release yet: the repository has no tags.
 - `fixes` finds, and `fix` mends, three more faults: a piece of a copy that follows a layer that its component does not have anymore (it said nothing of it, and no update reached
   that piece), a drawing painted out of its box, and a copy that lost the token of its component and kept its value. A piece that is not made as its component is only said.
 - The operation `follow-again`: a piece of a copy follows its component again, and keeps all that it has.
+- `npm run changes`: looks for a newer Penpot and says what it changes in what this program takes from it: the functions copied as they are, the ones done by hand here, the
+  ones called by name, the commands of the server, the renderer, the libraries and the stand-ins. See `skills/penpot-update`.
 
 ### Fixed
 

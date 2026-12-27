@@ -1,7 +1,7 @@
 # Working on penpot-cli
 
 A command line program that reads and changes Penpot files with Penpot's own code. To **use** it, read the skill [`penpot-cli`](skills/penpot-cli/SKILL.md);
-this page is for changing it.
+this page is for changing it. To go to a newer Penpot, read the skill [`penpot-update`](skills/penpot-update/SKILL.md).
 
 ## Build and test
 
@@ -12,6 +12,7 @@ npm install
 npm run build        # what it takes from Penpot, the compiled source and the renderer, into build/
 npm test             # needs no server
 npm run test:server  # makes a project of its own in the server of `login`, tries every kind of write there and deletes it
+npm run changes      # looks for a newer Penpot and says what it changes in what is taken from it; it changes nothing
 ```
 
 `npm test` builds the program again when its source is newer. Run `test:server` only against a Penpot of your own.
@@ -24,9 +25,10 @@ npm run test:server  # makes a project of its own in the server of `login`, trie
 | `cli/extensions/` | The extensions: where they come from, how they are checked, their rules, commands and data |
 | `src/penpot_cli/` | The program, in ClojureScript: it opens a file as the page of Penpot does, works out the changes and saves them |
 | `src/penpot_cli/ops.js` | The operations of `do` |
-| `scripts/` | The build, the tests, and `vendor.mjs`, that brings Penpot |
+| `scripts/` | The build, the tests, `vendor.mjs`, that brings Penpot, and `changes.mjs`, that says what a newer one changes |
+| `scripts/penpot/` | What is taken from Penpot: the versions (`pins.mjs`), the functions copied as they are (`pieces.mjs`) and the ones done again by hand here (`adapted.mjs`) |
 | `stand-in/` | Empty packages in the place of what the page needs and the program does not |
-| `test/unit/`, `test/cli/`, `test/server/` | The program, the command line, and a real server |
+| `test/unit/`, `test/cli/`, `test/scripts/`, `test/server/` | The program, the command line, the scripts, and a real server |
 | `test/fixtures/design/` | A small invented design, read with `--design` |
 
 Each file begins with a comment that says what it is for. A new test of the program is also added to `test/unit/penpot_cli/unit.cljs`.
@@ -45,5 +47,7 @@ Each file begins with a comment that says what it is for. A new test of the prog
 9. Everything in English, with LF at the end of the lines. See [.editorconfig](.editorconfig).
 10. Small files, one thing in each: people review them. Never a file of a thousand lines. A test may be longer, but what
     can be reused goes in a file of its own.
+11. Penpot's code is taken as it is, by `scripts/vendor.mjs`, and never copied into this repository. What has to be done again here, because there it needs a
+    browser or a server, is declared in `scripts/penpot/adapted.mjs` with its original, so that `npm run changes` watches it.
 
 With a change that is seen from outside, update its page in [docs](docs), the skill if it teaches that, and [CHANGELOG.md](CHANGELOG.md).

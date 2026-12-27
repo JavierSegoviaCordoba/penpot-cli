@@ -135,6 +135,7 @@ file validation on, macOS and Linux.
 ## Work on it
 
 `npm test` needs no server. `npm run test:server` makes a project of its own in the server of `login`, tries every kind of write there and deletes it
-(`PENPOT_CLI_PROOF_NAME` changes the start of that project's name). [CHANGELOG](CHANGELOG.md).
+(`PENPOT_CLI_PROOF_NAME` changes the start of that project's name). `npm run changes` says what a newer Penpot changes in what this program takes from it, and
+[`skills/penpot-update`](skills/penpot-update/SKILL.md) how to go to it. [CHANGELOG](CHANGELOG.md).
 
 [MPL 2.0](LICENSE.txt). What comes from Penpot and from others is in [NOTICE](NOTICE).

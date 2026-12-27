@@ -2,7 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { bring, penpot, vendor } from './vendor.mjs';
+import { penpot } from './penpot/pins.mjs';
+import { bring, vendor } from './vendor.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 export const shadow = (...args) => execFileSync(process.execPath, [path.join(root, 'node_modules', 'shadow-cljs', 'cli', 'runner.js'), ...args], { cwd: root, stdio: 'inherit' });
