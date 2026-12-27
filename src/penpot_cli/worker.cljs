@@ -57,6 +57,7 @@
    [penpot-cli.files :as files]
    [penpot-cli.fixes :as fixes]
    [penpot-cli.guard :as guard]
+   [penpot-cli.kept :as kept]
    [penpot-cli.page :as page]
    [penpot-cli.values :as values]
    [penpot-cli.verify :as verify]
@@ -314,13 +315,29 @@
           s      {:names @names :ids (into #{} (keep #(try (id-of %) (catch :default _ nil))) (cons (:id e) (:ids e)))}]
     (-> acc (update :asked #(merge-with into % (asked/asked-of before (data-now) e redo s))) (update :declared #(merge-with into % (asked/declared-of s before redo))))))
 
+;; --- the tokens that the operations ask for are there after the last one (kept.cljs)
+
+(defn- place-of "The objects of the page of a layer, or nil without it." [id] (some (fn [{:keys [objects]}] (when (contains? objects id) objects)) (vals (:pages-index (data-now)))))
+(defn- tokens-of "nil if the layer is not there." [id] (when-let [objects (place-of id)] (or (:applied-tokens (get objects id)) {})))
+(defn- still-asked [asked {:keys [tokens] :as e}]
+  (let [named   (into #{} (keep #(try (id-of %) (catch :default _ nil))) (concat [(:id e) (:as e)] (:ids e)))
+        inside? (fn [id] (boolean (some named (when-let [objects (place-of id)] (cfh/get-parent-ids objects id)))))
+        given   (into {} (for [[n attrs] tokens a (tokens/expand-token-attrs (if (coll? attrs) attrs [attrs]))] [a (whole-key n)]))]
+    (kept/after asked e {:named named :inside? inside? :tokens-of tokens-of :given given})))
+(defn- keep-tokens! "Puts back the ones that Penpot took off without being asked, and it is an error if they do not stay." [asked]
+  (p/loop [l (seq (kept/lost asked tokens-of))]
+    (if l
+      (let [[[id attr] token] (first l)] (p/do (goto! (page-with id)) (token! id token [(name attr)]) (page/settle!) (p/recur (next l))))
+      (when-let [[[id attr] token] (first (kept/lost asked tokens-of))]
+        (no "the token " token " does not stay in the " (name attr) " of " (:name (layer id)) ": another operation takes it off")))))
+
 (defn- beat! "Says that this process is there, and in what." [step] (when (and (.-send js/process) (.-connected js/process)) (.send js/process #js {:beat true :step step})))
 
 (defn- run-ops! [ops]
-  (p/loop [acc {:asked {} :declared {}} i 1 l (seq ops)]
-    (if-not l acc
+  (p/loop [acc {:asked {} :declared {}} i 1 l (seq ops) wanted {}]
+    (if-not l (p/do (keep-tokens! wanted) (drain!) acc)
             (p/let [_ (beat! (str "operation " i " of " (count ops) " (" (:op (first l)) ")"))
-                    acc (p/catch (p/do (run-op! acc (first l))) (fn [e] (throw (ex-info (str "operation " i " (" (:op (first l)) "): " (or (ex-message e) e)) {} e))))] (p/recur acc (inc i) (next l))))))
+                    acc (p/catch (p/do (run-op! acc (first l))) (fn [e] (throw (ex-info (str "operation " i " (" (:op (first l)) "): " (or (ex-message e) e)) {} e))))] (p/recur acc (inc i) (next l) (still-asked wanted (first l)))))))
 
 (defn- run-script! "A script as the ones of the plugins: `penpot`, `storage`, `wait(ms)`, `layer(id)`, `open(page)`." [{:keys [code]}]
   (p/let [before (data-now) n (count (:commits @done)) a @the-api

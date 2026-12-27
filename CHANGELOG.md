@@ -28,6 +28,8 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- `do` keeps the tokens that it was asked for until its last operation. Penpot took the token of a size off when a later operation laid its board out again or combined it in
+  variants, and nothing said it. They are put back, and it is an error if one does not stay. What an operation takes off on purpose stays off.
 - `undo` puts back what a plugin keeps in the file, key by key. Before, it only could with the data of a layer.
 - `update` left some swapped pieces as their component is and not as their place says: a hidden icon was seen again, and another one lost its width. They have again what
   the layer of their place says, and a write that shows a hidden swapped piece without being asked is refused.

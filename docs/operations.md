@@ -50,7 +50,7 @@ Values of `set`:
   `backgroundBlur`
 - text: `text`, `runs` `[{"text": "Total", "fontWeight": "700"}]`, `growType`, `fontFamily`, `fontWeight`, `fontStyle`, `fontSize`, `lineHeight`,
   `letterSpacing`, `textTransform`, `textDecoration`, `align`, `verticalAlign`, `direction`
-- tokens: `tokens` `{"color.primary": ["fill"]}`, `drop-tokens` `["fill"]`
+- tokens: `tokens` `{"color.primary": ["fill"]}`, `drop-tokens` `["fill"]`. The ones asked for are there after the last operation, or it is an error
 - `layout`: the attributes that Penpot calls `layout-...`: `{"layout-gap": {"row-gap": 8}, "layout-item-h-sizing": "fill"}`
 
 ## Components

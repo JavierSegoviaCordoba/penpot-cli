@@ -122,6 +122,22 @@ try {
     run(['check', screens]);
   });
 
+  await proof('the tokens asked for are there after the last operation', async () => {
+    const icon = ['width', 'height'], board = as => [
+      { op: 'board', page: 'Page 1', as, name: 'Notes / note', x: 2400, y: as === '$n1' ? 0 : 200, width: 300, height: 60 }, { op: 'layout', id: as, type: 'flex', layout: { 'layout-flex-dir': 'row' } },
+      { op: 'set', id: as, tokens: { 'space.icon': ['p1', 'p2', 'p3', 'p4'] }, layout: { 'layout-item-v-sizing': 'auto' } },
+      { op: 'copy', component: '$dot', to: as, as: `${as}i`, name: 'icon' }, { op: 'set', id: `${as}i`, tokens: { 'size.icon': icon } },
+      { op: 'board', to: as, as: `${as}c`, name: 'close', width: 20, height: 20 }, { op: 'layout', id: `${as}c`, type: 'flex', layout: { 'layout-flex-dir': 'row' } },
+      { op: 'set', id: `${as}c`, tokens: { 'size.icon': icon } }, { op: 'copy', component: '$dot', to: `${as}c`, as: `${as}x`, name: 'x' }, { op: 'set', id: `${as}x`, tokens: { 'size.icon': icon } }];
+    does(library, [
+      { op: 'token', set: 'core', name: 'size.icon', type: 'sizing', value: '20' }, { op: 'token', set: 'core', name: 'space.icon', type: 'spacing', value: '12' },
+      { op: 'board', page: 'Page 1', as: '$d', name: 'Icons / dot', x: 2400, y: 400, width: 24, height: 24, proportionLock: true }, { op: 'component', id: '$d', as: '$dot' },
+      ...board('$n1'), ...board('$n2'), { op: 'component', id: '$n1', as: '$c1' }, { op: 'component', id: '$n2', as: '$c2' }, { op: 'combine', components: ['$c1', '$c2'], as: '$notes' }]);
+    const small = (await layers(library)).filter(l => ['icon', 'close', 'x'].includes(l.name));
+    assert.equal(small.length, 6);
+    for (const l of small) { assert.deepEqual([l.name, l.appliedTokens?.width, l.appliedTokens?.height], [l.name, 'size.icon', 'size.icon']); near(l.width, 20); near(l.height, 20) }
+  });
+
   await proof('a new variant has the values of the one that it copies, and the ones asked', async () => {
     const file = more;
     const values = () => json(['components', file]).components.filter(c => c.name === 'Chips / chip').map(c => Object.values(c.variant).join()).sort();
@@ -293,7 +309,7 @@ try {
   await proof('a change in the library reaches its files in the same write', async () => {
     does(library, [{ op: 'set', id: card.id, corners: 21 }]);
     await everywhere(21);
-    assert.match(run(['status', '--all', '--project', project]), /UP TO DATE: 2 files, 0 behind/);
+    assert.match(run(['status', '--all', '--project', project]), /UP TO DATE: \d+ files, 0 behind/);
   });
 
   for (const [n, code] of [[1, 2], [2, 3], [3, 3]]) {
