@@ -1,0 +1,56 @@
+{
+  extends: [
+    'github>JavierSegoviaCordoba/renovate//renovate.json5',
+  ],
+  // The packages of npm and of shadow-cljs.edn have the versions that Penpot asks for: they only change with it, by `npm run pins`
+  enabledManagers: [
+    'custom.regex',
+    'github-actions',
+  ],
+  customManagers: [
+    {
+      customType: 'regex',
+      description: 'The version of Penpot. The rest of what is pinned is written by .github/workflows/penpot-update.yaml',
+      managerFilePatterns: [
+        '/^scripts/penpot/pins\\.mjs$/',
+      ],
+      matchStrings: [
+        "export const penpot = \\{ version: '(?<currentValue>[^']+)'",
+      ],
+      // The image, and not the tag of git: without it there is no renderer, and no Penpot to prove it with
+      datasourceTemplate: 'docker',
+      depNameTemplate: 'penpot',
+      packageNameTemplate: 'penpotapp/exporter',
+      versioningTemplate: 'semver',
+    },
+  ],
+  packageRules: [
+    {
+      matchPackageNames: [
+        'penpotapp/exporter',
+      ],
+      allowedVersions: '/^\\d+\\.\\d+\\.\\d+$/',
+      // Green is not enough: the summary of the pull request says what a person has to read
+      automerge: false,
+      changelogUrl: 'https://github.com/penpot/penpot/releases',
+      groupName: 'Penpot',
+      minimumReleaseAge: '1 day',
+      pinDigests: false,
+      separateMajorMinor: false,
+    },
+    {
+      // The versions of Node that the workflows ask for are the one of AGENTS.md
+      matchManagers: [
+        'github-actions',
+      ],
+      matchDepNames: [
+        'node',
+      ],
+      enabled: false,
+    },
+  ],
+  // The commit of `npm run pins` does not make the branch one of a person
+  gitIgnoredAuthors: [
+    'action@github.com',
+  ],
+}
