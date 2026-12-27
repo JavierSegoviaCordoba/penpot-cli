@@ -122,6 +122,11 @@ When the design cannot carry the marks, a JSON file named by `PENPOT_CLI_RULES` 
 | `PENPOT_CLI_MB` | the size where a big save is cut, in MB; see [jobs](docs/jobs.md#big-files) |
 | `PENPOT_CLI_IDLE` | minutes without work before the program that stays in memory ends; `penpot-cli stop` ends it now |
 
+## For AI agents
+
+[`skills/penpot-cli`](skills/penpot-cli/SKILL.md) is a plain [Agent Skill](https://agentskills.io) about using the program and making its extensions, that people
+can read as a guide too. Copy or link its folder where your agent reads its skills. [AGENTS.md](AGENTS.md) is for changing this project.
+
 ## What has not been tried
 
 It was made on Windows, against a Penpot of its own in Docker. Not tried: Penpot's own cloud (design.penpot.app), a server with other limits or with

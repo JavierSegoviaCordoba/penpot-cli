@@ -1,0 +1,47 @@
+# Working on penpot-cli
+
+A command line program that reads and changes Penpot files with Penpot's own code. To **use** it, read the skill [`penpot-cli`](skills/penpot-cli/SKILL.md);
+this page is for changing it.
+
+## Build and test
+
+It needs Node 24, Java 21 and git.
+
+```sh
+npm install
+npm run build        # what it takes from Penpot, the compiled source and the renderer, into build/
+npm test             # needs no server
+npm run test:server  # makes a project of its own in the server of `login`, tries every kind of write there and deletes it
+```
+
+`npm test` builds the program again when its source is newer. Run `test:server` only against a Penpot of your own.
+
+## Structure
+
+| Folder | |
+|---|---|
+| `cli/` | What a person sees: the commands and their options (`commands.mjs`), names of files and layers, the account, what is printed |
+| `cli/extensions/` | The extensions: where they come from, how they are checked, their rules, commands and data |
+| `src/penpot_cli/` | The program, in ClojureScript: it opens a file as the page of Penpot does, works out the changes and saves them |
+| `src/penpot_cli/ops.js` | The operations of `do` |
+| `scripts/` | The build, the tests, and `vendor.mjs`, that brings Penpot |
+| `stand-in/` | Empty packages in the place of what the page needs and the program does not |
+| `test/unit/`, `test/cli/`, `test/server/` | The program, the command line, and a real server |
+| `test/fixtures/design/` | A small invented design, read with `--design` |
+
+Each file begins with a comment that says what it is for. A new test of the program is also added to `test/unit/penpot_cli/unit.cljs`.
+
+## Rules
+
+1. **All or nothing.** A write is worked out whole, saved, read back and, if it is not what was worked out, put back. There is one door to write: `write.cljs`.
+2. **Never in silence.** What Penpot does not take, drops or changes by itself is an error that says the layer and what to do. A command ends or fails with
+   its reason: it never hangs.
+3. **Refuse what nobody asked for.** A text, a token or a layer that would change without being in the command goes through the guard, `guard.cljs`.
+4. **An automatic fix has one right answer and loses nothing.** If not, it is `ASK` or it is for a person.
+5. **No plugin inside.** What a Penpot plugin keeps in a file is known only by its [extension](docs/extensions.md).
+6. **No project inside.** No name, id or size of a design; examples and test data are invented, and so are the ids: do not paste the ones of a real file.
+7. **For people and for programs.** Each answer has its `--json` and its exit code. A program is never asked anything.
+8. A fault is mended with a test that failed before.
+9. Everything in English, with LF at the end of the lines. See [.editorconfig](.editorconfig).
+
+With a change that is seen from outside, update its page in [docs](docs), the skill if it teaches that, and [CHANGELOG.md](CHANGELOG.md).
