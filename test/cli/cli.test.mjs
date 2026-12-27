@@ -23,6 +23,7 @@ test('every command has its help', () => {
   assert.match(run('fix', '--help').stdout, /--only <ids>[^\n]*ASK/);
   assert.match(run('fix', '--help').stdout, /--design <folder>/);
   assert.match(run('fixes', '--help').stdout, /--out <folder>/);
+  assert.match(run('diff', '--help').stdout, /--from <version>/);
   for (const name of ['files', 'find', 'tree', 'layer', 'components', 'tokens', 'check', 'picture', 'fixes', 'fix', 'tag']) assert.match(run(name, '--help').stdout, /--design <folder>/, `${name} has no --design`);
 });
 
@@ -32,6 +33,25 @@ test('what is not clear is refused with exit code 1', () => {
     assert.equal(status, 1);
     assert.match(stderr, why);
   }
+});
+
+test('`diff` says what looks different, file by file, and its exit code', async t => {
+  await assert.rejects(commands.diff.run({}, ['Shop/Screens']), /--from "name of a version"/);
+  const lines = said(t), errors = [];
+  t.mock.method(console, 'error', text => errors.push(text));
+  const since = { id: 'v1', label: 'before', at: '2027-01-01T10:00:00.000Z' }, asked = [];
+  const board = { is: 'changed', page: 'Page 1', name: 'Checkout', id: 'b1', pixels: 12, share: 0.0123, most: 40, box: [1, 2, 3, 4], before: 'before.png', after: 'after.png', layers: [{ id: 'l1', name: 'Total', what: ['content'] }] };
+  const answer = (...changed) => ({ files: [{ file: 'Screens', since, boards: 3, changed }], boards: 3, painted: 2, changed: changed.length, equal: 3 - changed.length, seconds: 1 });
+  const diff = (r, more) => commands.diff.run({ from: 'before', ask: async request => { asked.push(request); return r; }, names: { files: async list => list.map(name => `id of ${name}`) }, ...more }, ['Shop/Screens']);
+  assert.equal(await diff(answer()), 0);
+  assert.match(lines.splice(0).join('\n'), /0 of 3 boards look different since "before"[^]*0 different, 3 equal \(1 of them not painted/);
+  assert.equal(await diff(answer(board)), 5);
+  assert.match(lines.splice(0).join('\n'), /changed Page 1 > Checkout \(b1\): 12 pixels, 1\.2 %, by 40 of 255 at most, in 3x4 at 1,2\n +Total \(l1\): content\n +before\.png\n +after\.png/);
+  assert.equal(await diff({ ...answer(board), failed: [{ file: 'id of Shop/Screens', why: 'no memory' }] }), 6);
+  assert.match(errors.join('\n'), /Shop\/Screens: no memory/);
+  assert.equal(await diff(answer(board), { json: true }), 5);
+  assert.equal(JSON.parse(lines.at(-1)).files[0].changed[0].most, 40);
+  assert.deepEqual([asked[0].cmd, asked[0].files, asked[0].from, asked[0].names], ['diff', ['id of Shop/Screens'], 'before', { 'id of Shop/Screens': 'Shop/Screens' }]);
 });
 
 test('files and layers by name', async () => {

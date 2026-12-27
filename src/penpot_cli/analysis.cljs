@@ -1,10 +1,11 @@
-;; The analysis of a design: what is wrong in each file, and whether its fixes can be done, with their pictures. No file needs another one but its libraries, that
+;; The analysis of a design: what is wrong in each file, and whether its fixes can be done, with their pictures, or what looks different since a version. No file needs another one but its libraries, that
 ;; are only read, so each one is a job of its own, in a process of its own (the program with a task instead of a pipe), and the queue starts as many as fit.
 (ns penpot-cli.analysis
   (:require
    ["node:fs" :as fs]
    [app.common.transit :as t]
    [app.common.uuid :as uuid]
+   [penpot-cli.changed :as changed]
    [penpot-cli.doors :as doors]
    [penpot-cli.files :as files]
    [penpot-cli.fixes :as fixes]
@@ -49,12 +50,14 @@
               after  (when (seq drawn) (shots asked "after" drawn (:now w)))]
         {:bad bad :before before :after after})))
 
-(defn look-at
+(defn- faults-of
   "All that is said of a file: {:faults :bad :before :after}. `try`: whether its fixes are tried too. The ids of the faults are given again with the ones of the others."
   [{:keys [file names more] :as asked}]
   (p/let [l    (found-in names more file)
           done (when (:try asked) (tried asked (filterv :fix (one-by-fix (fixes/with-ids l)))))]
     (assoc done :faults l)))
+(defn look-at "What is asked of one file: `look` \"changed\", its difference with a version, or its faults." [asked]
+  (if (= "changed" (:look asked)) (changed/look-at asked) (faults-of asked)))
 
 ;; --- all of them
 
@@ -62,13 +65,13 @@
 
 (defn of-files
   "{:looks [what `look-at` says of each file] :failed [{:file :why}]}. A process that dies says why, and the other files are still looked at."
-  [{:keys [files names more] :as asked}]
+  [{:keys [files names more versions kind] :or {kind :analysis} :as asked}]
   (p/let [files  (vec (distinct files))
           sizes  (when (next files) (one-by-one #(files/weigh (uuid/uuid %)) files))
-          of     (fn [id] (-> (dissoc asked :files :cmd :ask) (assoc :file id :name (get names (keyword id)) :names (select-keys names [(keyword id)]) :more (filterv #(= id (:file-id %)) more))))]
+          of     (fn [id] (-> (dissoc asked :files :cmd :ask :kind :versions) (assoc :file id :since (get versions (keyword id)) :name (get names (keyword id)) :names (select-keys names [(keyword id)]) :more (filterv #(= id (:file-id %)) more))))]
     (if (or (nil? (next files)) (and (every? some? sizes) (<= (reduce + sizes) small)))
       (p/fmap (fn [l] {:looks l}) (one-by-one #(look-at (of %)) files))
-      (p/let [l (p/all (map (fn [[id size]] (pages/run! (of id) {:kind :analysis :file id :size (or size 150e6)}))
+      (p/let [l (p/all (map (fn [[id size]] (pages/run! (of id) {:kind kind :file id :size (or size 150e6)}))
                             (sort-by #(- (or (second %) js/Infinity)) (map vector files sizes))))
               by-file (zipmap (map first (sort-by #(- (or (second %) js/Infinity)) (map vector files sizes))) l)]
         {:looks (into [] (comp (map by-file) (remove :failed)) files)

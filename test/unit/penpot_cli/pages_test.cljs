@@ -5,6 +5,7 @@
    ["node:path" :as path]
    [cljs.test :refer [async deftest is]]
    [penpot-cli.pages :as pages]
+   [penpot-cli.queue :as queue]
    [promesa.core :as p]))
 
 ;; there is no page.js beside the tests, so its process dies when it starts
@@ -26,9 +27,10 @@
 
 (deftest a-process-with-no-memory-is-started-again-by-itself
   (async done
-    (let [dir (fs/mkdtempSync (path/join (os/tmpdir) "penpot-cli-pages-")) log (path/join dir "log.txt") code (path/join dir "worker.cjs") before (.. js/process -env -PENPOT_CLI_WORKER)
+    (let [dir (fs/mkdtempSync (path/join (os/tmpdir) "penpot-cli-pages-")) log (path/join dir "log.txt") code (path/join dir "worker.cjs") before (.. js/process -env -PENPOT_CLI_WORKER) memory queue/memory
           ask (fn [file dies ms] (pages/run! {:file file :dies dies :ms ms :log log}))]
       (fs/writeFileSync code worker)
+      (set! queue/memory (fn [] (p/resolved {:free 1e12 :used {}}))) ; whatever the other programs of this computer leave: here they fit all three at once
       (set! (.. js/process -env -PENPOT_CLI_WORKER) code)
       (->> (p/let [[a b c] (p/all [(ask "beside" 0 1500) (ask "once" 1 0) (ask "always" 9 0)])]
              (is (= [{:rows []} {:rows []}] [a b]))
@@ -36,6 +38,7 @@
              (is (= {"beside" 1 "once" 2} (dissoc (frequencies (remove empty? (.split (fs/readFileSync log "utf8") "\n"))) "always"))))
            (p/merr (fn [e] (is (nil? e)) (p/resolved nil)))
            (p/fnly (fn [_ _]
+                     (set! queue/memory memory)
                      (if before (set! (.. js/process -env -PENPOT_CLI_WORKER) before) (js-delete (.-env js/process) "PENPOT_CLI_WORKER"))
                      (fs/rmSync dir #js {:recursive true :force true})
                      (done)))))))

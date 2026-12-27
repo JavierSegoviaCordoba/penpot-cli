@@ -437,6 +437,27 @@ try {
     near((await layer(screens, 'Checkout')).width, 400);
   });
 
+  await proof('what looks different since a version, and only that', async () => {
+    const at = path.join(folder, 'differences'), diff = (code, from, ...rest) => json(['diff', screens, ...rest, '--from', from, '--out', at], { code });
+    does(screens, ['Moved', 'Renamed', 'Painted', 'Hidden'].map((name, i) => ({ op: 'board', page: 'Page 1', name, x: 2000 + 200 * i, y: 0, width: 100, height: 60, fills: ['#336699'] })));
+    for (const file of [screens, more]) run(['save', file, 'as I left it']);
+    let r = diff(0, 'as I left it');
+    assert.deepEqual([r.changed, r.painted, r.equal], [0, 0, r.boards]);
+    const [moved, renamed, painted, hidden] = await Promise.all(['Moved', 'Renamed', 'Painted', 'Hidden'].map(name => layer(screens, name)));
+    does(screens, [{ op: 'set', id: moved.id, x: 5000.3, y: 700 }, { op: 'set', id: renamed.id, name: 'Another name' }, { op: 'set', id: painted.id, fills: ['#336698'] }, { op: 'set', id: hidden.id, hidden: true }, { op: 'board', page: 'Page 1', name: 'Made after', x: 3000, y: 0, width: 50, height: 50, fills: ['#ffffff'] }]);
+    r = diff(5, 'as I left it', more);
+    const [of, other] = r.files, found = Object.fromEntries(of.changed.map(b => [b.name, b]));
+    assert.deepEqual(Object.fromEntries(of.changed.map(b => [b.name, b.is])), { Painted: 'changed', Hidden: 'gone', 'Made after': 'new' });
+    assert.deepEqual([found.Painted.pixels, found.Painted.most, found.Painted.box], [6000, 1, [0, 0, 100, 60]]);
+    assert.deepEqual(found.Painted.layers.map(x => [x.id, x.what]), [[painted.id, ['fills']]]);
+    assert.deepEqual([other.changed.length, other.equal], [0, other.boards]);
+    const pictures = of.changed.flatMap(b => [b.before, b.after]).filter(Boolean), there = fs.readdirSync(at, { recursive: true }).filter(x => x.endsWith('.png'));
+    assert.deepEqual([pictures.length, there.length, pictures.every(x => fs.existsSync(x))], [4, 4, true]);
+    assert.match(run(['diff', screens, more, '--from', 'a version of nobody'], { code: 1 }), /has no version/);
+    assert.match(run(['diff', screens], { code: 1 }), /--from/);
+    does(screens, [moved, renamed, painted, hidden].map(x => ({ op: 'remove', id: x.id })));
+  });
+
   await proof('rename, export, unlink', async () => {
     run(['export', screens, 'screens.penpot']);
     assert.equal(fs.readFileSync(path.join(folder, 'screens.penpot')).toString('latin1', 0, 2), 'PK');

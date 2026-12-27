@@ -31,6 +31,8 @@ penpot-cli check "Shop/App"                            # is every copy like its 
 
 - `--json` gives the whole answer, for programs.
 - `--design <folder>` reads files that were downloaded before, without a server nor an account. See [a design in a folder](https://github.com/JavierSegoviaCordoba/penpot-cli/blob/main/docs/design-folder.md).
+- `penpot-cli diff <file...> --from <version> --out <folder> --json` says which boards look different since a version, with a picture of before and after of each
+  one. Save a version before a big change (`penpot-cli tag <name> <file...>`) and run it at the end: every board in the list has to be one that you wanted to change.
 - Look at the picture before you say that something is right. `check` does not know if a design looks good.
 
 ## Exit codes
@@ -42,7 +44,7 @@ penpot-cli check "Shop/App"                            # is every copy like its 
 | 2 | Nothing was written |
 | 3 | It was written and put back |
 | 4 | It could not be put back: stop, and tell a person |
-| 5 | `check`, `status` or `fixes` found something. It is an answer, not an error |
+| 5 | `check`, `status`, `fixes` or `diff` found something. It is an answer, not an error |
 | 6 | Only a part was done: the answer says what was left out and why. Do not go on as if it were all |
 
 ## The account

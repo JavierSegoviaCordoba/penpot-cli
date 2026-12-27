@@ -13,6 +13,8 @@ Nothing here is a release yet: the repository has no tags.
   component has no place for is refused, and nothing is written.
 - `--design <folder>` in `files`, `find`, `tree`, `layer`, `components`, `tokens`, `check`, `picture` and `fixes`: files that were downloaded before, with no account and
   no server. See `docs/design-folder.md`.
+- `diff <file...> --from <version>`: the boards that look different since a saved version, by their pixels, with a picture of before and after of each one and the layers that may be the
+  reason. Exit code 5 if any. See the README.
 - `fixes`: the faults of a design, each with an id, the reason and, when there is a right answer, its fix and a picture of before and after. `faults.json` with `--out`.
 - `fix`: writes the sure fixes, all of them or none. `--only <id,id>`, `--dry`, and with `--design` it refuses a file that changed since it was downloaded. A fix that
   only an equal value proposes (a colour by hand that is the colour of one token) is `"ask": true` in `fixes`, and `fix` writes it only when it is named with `--only`; without
@@ -38,6 +40,8 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- the program that stays between commands kept its memory for an hour, also the one of an older build, that nobody calls: it ends after 15 minutes without work, and after one
+  when the computer is short of memory or there is another build. `PENPOT_CLI_IDLE` as before.
 - A command whose program ends in the middle says why: that there was no memory left, how much it was using and what to do, or the error that ended it. It only said "the program
   ended before it wrote anything". The same for the process of one file, that said only its exit code.
 - `fixes` on a folder with many big files does not need the memory of all of them at once: each file is looked at in a process of its own, as many at the same time as fit

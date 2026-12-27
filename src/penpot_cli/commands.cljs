@@ -17,6 +17,7 @@
    [penpot-cli.manage :as manage]
    [penpot-cli.repairs :as repairs]
    [penpot-cli.server :as server]
+   [penpot-cli.since :as since]
    [penpot-cli.work :as work]
    [penpot-cli.write :as write]
    [promesa.core :as p]))
@@ -94,6 +95,7 @@
     "job" (jobs/one json)
     "after-crash" (jobs/after-crash json)
     "picture" (if (:boards json) (looking/picture-of-boards json) (looking/picture json))
+    "diff" (since/diff json)
     "fixes" (repairs/find-fixes json)
     "fix" (repairs/fix json)
     "find" (looking/find-layers json)

@@ -91,8 +91,28 @@ penpot-cli undo                                                 # the last write
 - `penpot-cli history` lists the writes and `penpot-cli undo [job]` puts one back, the last one if no job is said. The last 60 of each file can be put back.
 - `penpot-cli tag <name> <file...>` saves a version with that name in several files: in all of them or in none. A name that one of them has is refused.
 
-Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back, 5 `check`, `status` or `fixes` found
-something (it is not an error: a build reads the answer), 6 only a part was done: `--independent` left pieces out, or `fixes` could not look at some file.
+Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back, 5 `check`, `status`, `fixes` or `diff` found
+something (it is not an error: a build reads the answer), 6 only a part was done: `--independent` left pieces out, or `fixes` or `diff` could not look at some file.
+
+## What did I change without wanting to?
+
+```sh
+penpot-cli tag "before the new header" "Shop/Library" "Shop/App"
+# ... a day of changes, of this program or of a person in Penpot ...
+penpot-cli diff "Shop/App" "Shop/Library" --from "before the new header" --out changes
+```
+
+It compares each file with that version of it and says which boards **look** different: how many pixels, by how much, where, and the layers that may be the
+reason. `changes/<id of the file>/before` and `after` have a picture of each one, and of the ones that are only in one of both. `--json` gives the same to a
+program. Exit code 5 if any is different, 0 if none is. Nothing is written in Penpot.
+
+- `--from` is the whole name of a version, its id, or `last`: the one before the last write of this program. If a file does not have it, or has several
+  with that name, nothing is looked at and it says so.
+- The pixels decide: both states are painted here, with the same renderer. A board is not painted only when nothing that a picture has is different in its layers: a new
+  name, the data of a plugin, a link, a token with the same value. The place of a board on its page is not its look.
+- A difference of 1 of 255 counts too: `most` says how big the biggest one is.
+- It is the file as it was saved. What changed in a library is seen in the file when the file takes it. The fonts are the ones of now in both.
+- Several files are looked at in parallel, as many as fit in the memory.
 
 ## Copies that are different on purpose
 
@@ -123,7 +143,7 @@ When the design cannot carry the marks, a JSON file named by `PENPOT_CLI_RULES` 
 | `PENPOT_CLI_RULES` | the file of rules above |
 | `PENPOT_CLI_PAGES` | how many processes (pages, and the analyses of `fixes`) work at once at most, if they fit in the free memory; half of the cores if it is not said |
 | `PENPOT_CLI_MB` | the size where a big save is cut, in MB; see [jobs](docs/jobs.md#big-files) |
-| `PENPOT_CLI_IDLE` | minutes without work before the program that stays in memory ends; `penpot-cli stop` ends it now |
+| `PENPOT_CLI_IDLE` | minutes without work before the program that stays in memory ends, 15 if it is not said; `0`, never. It ends after one when the computer is short of memory or there is a newer build of it. `penpot-cli stop` ends it now |
 
 ## Memory
 

@@ -21,7 +21,9 @@
 (def ^:private kinds
   "`heap`: a ceiling in MB, not what it takes. An analysis looks at a whole file without a stop, so its beats can be far from each other."
   {:page     {:word "page" :code #(or (.-PENPOT_CLI_WORKER env) (built "page.js")) :heap 12288 :silence #(identity silence)}
-   :analysis {:word "analysis" :code #(built "program.js") :heap 16384 :flags ["--expose-gc"] :silence #(max silence 300000)}})
+   :analysis {:word "analysis" :code #(built "program.js") :heap 16384 :flags ["--expose-gc"] :silence #(max silence 300000)}
+   ;; the same one, but it has a file twice: what it takes is learned apart
+   :comparison {:word "comparison" :code #(built "program.js") :heap 16384 :flags ["--expose-gc"] :silence #(max silence 300000)}})
 
 (defonce ^:private wrote (atom {})) ; process -> the end of what it wrote: when it dies, why is there
 (defn- ending "How a process that ended without an answer did it: {:failed in words :memory? whether it may have been the memory}." [kind child code signal]
