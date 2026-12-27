@@ -1,0 +1,69 @@
+;; What is asked of a copy or of a layer with the calls of the panels of the page: its layout, its tokens, its links, and to be again as its component.
+(ns penpot-cli.copies
+  (:require
+   [app.common.files.helpers :as cfh]
+   [app.common.files.tokens :as cfo]
+   [app.common.types.component :as ctk]
+   [app.main.data.helpers :as dsh]
+   [app.main.data.workspace.libraries :as dwl]
+   [app.main.data.workspace.shape-layout :as dwsl]
+   [app.main.data.workspace.tokens.application :as dwta]
+   [app.main.store :as st]
+   [app.plugins.shape :as shape]
+   [app.plugins.tokens :as tokens]
+   [cuerdas.core :as str]
+   [promesa.core :as p]
+   [penpot-cli.asked :as asked]
+   [penpot-cli.opened :refer [no data-now goto! file-id me id-of page-with layer]]
+   [penpot-cli.page :as page]))
+
+(defn keywords [m] (into {} (map (fn [[k v]] [k (cond (string? v) (keyword v) (map? v) (keywords v) :else v)])) m))
+
+(defn layout! [id values]
+  (let [id (id-of id) values (keywords (update-keys values asked/kebab)) item? #(str/starts-with? (name (key %)) "layout-item") item (into {} (filter item?) values) own (into {} (remove item?) values)]
+    (when-let [odd (seq (remove #(str/starts-with? (name %) "layout") (keys values)))] (no "layout not supported: " (str/join ", " (map name odd))))
+    (when (seq own) (st/emit! (dwsl/update-layout [id] own)))
+    (when (seq item) (st/emit! (dwsl/update-layout-child [id] item)))))
+
+(defn token! [id n attrs]
+  (let [id (id-of id) state @st/state lib (dsh/lookup-tokens-lib state) status (dsh/lookup-tokens-status state)
+        active (when (and lib status) (cfo/get-tokens-in-active-sets status lib)) attrs (tokens/expand-token-attrs attrs)
+        token (get active n) now (:applied-tokens (layer id))
+        ;; the page takes one kind of value in each event; with several, it would only give the first
+        kinds (vals (group-by #(cond (#{:r1 :r2 :r3 :r4} %) :radius (#{:p1 :p2 :p3 :p4} %) :padding (#{:m1 :m2 :m3 :m4} %) :margin (#{:row-gap :column-gap} %) :gap (#{:width :height} %) :size
+                                     (str/starts-with? (name %) "stroke-width") :stroke (str/starts-with? (name %) "layout-item") :limits :else %) attrs))]
+    (when (empty? active) (no "the file has no active theme, so its tokens have no value"))
+    (when-not token (no "no token " n " in the active sets"))
+    (when (empty? attrs) (no "the token " n " needs the values that it gives"))
+    (when-let [odd (seq (remove tokens/token-attr? attrs))] (no "a token does not give " (str/join ", " (map name odd))))
+    (doseq [l kinds :when (not (every? #(= n (get now %)) l))]
+      (st/emit! (dwta/toggle-token {:token token :attrs (set l) :shape-ids [id] :expand-with-children false})))))
+
+(defn linked? [id e]
+  (let [a (get e "action") same (fn [i] (and (= (or (get e "event") "click") (name (:event-type i))) (= (get a "type") (case (:action-type i) :navigate "navigate-to" :prev-screen "previous-screen" (name (:action-type i))))
+                                             (= (some-> (get a "destination") id-of) (:destination i)) (or (nil? (get a "url")) (= (get a "url") (:url i))) (or (nil? (get a "position")) (= (get a "position") (some-> (:overlay-pos-type i) name)))))]
+    (boolean (some same (:interactions (layer (id-of id)))))))
+
+(defn reset-copies!
+  "\"Reset overrides\" of the page, one page after another. `keep` #{\"text\" \"hidden\" \"name\"}: put again after it, with the page's own calls."
+  [ids keep]
+  (let [keep (set keep) by-page (group-by page-with (map id-of ids))]
+    (doseq [[_ l] by-page id l :let [s (layer id)]] (when-not (and (ctk/instance-head? s) (ctk/in-component-copy? s)) (no (:name s) " is not a copy of a component")))
+    (p/loop [todo (seq by-page)]
+      (when-let [[page-id l] (first todo)]
+        (p/let [_    (goto! page-id)
+                objs (get-in (data-now) [:pages-index page-id :objects])
+                was  (for [id l i (cfh/get-children-ids-with-self objs id) :let [s (get objs i)] :when (seq (:touched s))] s)
+                _    (st/emit! (dwl/reset-components l))
+                _    (page/settle!)
+                objs (get-in (data-now) [:pages-index page-id :objects])
+                put  (fn [s] (when-let [now (get objs (:id s))]
+                               (let [^js x (shape/shape-proxy me (file-id) page-id (:id s)) touched (:touched s)]
+                                 (when (and (keep "text") (cfh/text-shape? s) (some touched [:text-content-text :text-content-structure]) (not= (:content s) (:content now)))
+                                   (let [letters (fn [c] (str/join "\n" (map #(apply str (map :text (:children %))) (filter #(= "paragraph" (:type %)) (tree-seq :children :children c)))))]
+                                     (when (not= (letters (:content s)) (letters (:content now))) (set! (.-characters x) (letters (:content s))))))
+                                 (when (and (keep "hidden") (touched :visibility-group) (not= (boolean (:hidden s)) (boolean (:hidden now)))) (set! (.-hidden x) (boolean (:hidden s))))
+                                 (when (and (keep "name") (touched :name-group) (not= (:name s) (:name now))) (set! (.-name x) (:name s))))))
+                _    (run! put (doall was))
+                _    (page/settle!)]
+          (p/recur (next todo)))))))

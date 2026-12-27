@@ -1,5 +1,5 @@
 // The operations of `do`, `edit`, `reset`, `switch` and `swap`, each one said with the page's own calls (its plugin API). Nothing is worked out here: the page does it.
-// `penpot` is the plugin API of the page, `ctx` what it does not have (worker.cljs): names, going to another page, and a few events of its panels.
+// `penpot` is the plugin API of the page, `ctx` what it does not have (context.cljs): names, going to another page, and a few events of its panels.
 const no = (...why) => { throw new Error(why.join('')) };
 const known = (e, ...keys) => { const odd = Object.keys(e).filter(k => k !== 'op' && !keys.includes(k)); if (odd.length) no('it does not take ', odd.join(', ')) };
 const camel = k => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
