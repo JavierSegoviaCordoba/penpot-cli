@@ -95,16 +95,24 @@
     (when-not (fs/existsSync where) (no "there is no " where))
     (mapv #(update % :id uuid/uuid) (js->clj (js/JSON.parse (fs/readFileSync where "utf8")) :keywordize-keys true))))
 
-(defonce ^:private known (atom {})) ;; path -> {:at when it was written :file}
+;; A big file takes hundreds of MB of memory: only the last ones are kept. A design is looked at file by file, and with each one go its library and the one of its tokens.
+(def most-known 3)
+(defonce ^:private known (atom [])) ;; [{:where path :at when it was written :file}], the last one used at the end
+(defn- keep! [{:keys [where] :as one}] (swap! known (fn [l] (vec (take-last most-known (conj (filterv #(not= where (:where %)) l) one))))) (:file one))
 (defn- parsed "A file as its JSON says it; it is read again when it is written again." [where]
-  (let [at (.-mtimeMs (fs/statSync where)) {:keys [file] was :at} (get @known where)]
-    (if (= at was) file
+  (let [at (.-mtimeMs (fs/statSync where)) one (first (filter #(= [where at] ((juxt :where :at) %)) @known))]
+    (if one (keep! one)
         (let [t (log/now) file (try (file-of (fs/readFileSync where "utf8")) (catch :default e (throw (ex-info (str "refused: " where " cannot be read: " (ex-message e)) {} e))))]
-          (log/log! "read" where (log/secs t)) (swap! known assoc where {:at at :file file}) file))))
+          (log/log! "read" where (log/secs t)) (keep! {:where where :at at :file file})))))
+(defn forget! [] (reset! known []))
+(defn in-memory "The paths of the files that are kept." [] (mapv :where @known))
 
 (defn- row [folder id] (first (filter #(= id (:id %)) (listed folder))))
 (defn stamp "It is another one when any file of the folder is written again." [folder]
   (mapv (fn [{:keys [file]}] (.-mtimeMs (fs/statSync (path/join folder file)))) (listed folder)))
+(defn weigh "How big a file and its libraries are here, in bytes, without reading them." [folder id]
+  (let [{:keys [file libraries]} (row folder id) all (cons file (keep #(:file (row folder (uuid/uuid %))) libraries))]
+    (reduce + (map #(.-size (fs/statSync (path/join folder %))) all))))
 (defn read-file "A file of the folder, or nil." [folder id]
   (when-let [{:keys [file]} (row folder id)]
     (let [{:keys [data] :as f} (parsed (path/join folder file)) status (:tokens-status data)

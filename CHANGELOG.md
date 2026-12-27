@@ -17,6 +17,8 @@ Nothing here is a release yet: the repository has no tags.
 - `fix`: writes the sure fixes, all of them or none. `--only <id,id>`, `--dry`, and with `--design` it refuses a file that changed since it was downloaded. A fix that
   only an equal value proposes (a colour by hand that is the colour of one token) is `"ask": true` in `fixes`, and `fix` writes it only when it is named with `--only`; without
   it, it says how many it left.
+- `run`, `resume` and `update --all` have `--independent`, and a job `"independent": true`: when a piece fails, the ones that do not need it are saved, as one thing, instead of
+  nothing. Without it, all or nothing as always. Exit code 6: only a part was done.
 - `tag <name> <file...>`: a version with that name in several files, in all or in none.
 - `undo` without a job puts back the last write. `fonts <folder>` brings the fonts of a folder with a design.
 - `script`, `picture --around --back --only-board --whole-pixels --layers --boards`, `update --from`, `reset --keep`, the `tokens-from` operation and the `@own` marks.
@@ -34,6 +36,12 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- A command whose program ends in the middle says why: that there was no memory left, how much it was using and what to do, or the error that ended it. It only said "the program
+  ended before it wrote anything". The same for the process of one file, that said only its exit code.
+- `fixes` on a folder with many big files does not need the memory of all of them at once: each file is looked at in a process of its own, as many at the same time as fit
+  in the free memory and the cores of the computer, and the others wait. The pages that a job opens wait in the same queue. One that dies says why and the others go on; if
+  it had no memory, it is run again by itself with fewer beside it and at last alone, and how much each file took is remembered for the next time. `fixes` says which files it could not look at, and ends with exit code 6.
+- A piece of a job that needs one that failed is not tried, and the answer says which ones were not tried because of which.
 - A piece that is swapped, and one that an update makes again, keeps the tokens of its margin and of its least and most size, that belong to its place. It kept the value and lost the token.
 - An operation that lays a board out again, as its height, does not take the tokens of the sizes off the layers inside whose size only changes in its last decimals. It said nothing of it.
 - `do` keeps the tokens that it was asked for until its last operation. Penpot took the token of a size off when a later operation laid its board out again or combined it in

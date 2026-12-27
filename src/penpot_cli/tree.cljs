@@ -5,18 +5,11 @@
   (:require
    [app.common.files.changes :as ch]
    [app.common.uuid :as uuid]
-   [clojure.set :as set]
    [clojure.string :as str]
    [penpot-cli.disk :as disk]
+   [penpot-cli.needs :refer [blocked from? gives in-order not-tried uses]]
    [penpot-cli.pages :as pages]
    [promesa.core :as p]))
-
-;; --- names: `"as": "$row"` of one piece is used by others
-
-(defn- gives [piece] (into #{} (keep :as) (:ops piece)))
-(defn- uses [piece] (into #{} (filter #(and (string? %) (str/starts-with? % "$"))) (tree-seq coll? seq (update piece :ops (partial mapv #(dissoc % :as))))))
-(defn- from? "Whether the name `u` is one of `names`, or hangs from one ($row.main)." [names u] (some #(or (= u %) (str/starts-with? u (str % "."))) names))
-(defn- waits-for "The bad piece whose name this one uses." [piece bad] (some (fn [b] (when (some #(from? (gives (:def b)) %) (uses piece)) (:piece b))) bad))
 
 ;; --- what each kind of piece is for the page
 
@@ -32,7 +25,7 @@
 
 (defn- prepare
   "The steps of an item, one after the other: {:steps [{:piece :step :libs}]}, where a piece that cannot be done has :bad and one with nothing to do has :nothing."
-  [{:keys [behind stale? with-pictures look links odd]} w {:keys [file pieces update]} dry]
+  [{:keys [behind stale? with-pictures look links odd]} w {:keys [file pieces update]} {:keys [dry alone]}]
   (p/let [f (look w file) old (behind f w) direct (p/fmap #(into {} (map (juxt :id identity)) %) (links file))
           ;; what its own "update" says is also for the ones that come by themselves from a library of the job
         said  (filter #(= "update" (:do %)) pieces) follow (boolean (some :follow said)) keep (into [] (comp (mapcat :keep) (distinct)) said)
@@ -54,7 +47,7 @@
               (p/recur (next l) taken (no "\"" (:name f) "\" is behind its library " (str/join ", " (map #(str "\"" (:name %) "\"") left)) ": `update` it first, then run this again"))
               (p/let [r (p/catch (p/do (p/fmap #(step-of (assoc piece :ops %)) (with-pictures file (:ops piece) dry))) (fn [e] {::bad (ex-message e)}))]
                 (p/recur (next l) taken (if (::bad r) (no (str/replace (::bad r) #"^refused: " "")) (add [] r)))))))
-        {:steps out}))))
+        {:steps (if alone out (in-order out))}))))
 
 (defn- task
   "What the page process is given: the file and its libraries as the job has them now, and as they were before it."
@@ -113,18 +106,18 @@
   (p/let [f0 (look w file) name' (:name f0)
           row (fn [{:keys [piece own libs]} m] (merge {:piece (if own (str name' ": update") (:path piece)) :do (if own "update" (:do piece)) :file (str file) :name name' :own own} m))
           rows (if (:failed answer) (repeat {:failed (:failed answer) :stack (:stack answer)}) (:rows answer))]
-    (pages/used! file (:memory answer))
     (let [st (loop [st st l steps rows rows]
-               (if-let [{:keys [piece libs bad nothing] :as s} (first l)]
+               (if-let [{:keys [piece libs bad nothing waits] :as s} (first l)]
                  (cond
+                   waits   (recur (update st :rows conj (row s (not-tried piece waits))) (next l) rows)
                    ;; its process could not go on after another piece: it is tried again in a new one
                    (and (:broken answer) (empty? rows)) (update st :queue add-item {:file file :pieces (into [] (comp (keep :piece) (remove (fn [p] (some #(= (:path p) (:piece %)) (:rows st))))) l) :update {}})
                    bad     (recur (update st :rows conj (row s {:state "bad" :why bad :seconds 0 :def piece})) (next l) rows)
                    nothing (recur (update st :rows conj (row s {:state "good" :did {:libraries 0} :seconds 0})) (next l) rows)
                    :else
-                   (let [{:keys [failed problems stack redo asked declared returned foreign seconds]} (first rows) wait (when (and failed piece) (waits-for piece (filter :def (:rows st))))]
+                   (let [{:keys [failed skipped problems stack redo asked declared returned foreign seconds]} (first rows)]
                      (recur (cond
-                              wait   (update st :rows conj (row s {:state "waits" :why (str "it needs \"" wait "\"") :seconds seconds :def piece}))
+                              skipped (update st :rows conj (row s (not-tried piece (or (:path (:piece (nth (filterv :step steps) skipped))) (str name' ": update")))))
                               failed (update st :rows conj (row s {:state "bad" :why failed :problems problems :stack stack :seconds seconds :def piece}))
                               :else  (-> st
                                          (update :w (fn [w] (let [now (or (get-in w [:now file]) f0)]
@@ -166,21 +159,31 @@
     (or (some (fn [x] (when-let [r (ready st x)] (cons x r))) l)
         (when (and (empty? running) (seq queue)) (let [x (first queue)] [x x nil])))))
 
-(defn- start [{:keys [links] :as doors} st opts]
+(defn- start "Everything that waits for no library goes to the queue of the processes, that starts what this computer has room for." [{:keys [links look] :as doors} st opts]
   (p/loop [st st]
     (p/let [new   (remove #(contains? (:links-of st) %) (map :file (:queue st)))
             rows  (p/all (mapv (fn [id] (p/fmap (fn [l] [id (mapv :id (remove :is-indirect l))]) (links id))) new))
             st    (update st :links-of into rows)
             [x now later] (next-item st)
-            need  (when x (pages/needs (:file now) (get-in st [:links-of (:file now)])))
-            fits? (when x (pages/room? (vals (:running st)) need))]
-      (if-not fits? st
-        (p/let [w (:w st) file (:file now) {:keys [steps]} (prepare doors w now (:dry opts))
-                asked (into [] (keep :step) steps)
-                t (when (seq asked) (task doors w file asked opts))
-                run {:file file :item now :steps steps :need need :at (js/Date.now)}]
+            f     (when x (look (:w st) (:file now)))
+            stop  (fn [piece] (when-let [why (blocked st (:file now) piece)] (merge {:piece (:path piece) :do (:do piece) :file (str (:file now)) :name (:name f)} (not-tried piece why))))]
+      (cond
+        (nil? x) st
+        (some stop (:pieces now))
+        (p/let [rows (keep stop (:pieces now)) now (update now :pieces #(into [] (remove stop) %))]
+          (p/recur (-> st (update :rows into rows)
+                       (update :queue (fn [q] (cond-> (into [] (remove #(identical? % x)) q) later (add-item later) (or (seq (:pieces now)) (seq (:update now))) (add-item now)))))))
+        :else
+        (p/let [w (:w st) file (:file now) {:keys [steps]} (prepare doors w now opts)
+                asked (into [] (keep :step) steps) paths (atom (into [] (keep :changes) asked))
+                ;; what the process reads is written when its turn comes, that can be much later
+                make (fn [] (p/let [t (task doors w file asked opts)] (swap! paths into (vals (:was t))) t))
+                size (reduce + (map disk/bytes-of (cons file (get-in st [:links-of file]))))
+                ;; a script can send pictures to the server
+                again? (or (boolean (:dry opts)) (not-any? #(= "script" (:do %)) asked))]
           ;; never a binding of `p/let`, that would wait for its end before the next one starts
-          (p/recur (-> st (assoc-in [:running file] (assoc run :end (p/fmap (fn [r] [file r]) (if t (pages/run! t) (p/resolved {:rows []}))) :paths (into (vec (vals (:was t))) (keep :changes) asked)))
+          (p/recur (-> st (assoc-in [:running file] {:file file :item now :steps steps :paths paths
+                                                     :end (p/fmap (fn [r] [file r]) (if (seq asked) (pages/run! make {:file file :size size :again? again?}) (p/resolved {:rows []})))})
                        (update :queue (fn [q] (cond-> (into [] (remove #(identical? % x)) q) later (add-item later)))))))))))
 
 (defn work-out
@@ -193,8 +196,7 @@
       (if (empty? (:running st))
         (let [place (into {} (map-indexed (fn [i p] [(:path p) i])) pieces)]
           {:w (:w st) :later (into {} (map (fn [[id n]] [(str id) n])) (:later st)) :rows (vec (sort-by #(get place (:piece %) 1e9) (:rows st)))})
-        (p/let [[file answer] (p/race (cond-> (mapv :end (vals (:running st))) (seq (:queue st)) (conj (p/delay 5000 nil))))]
-          (if-not file (p/recur st)
-            (p/let [run (get-in st [:running file]) st (settle-item doors (update st :running dissoc file) run answer)]
-              (apply disk/drop! (:paths run))
-              (p/recur st))))))))
+        (p/let [[file answer] (p/race (mapv :end (vals (:running st))))
+                run (get-in st [:running file]) st (settle-item doors (update st :running dissoc file) run answer)]
+          (apply disk/drop! @(:paths run))
+          (p/recur st))))))

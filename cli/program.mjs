@@ -9,17 +9,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { data } from './account.mjs';
 import { fullSpeed, lines } from './full-speed.mjs';
+import { lastWords } from './last-words.mjs';
 import { Refusal } from './print.mjs';
 
-const built = path.join(import.meta.dirname, '..', 'build', 'program');
+const ours = path.join(import.meta.dirname, '..', 'build', 'program');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-/** `design`: a folder with files that were downloaded before. That program knows no server nor account. */
-export function program({ design, ...account }) {
+/** `design`: a folder with files that were downloaded before. That program knows no server nor account. `built`: where the program is; the tests have another one. */
+export function program({ design, built = ours, ...account }) {
   // Another build is another program: the one of before ends by itself.
   const code = path.join(built, 'program.js'), at = fs.existsSync(code) ? fs.statSync(code).mtimeMs : 0;
   const id = createHash('sha256').update([data, design ?? account.url, built, at, process.env.PENPOT_CLI_TOKEN, process.env.PENPOT_CLI_SESSION].join(' ')).digest('hex').slice(0, 16);
   const folder = path.join(os.tmpdir(), `penpot-cli-${os.userInfo().uid}`);
+  const words = lastWords(folder, id);
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\penpot-cli-${id}` : path.join(folder, `${id}.sock`);
   const connect = () => new Promise((resolve, reject) => { const socket = net.connect(pipe); socket.once('connect', () => resolve(socket)); socket.once('error', reject); });
 
@@ -27,16 +29,18 @@ export function program({ design, ...account }) {
     try { return await connect(); } catch { /* it is not running */ }
     if (!fs.existsSync(path.join(built, 'program.js'))) throw new Refusal('the program is not built: `npm install` and `npm run build`');
     if (process.platform !== 'win32') { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); fs.rmSync(pipe, { force: true }); }
-    const env = { ...process.env, PENPOT_CLI_PIPE: pipe, PENPOT_CLI_RENDERER: path.join(built, 'renderer'), PENPOT_CLI_FULL_SPEED: lines('PID') };
+    const env = { ...process.env, PENPOT_CLI_PIPE: pipe, PENPOT_CLI_RENDERER: path.join(built, 'renderer'), PENPOT_CLI_MEMORY: path.join(data, 'memory.json'), PENPOT_CLI_FULL_SPEED: lines('PID') };
     for (const name of ['PENPOT_CLI_DESIGN', 'PENPOT_CLI_ACCOUNT', ...(design ? ['PENPOT_CLI_SERVER', 'PENPOT_CLI_TOKEN', 'PENPOT_CLI_SESSION'] : [])]) delete env[name];
     if (design) Object.assign(env, { PENPOT_CLI_DESIGN: design, PENPOT_CLI_HISTORY: path.join(data, 'history', 'folders'), PENPOT_CLI_IDLE: process.env.PENPOT_CLI_IDLE || '5' });
     else Object.assign(env, { PENPOT_CLI_SERVER: account.url, ...(account.file && { PENPOT_CLI_ACCOUNT: account.file }), PENPOT_CLI_HISTORY: path.join(data, 'history', account.slug) });
     // A ceiling, not what it takes: a job with many files keeps all of them until it is saved.
-    const running = spawn(process.execPath, ['--max-old-space-size=16384', path.join(built, 'program.js')], { cwd: os.tmpdir(), detached: true, stdio: 'ignore', windowsHide: true, env });
+    const log = words.open();
+    const running = spawn(process.execPath, ['--max-old-space-size=16384', path.join(built, 'program.js')], { cwd: os.tmpdir(), detached: true, stdio: ['ignore', 'ignore', log], windowsHide: true, env });
+    fs.closeSync(log);
     running.unref();
     fullSpeed(running.pid);
     for (let i = 0; i < 150; i += 1) { await wait(100); try { return await connect(); } catch { /* not yet */ } }
-    throw new Error('the program did not start');
+    throw new Error(`the program did not start: ${words.why(0)}`);
   }
 
   async function send(request) {
@@ -61,14 +65,15 @@ export function program({ design, ...account }) {
   }
 
   return {
-    /** When it ends without an answer it is started again: it puts back what was cut, and says how this command ended. */
+    /** When it ends without an answer it is started again: it puts back what was cut, and says how this command ended. Why it ended is in its last words. */
     async ask(request) {
-      const name = `${process.pid}-${Date.now()}`;
+      const asked = Date.now(), name = `${process.pid}-${asked}`;
       try { return await send({ ...request, ask: name }); } catch (error) { if (error.message !== 'the program ended') throw error; delete process.env.PENPOT_CLI_TEST; }
+      const why = words.why(asked);
       for (let i = 0; ; i += 1) {
         await wait(200 * (i + 1));
-        try { return await send({ cmd: 'after-crash', ask: name }); } catch (error) {
-          if (i === 5) return { state: 'ROLLBACK FAILED', error: `the program does not stay up (${error.message}); run it again and \`history\` says how the last writes ended` };
+        try { const said = await send({ cmd: 'after-crash', ask: name }); return said.error ? { ...said, error: `${said.error}: ${why}` } : said; } catch (error) {
+          if (i === 5) return { state: 'ROLLBACK FAILED', error: `the program does not stay up (${error.message}: ${why}); run it again and \`history\` says how the last writes ended` };
         }
       }
     },

@@ -15,7 +15,7 @@
 (defn say [& xs] (when (.-DEBUG env) (.error js/console (str (.toFixed (/ (- (js/performance.now) t0) 1000) 1) " s " (apply str (interpose " " xs))))))
 (defn mem [] (js/Math.round (/ (.-rss (.memoryUsage js/process)) 1e6)))
 (defn no [& why] (throw (ex-info (apply str why) {})))
-(defn beat! "Says that this process is there, and in what." [step] (when (and (.-send js/process) (.-connected js/process)) (.send js/process #js {:beat true :step step})))
+(defn beat! "Says that this process is there, in what, and how much memory it has." [step] (when (and (.-send js/process) (.-connected js/process)) (.send js/process #js {:beat true :step step :memory (.rss (.-memoryUsage js/process))})))
 (defonce done (atom {:commits [] :visited []}))
 (defonce names (atom {}))
 (defn take! [r] (swap! done update :commits into (:commits r)) r)

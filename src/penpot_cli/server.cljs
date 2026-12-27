@@ -37,7 +37,9 @@
   (let [now (first (filter #(str/starts-with? % "auth-token=") (map #(first (.split % ";")) (.getSetCookie (.-headers answer)))))]
     (when (and now (not= now "auth-token=") (:session (account)) (not= now (:session (account))))
       (swap! known assoc :session now)
-      (when account-file (fs/writeFileSync account-file (js/JSON.stringify (clj->js (dissoc @known :at)) nil 1) #js {:mode 0600})))
+      ;; at once, as other processes of the program read it
+      (when account-file
+        (let [new (str account-file "." js/process.pid)] (fs/writeFileSync new (js/JSON.stringify (clj->js (dissoc @known :at)) nil 1) #js {:mode 0600}) (fs/renameSync new account-file))))
     answer))
 
 (def ^:private fetch' "The page process gives another one to the page." js/globalThis.fetch)

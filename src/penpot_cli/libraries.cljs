@@ -57,7 +57,8 @@
   hugs its text is offered the width of its component). It is tried in a page process of its own, as a dry run."
   [file libs library]
   (p/let [answer (pages/run! {:file (str (:id file)) :given (into {} (map (fn [f] [(str (:id f)) (disk/path-of f)])) (cons file (vals libs))) :names {} :rules (work/rules) :dry true :was {}
-                              :steps [{:do "update" :libraries [(str (:id library))]}] :verify nil})
+                              :steps [{:do "update" :libraries [(str (:id library))]}] :verify nil}
+                             {:size (reduce + (map disk/bytes-of (cons (:id file) (keys libs))))})
           {:keys [failed problems redo]} (first (:rows answer))]
     (when (and (empty? problems) (or failed (:failed answer))) (throw (ex-info (str "refused: it could not be tried whether \"" (:name file) "\" is behind \"" (:name library) "\": " (or failed (:failed answer))) {})))
     ;; what the guard would refuse is a change: the update itself says it, with its reasons. What the layout puts back is not one

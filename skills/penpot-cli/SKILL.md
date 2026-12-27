@@ -43,6 +43,7 @@ penpot-cli check "Shop/App"                            # is every copy like its 
 | 3 | It was written and put back |
 | 4 | It could not be put back: stop, and tell a person |
 | 5 | `check`, `status` or `fixes` found something. It is an answer, not an error |
+| 6 | Only a part was done: the answer says what was left out and why. Do not go on as if it were all |
 
 ## The account
 

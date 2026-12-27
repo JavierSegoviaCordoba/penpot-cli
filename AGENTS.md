@@ -40,6 +40,8 @@ Each file begins with a comment that says what it is for. A new test of the prog
 ## Rules
 
 1. **All or nothing.** A write is worked out whole, saved, read back and, if it is not what was worked out, put back. There is one door to write: `write.cljs`.
+   `--independent` only leaves whole pieces of a job out before that (`branches.cljs`), and two pieces that cannot be proved independent are not.
+   What takes much memory is a job of the one queue, `queue.cljs`, and only what sends nothing to the server is repeated by itself.
 2. **Never in silence.** What Penpot does not take, drops or changes by itself is an error that says the layer and what to do. A command ends or fails with
    its reason: it never hangs.
 3. **Refuse what nobody asked for.** A text, a token or a layer that would change without being in the command goes through the guard, `guard.cljs`.

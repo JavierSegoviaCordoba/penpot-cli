@@ -28,7 +28,7 @@
   (async done
     (let [run pages/run! path disk/path-of rules work/rules
           back  (fn [] (set! pages/run! run) (set! disk/path-of path) (set! work/rules rules))
-          tried (fn [row] (set! pages/run! (fn [_] (p/resolved {:rows [row]}))) (changes-anything? {:id "f" :name "Screens" :data {}} {} {:id "l" :name "Library"}))]
+          tried (fn [row] (set! pages/run! (fn [_ & _] (p/resolved {:rows [row]}))) (changes-anything? {:id "f" :name "Screens" :data {}} {} {:id "l" :name "Library"}))]
       (set! disk/path-of (fn [_] "x"))
       (set! work/rules (fn [] nil))
       (->> (p/let [refused (tried {:failed "the guard refuses it" :problems [{:kind "texts"}]})

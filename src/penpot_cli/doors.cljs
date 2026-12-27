@@ -30,5 +30,8 @@
   "What jobs.cljs needs."
   {:compute work-out :stop! write/stop! :secs log/secs :now log/now :end end-of
    :open (fn [ids dry] (p/all (mapv (fn [id] (p/let [f (files/read-file (uuid/uuid id)) _ (when-not dry (files/seems-free! f))] (:id f))) ids)))
+   ;; what branches.cljs asks of the files of the pieces, as they are before the job
+   :known (fn [ids] (p/let [l (p/all (mapv (fn [id] (p/let [f (files/read-file (uuid/uuid id)) libs (libraries/links (:id f))] [id f (mapv (comp str :id) libs)])) ids))]
+                      {:files (into {} (map (fn [[id f]] [id f])) l) :libraries (into {} (map (fn [[id _ libs]] [id libs])) l)}))
    :verify (fn [w id] (looking/verify-in-job w (uuid/uuid id)))
    :report (fn [w] (mapv (fn [[id f]] (work/report f (:data f) (get-in w [:now id :data]) (get-in w [:redo id]) [])) (:first w)))})

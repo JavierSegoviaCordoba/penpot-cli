@@ -1,7 +1,7 @@
 ;; One file in one process: opens it as the page of Penpot does, does what is asked with the page's own calls, and leaves on disk the changes that the page
 ;; would have sent. It never writes to the server. The program (tree.cljs) starts one for each file and reads its answer.
 ;;   {"file": id, "given": {id: "file.transit"}, "names": {"$x": id}, "steps": [{"do": "update", "libraries": [ids]}, {"do": "ops", "ops": [...]},
-;;    {"do": "script", "code": "..."}, {"do": "themes", "themes": [...], "sets": [...]}, {"do": "pages"}, {"do": "changes", "changes": "x.transit"}], "out": "answer.transit"}
+;;    {"do": "script", "code": "..."}, {"do": "themes", "themes": [...], "sets": [...]}, {"do": "pages"}, {"do": "changes", "changes": "x.transit"}], "answer": "answer.transit"}
 (ns penpot-cli.worker
   (:require
    ["node:fs" :as fs]
@@ -74,8 +74,8 @@
 (def ^:private broken (atom false))
 
 (defn run
-  "`given`: files on disk as the job has them; `was`: the libraries as they were before it. A step has its own `allow`. `verify`: {:declared :rules}."
-  [{:keys [file given was steps out dry verify] :as task}]
+  "`given`: files on disk as the job has them; `was`: the libraries as they were before it. A step has its own `allow`, and `after`: the numbers of the steps that it needs. `verify`: {:declared :rules}."
+  [{:keys [file given was steps answer dry verify] :as task}]
   (p/let [_     (page/start!)
           _     (reset! names (into {} (map (fn [[k v]] [(whole-key k) v])) (:names task)))
           _     (reset! the-task {:rules (:rules task)})
@@ -96,30 +96,32 @@
           rows  (p/loop [todo (map-indexed vector steps) rows [] n 0 before (:data f)]
                   (if-let [[i step] (first todo)]
                     (let [t1 (js/performance.now) named @names last? (nil? (next todo))]
-                      (p/let [r (->> (p/do (p/let [r (run-step! step) _ (say "done" (:do step)) _ (->> (page/end!) (p/fmap take!)) _ (say "ended")
-                                                   ;; the last one also opens each page that changed
-                                                   _ (when (and last? (not= "pages" (:do step))) (visit! (into [] (distinct) (filter (set (:pages (data-now))) (mapcat (fn [c] (when (= id (:file-id c)) (:pages c))) (:commits @done))))))
-                                                   _ (say "looking")
-                                                   found (looked-at f before (data-now) (:asked r) was (:allow step))]
-                                             (if (seq found) {:failed (str "it would do " (count found) " things that nobody asked for") :problems (vec (take 200 found))} r)))
-                                     (p/merr (fn [e] (say "failed" (or (.-stack e) e)) (p/resolved {:failed (or (ex-message e) (str e)) :stack (when-not (ex-data e) (.-stack e))}))))]
-                        (cond
-                          ;; the renderer does not work any more after one of its own errors: the steps left need another process
-                          (and (:failed r) (str/includes? (:failed r) "WASM Error"))
-                          (do (reset! broken true) (swap! done update :commits subvec 0 n) (reset! names named)
-                              (conj rows {:step i :failed (:failed r) :stack (:stack r) :seconds (secs t1)}))
-                          (:failed r)
-                          ;; the page may be half way: it is opened again as it was before this step, so that the next ones are tried too
-                          (p/do (page/close!) (swap! done update :commits subvec 0 n) (reset! names named) (open! before)
-                                (p/recur (next todo) (conj rows {:step i :failed (:failed r) :problems (:problems r) :stack (:stack r) :seconds (secs t1)}) n before))
-                          :else
-                          (let [others (into {} (comp (map :file-id) (remove #{id}) (distinct) (map (fn [o] [o (changes-since n o)]))) (subvec (:commits @done) n))]
-                            ;; PENPOT_CLI_SHOW=id,id: every change of those layers, one by one
-                            (when-let [ids (some-> (.. js/process -env -PENPOT_CLI_SHOW) (str/split #",") set)]
-                              (doseq [c (subvec (:commits @done) n) x (:redo c) :when (ids (str (:id x)))]
-                                (say (str (some-> (:origin c) str)) (pr-str (update x :operations (fn [l] (mapv (juxt :attr :val :ignore-touched) l)))))))
-                            (say "step" i (:do step) (count (changes-since n id)) "changes" (secs t1) "s" (mem) "MB")
-                            (p/recur (next todo) (conj rows (merge r {:step i :redo (changes-since n id) :foreign others :seconds (secs t1)})) (count (:commits @done)) (data-now))))))
+                      (if-let [bad (some (fn [i] (when (some (rows i) [:failed :skipped]) i)) (:after step))]
+                        (p/recur (next todo) (conj rows {:step i :skipped bad}) n before)
+                        (p/let [r (->> (p/do (p/let [r (run-step! step) _ (say "done" (:do step)) _ (->> (page/end!) (p/fmap take!)) _ (say "ended")
+                                                     ;; the last one also opens each page that changed
+                                                     _ (when (and last? (not= "pages" (:do step))) (visit! (into [] (distinct) (filter (set (:pages (data-now))) (mapcat (fn [c] (when (= id (:file-id c)) (:pages c))) (:commits @done))))))
+                                                     _ (say "looking")
+                                                     found (looked-at f before (data-now) (:asked r) was (:allow step))]
+                                               (if (seq found) {:failed (str "it would do " (count found) " things that nobody asked for") :problems (vec (take 200 found))} r)))
+                                       (p/merr (fn [e] (say "failed" (or (.-stack e) e)) (p/resolved {:failed (or (ex-message e) (str e)) :stack (when-not (ex-data e) (.-stack e))}))))]
+                          (cond
+                            ;; the renderer does not work any more after one of its own errors: the steps left need another process
+                            (and (:failed r) (str/includes? (:failed r) "WASM Error"))
+                            (do (reset! broken true) (swap! done update :commits subvec 0 n) (reset! names named)
+                                (conj rows {:step i :failed (:failed r) :stack (:stack r) :seconds (secs t1)}))
+                            (:failed r)
+                            ;; the page may be half way: it is opened again as it was before this step, so that the next ones are tried too
+                            (p/do (page/close!) (swap! done update :commits subvec 0 n) (reset! names named) (open! before)
+                                  (p/recur (next todo) (conj rows {:step i :failed (:failed r) :problems (:problems r) :stack (:stack r) :seconds (secs t1)}) n before))
+                            :else
+                            (let [others (into {} (comp (map :file-id) (remove #{id}) (distinct) (map (fn [o] [o (changes-since n o)]))) (subvec (:commits @done) n))]
+                              ;; PENPOT_CLI_SHOW=id,id: every change of those layers, one by one
+                              (when-let [ids (some-> (.. js/process -env -PENPOT_CLI_SHOW) (str/split #",") set)]
+                                (doseq [c (subvec (:commits @done) n) x (:redo c) :when (ids (str (:id x)))]
+                                  (say (str (some-> (:origin c) str)) (pr-str (update x :operations (fn [l] (mapv (juxt :attr :val :ignore-touched) l)))))))
+                              (say "step" i (:do step) (count (changes-since n id)) "changes" (secs t1) "s" (mem) "MB")
+                              (p/recur (next todo) (conj rows (merge r {:step i :redo (changes-since n id) :foreign others :seconds (secs t1)})) (count (:commits @done)) (data-now)))))))
                     rows))
           end   (if @broken nil (data-now))
           here  (ch/process-changes (:data f) (into [] (mapcat :redo) rows) false)
@@ -130,7 +132,7 @@
             given' (when verify (reduce (fn [m r] (merge-with into m (update-keys (:declared r) str))) (as-set (:declared verify)) rows))
             now    (when (and verify end) (faults f end given' (:rules verify)))
             had    (when (and verify end (:is-shared f)) (faults f (if (get was id) (get was id) (:data f)) {} (:rules verify)))]
-    (fs/writeFileSync out (t/encode-str {:faults now :had (when had (into #{} (map (juxt :id :kind :attr)) (:faults had))):id id :revn (:revn f) :vern (:vern f) :names @names :broken @broken :rows rows :read t-read :open t-open :seconds (secs a) :memory (mem)}))
+    (fs/writeFileSync answer (t/encode-str {:faults now :had (when had (into #{} (map (juxt :id :kind :attr)) (:faults had))):id id :revn (:revn f) :vern (:vern f) :names @names :broken @broken :rows rows :read t-read :open t-open :seconds (secs a) :memory (mem)}))
     nil)))
 
 (defn main []

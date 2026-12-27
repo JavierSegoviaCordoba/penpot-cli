@@ -344,6 +344,35 @@ try {
     assert.match(run(['history', '--last', '3']), /UNDONE/);
   });
 
+  await proof('seven changes, the third fails: nothing is written or, if it is asked for, what does not need it', async () => {
+    const boards = Array.from({ length: 3 }, (_, i) => `Seven ${i + 1}`);
+    does(more, [{ op: 'new-page', name: 'Seven', as: '$page' }, ...boards.flatMap((name, i) => [
+      { op: 'board', page: 'Seven', as: `$${i}`, name, x: i * 200, y: 0, width: 100, height: 100 }, { op: 'rectangle', to: `$${i}`, name: `${name} box`, x: i * 200 + 10, y: 10, width: 8, height: 8 }])]);
+    const named = async name => (await layers(more)).find(l => l.name === name), [one, two, three] = await Promise.all([1, 2, 3].map(n => named(`Seven ${n} box`)));
+    const file = list('seven.json', { name: 'seven', pieces: [
+      { piece: 'first', file: more, do: 'ops', ops: [{ op: 'set', id: one.id, opacity: 0.5 }] },
+      { piece: 'second', file: screens, do: 'ops', ops: [{ op: 'new-page', name: 'Second' }, { op: 'board', page: 'Second', name: 'Second board', width: 100, height: 100 }] },
+      { piece: 'third', file: more, do: 'ops', ops: [{ op: 'set', id: two.id, opacity: 0.5 }, { op: 'move', id: two.parentId, to: two.parentId }] }, // inside itself
+      { piece: 'same layer', file: more, do: 'ops', ops: [{ op: 'set', id: two.id, opacity: 0.4 }] },
+      { piece: 'other board', file: more, do: 'ops', ops: [{ op: 'set', id: three.id, opacity: 0.5 }] },
+      { piece: 'new layer', file: more, do: 'ops', ops: [{ op: 'rectangle', to: two.parentId, as: '$new', name: 'Seven new', x: 210, y: 30, width: 8, height: 8 }] },
+      { piece: 'uses its name', file: more, do: 'ops', ops: [{ op: 'set', id: '$new', opacity: 0.5 }] },
+    ] });
+    const opacity = async n => (await named(`Seven ${n} box`)).opacity ?? 1;
+    const seen = async () => [await opacity(1), await opacity(2), await opacity(3), Boolean(await named('Seven new')), (await layers(screens)).some(l => l.name === 'Second board')];
+    const states = r => Object.fromEntries(r.pieces.filter(p => !p.own).map(p => [p.piece, p.state])), before = [1, 1, 1, false, false];
+    const none = states(json(['run', file], { code: 2 }));
+    assert.deepEqual([none.third, none['same layer']], ['bad', 'waits']);
+    assert.deepEqual(await seen(), before);
+    assert.match(json(['run', file, '--independent', '--dry'], { code: 6 })['left-out'], /third/);
+    assert.deepEqual(await seen(), before);
+    const part = json(['run', file, '--independent'], { code: 6 });
+    assert.deepEqual(states(part), { first: 'good', second: 'good', third: 'bad', 'same layer': 'waits', 'new layer': 'waits', 'uses its name': 'waits', 'other board': 'good' });
+    assert.deepEqual(await seen(), [0.5, 1, 0.5, false, true]);
+    run(['undo', part.job]);
+    assert.deepEqual(await seen(), before);
+  });
+
   await proof('the words of a copy go with another component only when that is said', async () => {
     const roots = async () => new Set((await layers(screens)).filter(l => l.componentRoot).map(l => l.id));
     const before = await roots();

@@ -8,6 +8,7 @@
    [app.common.uuid :as uuid]
    [app.wasm :as wasm]
    [cuerdas.core :as str]
+   [penpot-cli.analysis :as analysis]
    [penpot-cli.commands :as commands]
    [penpot-cli.files :as files]
    [penpot-cli.pages :as pages]
@@ -22,7 +23,7 @@
 
 (defn- doing "What the page processes do now, in words." []
   (->> (vals @pages/working)
-       (map (fn [{:keys [file step at heard]}] (str "\"" (or (:name (get @files/in-memory (uuid/uuid file))) file) "\"" (when step (str " " step)) ", " (turn/seconds at) (when (> (- (js/Date.now) heard) pages/beats) (str ", it may be stuck: not a word for " (turn/seconds heard))))))
+       (map (fn [{:keys [file name step at heard]}] (str "\"" (or name (:name (get @files/in-memory (uuid/uuid file))) file) "\"" (when step (str " " step)) ", " (turn/seconds at) (when (> (- (js/Date.now) heard) pages/beats) (str ", it may be stuck: not a word for " (turn/seconds heard))))))
        (str/join "; ")))
 
 (defn- progress "What the one who asked is told while there is no answer." [asked begun?]
@@ -75,11 +76,12 @@
                                                  (fn [text] (reset! last (js/Date.now)) (write (js/JSON.stringify #js {:progress text})))
                                                  gone)))))))]
     (.on server "error" (fn [_] (js/process.exit 0)))
-    (pages/ready!)
+    ;; a folder is only read: its pages are the ones of its analysis, in other processes
+    (when-not (.. js/process -env -PENPOT_CLI_DESIGN) (pages/ready!))
     (.listen server pipe (fn [] (reset! started (p/catch (write/finish-history!) (fn [e] (str "the write that was cut could not be looked at: " (ex-message e)))))))
     (when (pos? idle) (js/setInterval #(when (> (- (js/Date.now) @last) (* idle 60000)) (js/process.exit 0)) 60000))))
 
 (defn main []
   (l/setup! {:app :warn})
   (set! wasm/artifact-dir (.. js/process -env -PENPOT_CLI_RENDERER))
-  (p/let [_ (wasm/init!)] (serve (.. js/process -env -PENPOT_CLI_PIPE))))
+  (p/let [_ (wasm/init!)] (if (.-send js/process) (analysis/wait-for-task!) (serve (.. js/process -env -PENPOT_CLI_PIPE)))))

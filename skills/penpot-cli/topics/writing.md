@@ -20,6 +20,9 @@ If it is wrong, `penpot-cli undo` puts the last write back, and `penpot-cli hist
 - **Before renaming a layer, look for who names it**: the file of `PENPOT_CLI_RULES`, scripts, and the project. A rule that lets the copies keep the width of
   `cells[]` does nothing when the layer is `cells`, and the next `update` or `reset` makes all the columns equal. Change the rule first; its `path` is a
   regular expression, so it can take both names.
+- **A job with a piece that fails writes nothing**: read which one failed (`bad`) and which ones wait for it (`waits`), mend it and `resume`. `--independent` writes the
+  pieces that do not need it, and ends with exit code 6. Use it only when a part of the job is good on its own, as many files that have nothing to do with each
+  other, and never to get past a failure: what is left out is still to be done.
 - **One writer at a time** in a library and the files that use it.
 
 *Example of a rule for both names: `{ "own": [{ "component": "Table row", "path": "cells(\\[\\])? > .*", "attrs": ["width"] }] }`.*

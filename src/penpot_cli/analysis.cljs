@@ -1,0 +1,92 @@
+;; The analysis of a design: what is wrong in each file, and whether its fixes can be done, with their pictures. No file needs another one but its libraries, that
+;; are only read, so each one is a job of its own, in a process of its own (the program with a task instead of a pipe), and the queue starts as many as fit.
+(ns penpot-cli.analysis
+  (:require
+   ["node:fs" :as fs]
+   [app.common.transit :as t]
+   [app.common.uuid :as uuid]
+   [penpot-cli.doors :as doors]
+   [penpot-cli.files :as files]
+   [penpot-cli.fixes :as fixes]
+   [penpot-cli.looking :as looking]
+   [penpot-cli.pages :as pages]
+   [penpot-cli.queue :as queue]
+   [penpot-cli.verify :as verify]
+   [penpot-cli.work :as work]
+   [promesa.core :as p]))
+
+(defn one-by-one [f l] (p/loop [l (seq l) out []] (if l (p/let [r (f (first l))] (p/recur (next l) (conj out r))) out)))
+
+;; A fault has one fix, or some `:proposals` that a person chooses from: `button-same-text:2` is the second one.
+(defn numbered [{:keys [proposals] :as x}]
+  (map-indexed (fn [i o] (let [n (str ":" (inc i))] (-> (dissoc x :proposals) (merge o {:ask true}) (update :id str n) (update :short str n) (update :long str n) (assoc :of (:long x))))) proposals))
+(defn one-by-fix "Every fix alone, also each proposal; what has none stays." [faults] (into [] (mapcat #(if (seq (:proposals %)) (numbered %) [%])) faults))
+
+(defn as-pieces [faults] (mapv (fn [x] (assoc (:piece x) :piece (:long x))) faults))
+
+;; --- one file
+
+(defn- found-in "The faults of a file. `more`: the ones that rules from outside found, of the same form but with `:file-id`." [names more id]
+  (p/let [f (files/read-file (uuid/uuid id)) libs (work/libs-of f) {:keys [tokens]} (work/values-or-none f)
+          l (:faults (verify/faults f libs tokens {} (work/rules))) called (get names (keyword id) (:name f))]
+    (into (fixes/faults f called libs l tokens) (comp (filter #(= id (:file-id %))) (map #(-> % (dissoc :file-id) (assoc :file called)))) more)))
+(defn- shots
+  "Pictures of the boards of those faults: board -> theme -> path. `now`: the files as they are in a job in memory."
+  [{:keys [out themes scale back]} dir faults now]
+  (p/let [_ (fs/mkdirSync (str out "/" dir) #js {:recursive true})
+          l (one-by-one (fn [[id l]] (looking/picture {:file id :what (into [] (comp (map :board-id) (distinct)) l) :themes themes :scale (or scale 2) :out (str out "/" dir) :around 24 :back (or back "#ffffff") :whole true :now-is (get now (uuid/uuid id))}))
+                        (group-by (comp :file :piece) faults))]
+    (reduce (fn [m {:keys [id theme path]}] (assoc-in m [id theme] path)) {} (mapcat :pictures l))))
+
+(defn- tried
+  "Does the fixes of a file in memory: {:bad {fault: why not} :before :after pictures of its boards}."
+  [{:keys [out] :as asked} faults]
+  (if (empty? faults) {}
+      (p/let [{:keys [w rows]} (doors/work-out (mapv #(assoc % :path (:piece %)) (as-pieces faults)) {:dry true :first true :alone true})
+              bad    (into {} (keep (fn [x] (when (not= "good" (:state x)) [(:piece x) (:why x)]))) rows)
+              drawn  (when out (filterv #(and (:board-id %) (not (bad (:long %)))) faults))
+              before (when (seq drawn) (shots asked "before" drawn {}))
+              after  (when (seq drawn) (shots asked "after" drawn (:now w)))]
+        {:bad bad :before before :after after})))
+
+(defn look-at
+  "All that is said of a file: {:faults :bad :before :after}. `try`: whether its fixes are tried too. The ids of the faults are given again with the ones of the others."
+  [{:keys [file names more] :as asked}]
+  (p/let [l    (found-in names more file)
+          done (when (:try asked) (tried asked (filterv :fix (one-by-fix (fixes/with-ids l)))))]
+    (assoc done :faults l)))
+
+;; --- all of them
+
+(def ^:private small "In bytes: a design that is not bigger is looked at here, as a process of its own costs more than its analysis." 5e6)
+
+(defn of-files
+  "{:looks [what `look-at` says of each file] :failed [{:file :why}]}. A process that dies says why, and the other files are still looked at."
+  [{:keys [files names more] :as asked}]
+  (p/let [files  (vec (distinct files))
+          sizes  (when (next files) (one-by-one #(files/weigh (uuid/uuid %)) files))
+          of     (fn [id] (-> (dissoc asked :files :cmd :ask) (assoc :file id :name (get names (keyword id)) :names (select-keys names [(keyword id)]) :more (filterv #(= id (:file-id %)) more))))]
+    (if (or (nil? (next files)) (and (every? some? sizes) (<= (reduce + sizes) small)))
+      (p/fmap (fn [l] {:looks l}) (one-by-one #(look-at (of %)) files))
+      (p/let [l (p/all (map (fn [[id size]] (pages/run! (of id) {:kind :analysis :file id :size (or size 150e6)}))
+                            (sort-by #(- (or (second %) js/Infinity)) (map vector files sizes))))
+              by-file (zipmap (map first (sort-by #(- (or (second %) js/Infinity)) (map vector files sizes))) l)]
+        {:looks (into [] (comp (map by-file) (remove :failed)) files)
+         :failed (into [] (keep (fn [id] (when-let [why (:failed (by-file id))] {:file id :why why}))) files)}))))
+
+;; --- the process of one file
+
+(defn wait-for-task! "It answers as a page process does (pages.cljs), and ends." []
+  (let [say (fn [m f] (.send js/process (clj->js m) f)) end (fn [m] (say m (fn [] (js/process.exit 0))))
+        beat (fn [] (when (.-connected js/process) (say {:beat true :step (some :step (vals @pages/working)) :memory (+ (.rss (.-memoryUsage js/process)) (queue/used))} (fn [_] nil))))]
+    (.on js/process "disconnect" (fn [] (js/process.exit 0)))
+    ;; a page that tries the fixes takes as much memory as this process: while it works, this one keeps only the faults
+    (reset! pages/while-waiting (fn [] (files/let-go!) (reset! work/token-cache {}) (when-let [clean (.-gc js/globalThis)] (clean))))
+    (.once js/process "message"
+           (fn [task]
+             (let [{:keys [answer] :as task} (js->clj task :keywordize-keys true)]
+               (beat)
+               (js/setInterval beat 5000)
+               (->> (p/do (look-at (dissoc task :answer)))
+                    (p/fmap (fn [r] (if @pages/starved? (end {:failed "a page of it had no memory" :starved true}) (do (fs/writeFileSync answer (t/encode-str r)) (end {:ok true})))))
+                    (p/merr (fn [e] (end {:failed (or (ex-message e) (str e)) :stack (when-not (ex-data e) (.-stack e))}) (p/resolved nil)))))))))

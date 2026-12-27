@@ -76,9 +76,9 @@
                 out))]
     {:warm l :memory (js/Math.round (/ (.-rss (js/process.memoryUsage)) 1048576)) :seconds (log/secs t0)}))
 
-(defn- update-all [{:keys [dry ask] :as json}]
+(defn- update-all [{:keys [dry ask independent] :as json}]
   (p/let [l (libraries/all-linked json)]
-    (jobs/run doors/doors {:dry dry :ask ask
+    (jobs/run doors/doors {:dry dry :ask ask :independent independent
                            :request {:name "update all" :verify false
                                      :pieces (mapv (fn [f] {:piece (str (:project f) "/" (:name f) " " (subs (str (:id f)) 32)) :do "update" :file (str (:id f))}) l)}})))
 

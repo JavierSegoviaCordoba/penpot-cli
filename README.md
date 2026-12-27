@@ -86,11 +86,13 @@ penpot-cli undo                                                 # the last write
 - A change in a library goes to every file that uses it, in the same write.
 - A file that is behind its libraries takes no other change until `penpot-cli update`. `penpot-cli status --all` says which ones are.
 - A job can end `SAVED BUT NOT RIGHT`: it was written and a file has faults. `"verify": "must"` in the job writes nothing in that case.
+- A job writes nothing if one of its pieces fails, and the ones that need it are not tried. With `--independent` (`"independent": true` in the job) it writes
+  the ones that do not need it, as one thing, and says which ones are left out and why. See [jobs](docs/jobs.md#saving-what-does-not-need-the-piece-that-failed).
 - `penpot-cli history` lists the writes and `penpot-cli undo [job]` puts one back, the last one if no job is said. The last 60 of each file can be put back.
 - `penpot-cli tag <name> <file...>` saves a version with that name in several files: in all of them or in none. A name that one of them has is refused.
 
 Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back, 5 `check`, `status` or `fixes` found
-something (it is not an error: a build reads the answer).
+something (it is not an error: a build reads the answer), 6 only a part was done: `--independent` left pieces out, or `fixes` could not look at some file.
 
 ## Copies that are different on purpose
 
@@ -118,9 +120,16 @@ When the design cannot carry the marks, a JSON file named by `PENPOT_CLI_RULES` 
 | `PENPOT_CLI_SERVER`, and `PENPOT_CLI_TOKEN` or `PENPOT_CLI_SESSION` | the server and who is asking, where nobody can run `login`; nothing is kept in a file |
 | `PENPOT_CLI_HOME` | where the session and the history are kept, instead of the folder of the user |
 | `PENPOT_CLI_RULES` | the file of rules above |
-| `PENPOT_CLI_PAGES` | how many page processes work at once; half of the cores if it is not said |
+| `PENPOT_CLI_PAGES` | how many processes (pages, and the analyses of `fixes`) work at once at most, if they fit in the free memory; half of the cores if it is not said |
 | `PENPOT_CLI_MB` | the size where a big save is cut, in MB; see [jobs](docs/jobs.md#big-files) |
 | `PENPOT_CLI_IDLE` | minutes without work before the program that stays in memory ends; `penpot-cli stop` ends it now |
+
+## Memory
+
+A big file takes some GB while it is looked at or changed. The program regulates itself: each file is a process of its own, and one starts only when the memory
+that is free at that moment has room for it, with some left for the other programs. It remembers on the disk of the user how much each file took. A process that has no memory
+is run again with half of the others beside it, and at last alone: nothing is written to the server there, so it can be repeated. Only when one does not fit even
+alone does the command end, and it says how much it needs and how much there is. A piece with a `script` is not repeated by itself, as it may have sent pictures.
 
 ## For AI agents
 

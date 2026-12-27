@@ -7,7 +7,7 @@ import { guarded, guardedPiece, marksOfAll } from './extensions/data.mjs';
 import { faultsOf } from './extensions/rules.mjs';
 import { known, loadAll } from './extensions/store.mjs';
 import { inFolder } from './names.mjs';
-import { Refusal, exits, looks, pieces, report, say, state, table } from './print.mjs';
+import { Refusal, exits, looks, part, pieces, report, say, state, table } from './print.mjs';
 
 const slashes = file => path.resolve(file).replaceAll('\\', '/');
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) { throw new Refusal(`${file}: ${error.message}`); } };
@@ -106,18 +106,27 @@ function printFaults({ faults, seconds: took }) {
   say(`${faults.length} faults: ${sure} with one right answer, that \`penpot-cli fix\` writes; ${ask} with a fix that is only proposed, that it writes if you name it (\`fix --only <id>\`); ${faults.length - sure - ask} for a person; ${seconds(took)}`);
 }
 
+/** The files that could not be looked at: without them the answer is not the whole one. */
+function notLookedAt(failed, names) {
+  if (!failed?.length) return 0;
+  console.error(`${failed.length} ${failed.length === 1 ? 'file' : 'files'} could not be looked at, so this is not all:\n${failed.map(x => `  ${names?.[x.file] ?? x.file}: ${x.why}`).join('\n')}`);
+  return part;
+}
+
 /** The end of a job: its state, its pieces and how its files look now. */
 function said(r, c, request) {
-  if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : 0; }
+  if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : r['left-out'] ? part : 0; }
   const code = state(r.pieces?.some(x => x.problems) ? { ...r, problems: undefined } : r);
   pieces(r.pieces);
   looks(r.verify, r.state);
   for (const x of r.reports || []) report(x);
   if (r.error && r.job && request.cmd !== 'undo' && request.cmd) say(`\`penpot-cli resume ${r.job} --fix fix.json\` or \`--without "piece"\` runs it again with only that changed`);
+  if (r['left-out']) say(`${r.state === 'DRY RUN' ? 'NOT ALL OF IT WOULD BE WRITTEN' : 'NOT ALL OF IT WAS WRITTEN'}: ${r['left-out']}`);
   if (r.seconds) say(seconds(r.seconds));
-  return code;
+  return code || (r['left-out'] ? part : 0);
 }
-const job = async (c, request) => said(await c.ask({ ...request, dry: c.dry }), c, request);
+const job = async (c, request) => said(await c.ask({ ...request, dry: c.dry, independent: c.independent }), c, request);
+const independent = { independent: ['', 'saves the pieces that do not need the ones that fail, instead of nothing; exit code 6 if some are left out'] };
 
 const everyone = async (c, file) => (file ? { file: await c.names.file(file) } : { project: c.project });
 const needsOne = (c, file) => { if (!file && !c.all) throw new Refusal('say a file, or --all with or without --project'); };
@@ -195,7 +204,8 @@ export const groups = {
         if (!ids.length) throw new Refusal('say a file');
         const out = c.out && path.resolve(c.out);
         if (out) fs.mkdirSync(out, { recursive: true });
-        const r = read(await c.ask({ cmd: 'fixes', files: ids, from: ofOne(c), more: await faultsOf(c, await loadAll(), ids), names: c.design && Object.fromEntries(inFolder(c.design).map(f => [f.id, f.name])), out: out && slashes(out), themes: c.theme ? list(c.theme) : ['as-is'], scale: Number(c.scale || 2) }));
+        const names = c.design && Object.fromEntries(inFolder(c.design).map(f => [f.id, f.name]));
+        const r = read(await c.ask({ cmd: 'fixes', files: ids, from: ofOne(c), more: await faultsOf(c, await loadAll(), ids), names, out: out && slashes(out), themes: c.theme ? list(c.theme) : ['as-is'], scale: Number(c.scale || 2) }));
         r.faults = r.faults.map(x => Object.fromEntries(['id', 'file', 'page', 'layer', 'layer-id', 'problem', 'fix', 'ask', 'proposals', 'from', 'why', 'before', 'after'].filter(k => k in x).map(k => [k, x[k]])));
         if (out) fs.writeFileSync(path.join(out, 'faults.json'), `${JSON.stringify(r.faults, null, 1)}\n`);
         if (c.json) say(JSON.stringify(r, null, 1));
@@ -203,7 +213,7 @@ export const groups = {
           printFaults(r);
           if (out) say(path.join(out, 'faults.json'));
         }
-        return r.faults.length ? 5 : 0;
+        return notLookedAt(r.failed, names) || (r.faults.length ? 5 : 0);
       },
     },
     fix: {
@@ -254,20 +264,21 @@ export const groups = {
     mend: { args: '<file> [page]', summary: 'lays out again what `check` finds out of place', writes: true, async run(c, [file, page]) { return written(await c.ask({ cmd: 'mend', file: await c.names.file(file), pages: page ? [page] : [], dry: c.dry, allow: c.allow }), c); } },
     themes: { args: '<file> <theme...>', summary: 'turns on exactly those themes: "Mode/Light" "Brand/Blue"', writes: true, async run(c, [file, ...themes]) { return written(await c.ask({ cmd: 'themes', file: await c.names.file(file), themes, dry: c.dry, allow: c.allow }), c); } },
     update: {
-      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { from: ['library', 'only that one'], all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'] },
+      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { from: ['library', 'only that one'], all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'], ...independent },
       async run(c, [file]) {
         needsOne(c, file);
+        if (file && c.independent) throw new Refusal('--independent is for --all: one file is one piece');
         if (file && c.from) return written(await c.ask({ cmd: 'accept', file: await c.names.file(file), library: await c.names.file(c.from), dry: c.dry, allow: c.allow }), c);
         const what = await everyone(c, file); return file ? written(await c.ask({ cmd: 'update', ...what, dry: c.dry, allow: c.allow }), c) : job(c, { cmd: 'update', ...what }); },
     },
   },
   'Many changes as one': {
     run: {
-      args: '<job.json>', summary: 'pieces of several files: all of it is saved, or nothing. See docs/jobs.md', writes: true,
+      args: '<job.json>', summary: 'pieces of several files: all of it is saved, or nothing. See docs/jobs.md', writes: true, options: independent,
       async run(c, [from]) { const j = readJson(from), folder = path.dirname(path.resolve(from)), extensions = await loadAll(); return job(c, { cmd: 'run', request: { ...j, allow: [...(j.allow || []), ...c.allow], pieces: await Promise.all((j.pieces || []).map(async x => guardedPiece(extensions, await tidyPiece(x, folder, c.names)))) } }); },
     },
     resume: {
-      args: '<job>', summary: 'runs a job again with only some pieces changed', writes: true, options: { fix: ['fix.json', 'what changes: {"piece": {"ops": {"3": {...}}}}'], without: ['pieces', 'the ones to leave out'] },
+      args: '<job>', summary: 'runs a job again with only some pieces changed', writes: true, options: { fix: ['fix.json', 'what changes: {"piece": {"ops": {"3": {...}}}}'], without: ['pieces', 'the ones to leave out'], ...independent },
       async run(c, [id]) {
         const folder = c.fix && path.dirname(path.resolve(c.fix));
         const fix = c.fix && Object.fromEntries(await Promise.all(Object.entries(readJson(c.fix)).map(async ([k, v]) => [k, await tidyPiece(v, folder, c.names)])));

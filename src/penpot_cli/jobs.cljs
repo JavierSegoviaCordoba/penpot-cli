@@ -1,7 +1,9 @@
 ;; `run job.json`: many changes of several files as one thing, and its history. All the pieces are worked out in memory, one after the other, before
-;; anything is written; one that cannot be done does not stop the ones after it, so that all the bad ones are known at once. Any bad: NOTHING WRITTEN,
-;; the job is kept and `resume` runs it again with only that piece changed or left out.
+;; anything is written; one that cannot be done does not stop the ones that do not need it, so that all the bad ones are known at once, and the ones that need it are
+;; not tried. Any bad: NOTHING WRITTEN, the job is kept and `resume` runs it again with only that piece changed or left out. With `independent`, what does not need
+;; the bad ones is saved (branches.cljs), as one thing too.
 ;;   {"name": "till chips", "allow": ["texts"], "verify": true | false | "must",
+;;    "independent": true  (saves what does not need the pieces that fail)
 ;;    "first": true  (a library is saved with the files that the job names; the others that use it are said, to be updated right behind)
 ;;    "pieces": [{"piece": "library", "file": "07", "do": "accept"},
 ;;               {"piece": "header", "file": "07", "pieces": [{"piece": "title", "do": "edit", "edits": [...]}, {"piece": "row", "do": "ops", "ops": [...]}]}]}
@@ -9,6 +11,7 @@
 (ns penpot-cli.jobs
   (:require
    [clojure.string :as str]
+   [penpot-cli.branches :as branches]
    [penpot-cli.guard :as guard]
    [penpot-cli.history :as history]
    [promesa.core :as p]))
@@ -20,15 +23,15 @@
 (def ^:private needed {"accept" [:library] "reset" [:resets] "switch" [:id :values] "swap" [:id :component] "ops" [:ops] "script" [:code] "edit" [:edits] "themes" [:themes]})
 
 (defn flat
-  "The pieces one after the other, each with its path (group/piece), the file and the permissions of its group."
-  [pieces & [{:keys [path file allow]}]]
+  "The pieces one after the other, each with its path (group/piece), the file and the permissions of its group, and which group of the first ones it is in."
+  [pieces & [{:keys [path file allow group]}]]
   (into [] (mapcat (fn [i {:keys [piece pieces] :as x}]
-                     (let [path (str (when path (str path "/")) (or piece (str (inc i)))) up {:path path :file (or (:file x) file) :allow (into (vec allow) (:allow x))}]
-                       (if pieces (flat pieces up) [(-> x (merge up) (dissoc :piece))])))
+                     (let [path (str (when path (str path "/")) (or piece (str (inc i)))) up {:path path :file (or (:file x) file) :allow (into (vec allow) (:allow x)) :group group}]
+                       (if pieces (flat pieces (update up :group #(or % path))) [(-> x (merge up) (dissoc :piece))])))
                    (range) pieces)))
 
 (defn- wrong-in [{:keys [file path] :as piece}]
-  (let [kind (:do piece) odd (remove (into #{:path :file :do :allow :note} (get fields kind)) (keys piece))
+  (let [kind (:do piece) odd (remove (into #{:path :file :do :allow :note :group} (get fields kind)) (keys piece))
         unknown (remove #(guard/known? (keyword %)) (:allow piece))]
     (cond (not (contains? fields kind)) (str "\"do\" is " (pr-str kind) "; it can be " (str/join ", " (sort (keys fields))))
           (not (and (string? file) (re-matches #"[0-9a-f-]{36}" file))) "it has no file"
@@ -36,15 +39,20 @@
           (seq odd) (str "a piece " kind " does not take " (str/join ", " (map name odd)))
           :else (when-let [k (seq (remove #(let [v (get piece %)] (and (some? v) (not (and (#{:ops :edits :resets} %) (coll? v) (empty? v))))) (get needed kind)))] (str "a piece " kind " needs " (str/join ", " (map name k)))))))
 
+(defn failure "Which pieces failed, and which were not tried, or were `left` out, because of them." [rows & [left]]
+  (let [named (fn [state] (map :piece (filter #(= state (:state %)) rows))) bad (named "bad") waits (named "waits")]
+    (str (count bad) " of " (count rows) " pieces cannot be done: " (str/join ", " bad)
+         (when (seq waits) (str "; " (count waits) (if (next waits) " were" " was") (if left " left out because of that: " " not tried because of that: ") (str/join ", " waits))))))
 
 ;; --- running
 
 (defn run
   "Runs a job, or runs one of the history again (`:resume` id, with `:fix` and `:without` already in it)."
-  [{:keys [open compute verify end report stop! secs now]} {:keys [request dry ask id tries]}]
+  [{:keys [open compute verify end report stop! secs now] :as doors} {:keys [request dry ask id tries independent]}]
   (p/let [t0     (now)
           pieces (mapv #(update % :allow into (:allow request)) (flat (:pieces request)))
           name'  (or (:name request) "job")
+          alone? (boolean (or independent (:independent request)))
           id     (or id (history/new-id name'))
           _      (when-not (or dry (history/request id)) (history/put-request! id request))
           put    (fn [m] (when-not dry
@@ -60,23 +68,26 @@
       (p/let [ids   (into [] (distinct) (map :file pieces))
               open' (p/merr #(p/resolved {:closed (ex-message %)}) (p/do (open ids dry)))
               _     (when (:closed open') (fail (str/replace (:closed open') #"^refused: " "") {}))
-              {:keys [w rows later]} (compute pieces {:dry dry :first (:first request) :verify (not (false? (:verify request)))})
-              bad   (filterv #(not= "good" (:state %)) rows)]
-        (if (seq bad)
-          (fail (str (count bad) " of " (count rows) " pieces cannot be done: " (str/join ", " (map :piece bad))) {:pieces (clean rows)})
+              opts  {:dry dry :first (:first request) :verify (not (false? (:verify request)))}
+              {:keys [w rows later left]} (if alone? (branches/work-out doors pieces opts) (compute pieces opts))
+              without (when (seq left) (failure (concat rows left) true))
+              place (into {} (map-indexed (fn [i p] [(:path p) i])) pieces)
+              all   (if (seq left) (vec (sort-by #(get place (:piece %) 1e9) (concat rows left))) rows)]
+        (if (or (empty? rows) (some #(not= "good" (:state %)) rows))
+          (fail (failure all (boolean (seq left))) {:pieces (clean all)})
           (p/let [t1    (now)
                   looks (when-not (false? (:verify request)) (p/loop [todo (keys (:first w)) out []] (if-let [f (first todo)] (p/let [v (verify w (str f))] (p/recur (next todo) (conj out v))) out)))
                   odd   (filterv #(not= "RIGHT" (:state %)) looks)
                   t-look (secs t1)
                   short (mapv #(update % :faults (fn [l] {:count (count l) :kinds (frequencies (map (comp name :attr) l)) :first (vec (take 40 l))})) looks)
-                  _     (when (and (= "must" (:verify request)) (seq odd)) (fail (str "the result would not be right: " (str/join ", " (map #(str (:file %) " " (count (:faults %)) " faults") odd))) {:pieces (clean rows) :verify short}))
+                  _     (when (and (= "must" (:verify request)) (seq odd)) (fail (str "the result would not be right: " (str/join ", " (map #(str (:file %) " " (count (:faults %)) " faults") odd))) {:pieces (clean all) :verify short}))
                   t2    (now)
-                  kept' {:id id :name name' :job true :tries (inc (or tries 0)) :ask ask :pieces (clean rows) :verify short}
-                  out   (->> (p/do (end w name' {:dry dry :allow [] :record kept' :kinds-of-pieces (into #{} (mapcat :allow) pieces)}))
+                  kept' {:id id :name name' :job true :tries (inc (or tries 0)) :ask ask :pieces (clean all) :left-out without :verify short}
+                  out   (->> (p/do (end w name' {:dry dry :allow [] :record kept' :kinds-of-pieces (into #{} (comp (remove (comp (set (map :piece left)) :path)) (mapcat :allow)) pieces)}))
                              (p/merr (fn [e] (when-not (or dry (contains? #{"ROLLED BACK" "ROLLBACK FAILED"} (:state (ex-data e)))) (put (assoc kept' :state "NOTHING WRITTEN" :why (ex-message e))))
-                                       (p/rejected (ex-info (ex-message e) (merge {:job (when-not dry id) :pieces (clean rows)} (ex-data e)) e)))))
+                                       (p/rejected (ex-info (ex-message e) (merge {:job (when-not dry id) :pieces (clean all)} (ex-data e)) e)))))
                   _     (when (= "NOTHING TO CHANGE" (:state out)) (put (assoc kept' :state "NOTHING TO CHANGE")))]
-            (merge out {:later later :job (when-not dry id) :name name' :pieces (clean rows) :verify short :reports (report w) :names (or (:names w) {})
+            (merge out {:left-out without :later later :job (when-not dry id) :name name' :pieces (clean all) :verify short :reports (report w) :names (or (:names w) {})
                         :look t-look :save (secs t2) :seconds (secs t0)})))))))
 
 ;; --- again
@@ -108,14 +119,14 @@
                                                           (nil? (get fix p)) nil
                                                           :else (reduce (fn [x [k v]] (if (contains? #{:ops :edits} k) (assoc x k (fix-list (get x k) v)) (if (nil? v) (dissoc x k) (assoc x k v)))) x (get fix p)))))))))
 
-(defn again [{:keys [stop!] :as do'} {:keys [job fix without dry ask]}]
+(defn again [{:keys [stop!] :as do'} {:keys [job fix without dry ask independent]}]
   (let [r (or (history/record job) (stop! "NOTHING WRITTEN" (str "no job " job)))
         request (or (history/request job) (stop! "NOTHING WRITTEN" (str "\"" job "\" is a command alone, not a job: write it again")))]
     (when (and (contains? #{"SAVED" "WRITING"} (:state r)) (not (:undone r))) (stop! "NOTHING WRITTEN" (str "\"" job "\" is saved already; `undo` it first to run it in another way")))
     (when (= "ROLLBACK FAILED" (:state r)) (stop! "NOTHING WRITTEN" (str "\"" job "\" could not be put back: `undo` it first")))
     (let [request' (mended request fix without)]
       (when-not dry (history/put-request! job request'))
-      (run do' {:request request' :dry dry :ask ask :id job :tries (:tries r)}))))
+      (run do' {:request request' :dry dry :ask ask :id job :tries (:tries r) :independent independent}))))
 
 ;; --- the history
 

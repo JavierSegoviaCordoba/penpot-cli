@@ -31,9 +31,10 @@
     (set! (.-onclose ws) end)
     ws))
 
-(defn watch-file! "With an access token alone nobody can be seen: Penpot only says it to the session of a person." [id]
+(defn watch-file! "With an access token alone nobody can be seen: Penpot only says it to the session of a person. An analysis is a process of this program that only
+  reads: it does not say that it is there, as the program would take it for somebody else." [id]
   (or (get @watchers id)
-      (when (server/session?)
+      (when (and (server/session?) (nil? (.-send js/process)))
         (let [others (atom #{}) session (uuid/next) me (atom nil)
               ws (connect! id session
                            (fn [type sid] (case type (:join-file :presence) (swap! others conj sid) (:leave-file :disconnect) (swap! others disj sid) nil))
@@ -80,7 +81,7 @@
 
 (defonce font-variants (atom {}))
 
-(def most-files 6)
+(def most-files (if design/folder design/most-known 6))
 
 (defonce recent (atom []))
 
@@ -90,6 +91,11 @@
   (let [l (conj (into [] (remove #{id}) @recent) id) old (drop-last most-files l)]
     (reset! recent (vec (take-last most-files l)))
     (doseq [o old] (swap! in-memory dissoc o) (disk/forget! o) (some-> (get @watchers o) :ws (.close)))))
+
+(defn let-go! "Nothing stays in memory: what is asked for later is read again." []
+  (doseq [id (keys @in-memory)] (disk/forget! id))
+  (reset! in-memory {})
+  (design/forget!))
 
 (defonce ^:private stamps (atom {}))
 (defn- same? "Whether what is in memory is what there is now." [{:keys [id project-id revn vern]}]
@@ -105,6 +111,9 @@
       (p/let [{:keys [text file]} (server/file-text id) vs (server/rpc "get-font-variants" {:file-id id})]
         (swap! font-variants assoc id (vec vs))
         (let [now (plain file)] (turn/step! (str "reading the files, \"" (:name now) "\" is read")) (when design/folder (swap! stamps assoc id (design/stamp design/folder))) (disk/put! id (:data now) text) (swap! in-memory assoc id now) now)))))
+
+(defn weigh "How big a file and its libraries are, in bytes, or nil if it is not known before reading them." [id]
+  (when design/folder (design/weigh design/folder id)))
 
 (defn row-of [{:keys [id project-id]}] (p/fmap (fn [l] (first (filter #(= id (:id %)) l))) (server/rpc "get-project-files" {:project-id project-id})))
 
