@@ -3,7 +3,7 @@
 (ns penpot-cli.kept)
 
 (def ^:private remakes "Operations that make again what is inside the layers they name." #{"reset" "switch" "swap" "replace" "follow-again" "detach" "remove"})
-(def ^:private everywhere "Operations that can change the tokens of any layer." #{"token" "token-set" "theme" "tokens-from" "update-main" "remove-page"})
+(def ^:private everywhere "Operations that can change the tokens of any layer." #{"token" "token-set" "theme" "tokens-from" "repoint-tokens" "rename-tokens" "update-main" "remove-page"})
 
 (defn after
   "{[layer attribute] token} still asked after the operation `e`, given the ones `asked` before it. `named` are the layers that it names, `inside?` says if a layer is in

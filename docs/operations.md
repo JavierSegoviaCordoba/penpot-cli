@@ -81,6 +81,8 @@ Values of `set`:
 | `remove-color`, `remove-typography` | `id` |
 | `apply-typography` | `id` of a text, `typography`, `library` |
 | `token` | `set`, `name`, `type`, `value`, `description`, `rename`, `remove` |
+| `rename-tokens` | `renames` `{"old.name": "new.name"}`: many tokens get another name in all the sets, and every use says it |
+| `repoint-tokens` | `renames` `{"old.name": "new.name"}`: in a file that takes its tokens from a library, its layers say the new names. `token` with `rename` does it by itself in the file of the token |
 | `token-set` | `name`, `rename`, `remove`, `on` |
 | `theme` | `name`: `"Mode/Dark"`, `sets`, `on`, `rename`, `remove` |
 | `tokens-from` | `library`: the linked library that gives its tokens to this file; nothing, for its own ones |

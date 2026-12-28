@@ -280,9 +280,17 @@ export const operations = {
     if (e.remove) return (t || no('no token ', e.name, ' in ', e.set)).remove();
     if (!t) return void s.addToken({ type: e.type || no('type is missing'), name: e.name, value: e.value ?? no('value is missing'), ...(e.description && { description: e.description }) });
     if (e.type && e.type !== t.type) no('a token does not change its type: remove it and make it again');
-    if (e.rename && ctx.tokenUsed(e.name)) no('"', e.name, '" is used by layers and they would keep the old name: make the new token, change the layers and remove this one');
-    if (e.value !== undefined) t.value = e.value; if (e.description !== undefined) t.description = e.description; if (e.rename) t.name = e.rename;
+    if (e.value !== undefined) t.value = e.value; if (e.description !== undefined) t.description = e.description; if (e.rename) { t.name = e.rename; await ctx.settle(); ctx.repointTokens({ [e.name]: e.rename }) }
   },
+  // Many at once, in every set, with one pass over the layers
+  async 'rename-tokens'(e) {
+    known(e, 'renames'); const all = e.renames || no('renames is missing'), found = new Set();
+    for (const s of penpot.library.local.tokens.sets) for (const t of s.tokens) if (all[t.name]) { found.add(t.name); t.name = all[t.name] }
+    for (const old of Object.keys(all)) if (!found.has(old)) no('no token ', old);
+    await ctx.settle(); ctx.repointTokens(all);
+  },
+  // In a file that takes its tokens from a library, after they got other names there
+  async 'repoint-tokens'(e) { known(e, 'renames'); ctx.repointTokens(e.renames || no('renames is missing')) },
   async 'token-set'(e) {
     known(e, 'name', 'rename', 'remove', 'on'); const all = penpot.library.local.tokens, s = all.sets.find(s => s.name === e.name);
     if (e.remove) return tokenSet(e.name).remove(); if (e.rename) return void (tokenSet(e.name).name = e.rename); if (s && e.on === undefined) no('there is a set ', e.name);

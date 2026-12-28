@@ -37,7 +37,7 @@
           before (data-now) n (count (:commits @done))
           _      (f (clj->js e :keyword-fn whole-key))
           _      (page/settle!)
-          _      (when (#{"token" "token-set" "theme"} (:op e)) (st/emit! (dwtp/propagate-workspace-tokens)) (page/settle!))
+          _      (when (#{"token" "token-set" "theme" "rename-tokens"} (:op e)) (st/emit! (dwtp/propagate-workspace-tokens)) (page/settle!))
           _      (drain!)
           named  (into #{} (keep #(try (id-of %) (catch :default _ nil))) (concat [(:id e) (:as e)] (:ids e)))
           _      (give-back! (:op e) named before n)

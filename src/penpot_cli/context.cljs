@@ -25,7 +25,8 @@
    [penpot-cli.opened :refer [no names data-now goto! file-id me id-of page-with layer the-page]]
    [penpot-cli.page :as page]
    [penpot-cli.seen :as seen]
-   [penpot-cli.take-places :refer [take-places!]]))
+   [penpot-cli.take-places :refer [take-places!]]
+   [penpot-cli.token-names :as token-names]))
 
 (def ctx
   (let [clj #(js->clj % :keywordize-keys true)]
@@ -51,10 +52,10 @@
                     (let [now (layer (id-of id)) has (:applied-tokens now) values (keywords (update-keys (or (clj layout) {}) asked/kebab)) same? (fn [a b] (or (= a b) (and (number? a) (number? b) (< (abs (- a b)) 0.02)))) want (reduce (fn [m [n attrs]] (reduce #(assoc %1 %2 n) m (tokens/expand-token-attrs (js->clj (if (array? attrs) attrs #js [attrs]))))) {} (map vec (js/Object.entries asked)))]
                       (clj->js (into (into [] (keep (fn [[k n]] (when (not= n (get has k)) (str (name k) " does not take the token " n)))) want)
                                      (keep (fn [[k v]] (let [is (get now k)] (when-not (if (and (map? v) (map? is)) (every? (fn [[q x]] (same? x (get is q))) v) (same? v is)) (str (name k) " is " (pr-str is) " and not " (pr-str v)))))) values))))
+         :repointTokens (fn [renames] (token-names/repoint! (js->clj renames)))
          :tokensFrom (fn [lib]
                        (let [f (when lib (or (some (fn [[_ f]] (when (or (= lib (str (:id f))) (= lib (:name f))) f)) (:files (page/state))) (no "the file does not use the library " lib)))]
                          (st/emit! (dwtle/set-tokens-source (if f (:id f) (file-id))))))
-         :tokenUsed (fn [n] (boolean (some (fn [p] (some (fn [s] (some #{n} (vals (:applied-tokens s)))) (vals (:objects p)))) (vals (:pages-index (data-now))))))
          :layout (fn [id values] (layout! id (clj values)))
          :moveTrack (fn [id kind from to content?] (st/emit! (dwsl/reorder-layout-track [(id-of id)] (keyword kind) from to content?)))
          :reset (fn [ids keep] (reset-copies! ids keep))

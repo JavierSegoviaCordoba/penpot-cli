@@ -327,6 +327,16 @@ try {
     run(['check', screens]);
   });
 
+  await proof('a token with another name keeps the layers that have it', async () => {
+    does(library, [{ op: 'token', set: 'core', name: 'space.md', rename: 'spacing.md' }]);
+    does(screens, [{ op: 'repoint-tokens', renames: { 'space.md': 'spacing.md' } }]);
+    for (const [file, name] of [[library, 'Card'], [screens, 'First card']]) {
+      const kept = JSON.stringify(await layer(file, name));
+      assert.ok(kept.includes('spacing.md') && !kept.includes('space.md'), kept);
+    }
+    run(['check', screens]);
+  });
+
   await proof('a file that somebody has open is not written', async () => {
     if (!who.session) { console.log('       not tried: it needs a `login` with a password'); return; }
     const socket = new WebSocket(`${saved.url.replace(/^http/, 'ws')}/ws/notifications?session-id=${randomUUID()}`, { headers: { cookie: who.session } });
