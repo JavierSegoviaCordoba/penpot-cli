@@ -29,6 +29,7 @@
        (>= (:x (box b)) (- (:x (box p)) 1)) (<= (+ (:x (box b)) (:width (box b))) (+ (:x (box p)) (:width (box p)) 1)))))
 (defn- brief [v] (let [t (pr-str v)] (if (> (count t) 70) (str (subs t 0 70) "...") t)))
 (defn- size "With two decimals, as less than a whole point is a fault too." [{:keys [width height]}] (let [n #(/ (js/Math.round (* 100 %)) 100)] (str (n width) "x" (n height))))
+(defn- place "Its size and where it is: either may be the wrong one." [{:keys [x y] :as box}] (str (size box) " at " (js/Math.round x) "," (js/Math.round y)))
 (defn- unseen? [objects id] (boolean (some #(:hidden (get objects %)) (cons id (cfh/get-parent-ids objects id)))))
 
 (defn- own-content?
@@ -110,7 +111,7 @@
                                     (let [of (fn [f objects] (seen/out-of-scale objects f (fn [s] (try (seen/near-main {:file file :libs libs} {:page-id page-id :objects objects} s) (catch :default _ nil)))))]
                                       (when-let [to (of b new)]
                                         (when-not (of a old)
-                                          (say b :sizes "does not go with the size of its frame: " (size (box b)) ", it should be " (size to))))))
+                                          (say b :sizes "does not go with the size of its frame: " (place (box b)) ", it should be " (place to))))))
                                   ;; a size that no component changed, no layout gives and no mark says: it may not go in silence
                                   (when (and (copy? b) (= (:shape-ref a) (:shape-ref b)) (not (allowed? id :sizes)) (not= :text (:type b)) (box a) (box b) pa pb (box pa) (box pb)
                                              (not (contains? (:touched b) :geometry-group)) (not (:component-root b)) (not (:layout b)) (or (not (:layout pb)) (:layout-item-absolute b))
