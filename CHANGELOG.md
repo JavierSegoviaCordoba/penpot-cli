@@ -22,6 +22,8 @@ Nothing here is a release yet: the repository has no tags.
   only the rest fails, with its layers and pictures. A name that several layers have is refused. See the README.
 - `diff --board <names or ids>`: compares only those boards, and says how many it left out.
 - `fixes`: the faults of a design, each with an id, the reason and, when there is a right answer, its fix and a picture of before and after. `faults.json` with `--out`.
+- `line-width`, an operation. The fix of the lines of a drawing uses it and keeps the token of their colour.
+- `fixes` also says each gap, padding, margin or corner written by hand in a design that has tokens for them. The one token with that value is an `"ask"` fix.
 - `fix`: writes the sure fixes, all of them or none. `--only <id,id>`, `--dry`, and with `--design` it refuses a file that changed since it was downloaded. A fix that
   only an equal value proposes (a colour by hand that is the colour of one token) is `"ask": true` in `fixes`, and `fix` writes it only when it is named with `--only`; without
   it, it says how many it left.

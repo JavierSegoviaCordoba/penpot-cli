@@ -9,6 +9,7 @@
    [app.common.types.file :as ctf]
    [app.common.uuid :as uuid]
    [clojure.string :as str]
+   [penpot-cli.raw-numbers :as raw-numbers]
    [penpot-page.values :as penpot]))
 
 (defn- near [v] (/ (js/Math.round (* 1000 v)) 1000))
@@ -155,21 +156,29 @@
              :orphan {:problem "Its component does not have this piece anymore: no change of the component reaches it" :fix (when (:again (first rows)) "Make it follow its component again")}
              :drawing {:problem (str "Its drawing is out of its box: " whats) :fix "Put the drawing back in its box"}
              :token {:problem (str "It lost the token of its component" (when copy (str " \"" copy "\"")) ": " whats) :fix (str "Use " (str/join ", " used))}
+             :number (let [sure (every? #(= 1 (count (:tokens %))) rows)]
+                       {:problem (str "A number without a token: " (str/join ", " (sort (distinct (map #(str (:value %)) rows))))
+                                      (when (some (comp next :tokens) rows) "; several tokens have it") (when (some (comp empty? :tokens) rows) "; no token has it"))
+                        :fix (when sure (str "Use " (str/join ", " (sort (distinct (mapcat :tokens rows)))))) :ask sure})
              :color {:problem (str (if (= :fill (:attr (first rows))) "Colour " "Line of colour ") color " without a token" (when (next tokens) (str "; it is the one of " (str/join ", " tokens)))) :fix (when (= 1 (count tokens)) (str "Use " (first tokens))) :ask (= 1 (count tokens))}))))
 
-(def ^:private thin
-  "for(const [id,to] of want){const s=await layer(id); const {strokeWidthTop,strokeWidthRight,strokeWidthBottom,strokeWidthLeft,strokeWidthType,...o}=s.strokes[0];
- s.strokes=[Object.fromEntries(Object.entries({...o,strokeWidth:to}).filter(e=>e[1]!=null))]; if(Math.abs(s.strokes[0].strokeWidth-to)>.001)throw new Error('the line did not change '+id)}")
+;; The token of the colour of a line is given again after its thickness, as Penpot takes it off.
+(defn- thinned "The operations that give a line its thickness." [{:keys [shape to]}]
+  (let [id (str (:id shape))]
+    (cond-> [{:op "line-width" :id id :width to}]
+      (:stroke-color (:applied-tokens shape)) (conj {:op "set" :id id :tokens {(:stroke-color (:applied-tokens shape)) [:stroke-color]}}))))
 
 (defn- piece "The change of a fix, as a piece of a job." [file rows]
   (let [{:keys [rule shape token tokens]} (first rows) id (str (:id shape)) base {:file (str (:id file))}]
     (case rule
-      :lines (merge base {:do "script" :code (str "const want=" (js/JSON.stringify (clj->js (mapv (fn [r] [(str (:id (:shape r))) (:to r)]) rows))) "; " thin)})
+      :lines (merge base {:do "ops" :ops (into [] (mapcat thinned) rows)})
       ;; a token that a layer has already is not applied again by the page: it is taken off and put on, and the value is the one of the token
       :value (merge base {:do "ops" :ops (into [] (mapcat (fn [[token rows]] (let [attrs (mapv :attr rows)] [{:op "set" :id id :dropTokens (mapv name attrs)} {:op "set" :id id :tokens {token attrs}}]))) (group-by :token rows))})
       :color (when (= 1 (count tokens)) (merge base {:do "ops" :ops [{:op "set" :id id :tokens {(first tokens) (mapv :attr rows)}}]}))
       :orphan (when (:again (first rows)) (merge base {:do "ops" :ops [{:op "follow-again" :id id}]}))
       :drawing (merge base {:do "ops" :ops [{:op "redraw" :id id}]})
+      :number (when (every? #(= 1 (count (:tokens %))) rows)
+                (merge base {:do "ops" :ops (mapv (fn [[token rows]] {:op "set" :id id :tokens {token (mapv :attr rows)}}) (group-by (comp first :tokens) rows))}))
       :token (merge base {:do "ops" :ops (mapv (fn [r] {:op "set" :id id :tokens {(:token r) [(:attr r)]}}) rows)})
       nil)))
 
@@ -184,7 +193,7 @@
   "The faults of a file. `found`: the ones of `check`; `tokens`: the values of its tokens, or nil."
   [file file-name libs found tokens]
   (let [pages (vals (get-in file [:data :pages-index]))
-        rows  (concat (mapcat #(lines file libs %) pages) (seen-by-check file found tokens) (mapcat #(orphans file (assoc libs (:id file) file) %) pages) (mapcat #(without-token tokens %) pages))]
+        rows  (concat (mapcat #(lines file libs %) pages) (seen-by-check file found tokens) (mapcat #(orphans file (assoc libs (:id file) file) %) pages) (mapcat #(without-token tokens %) pages) (mapcat #(raw-numbers/without-token tokens %) pages))]
     (->> (group-by (juxt :rule (comp :id :of) :property) rows) vals
          (map (fn [rows] (assoc (said file-name rows) :piece (piece file rows))))
          (sort-by (juxt :page :board :layer :base)) vec)))

@@ -27,8 +27,13 @@ export const drawingLines = () => proof('the lines of a drawing go with its size
   assert.deepEqual(await width(lib, 'House roof', 16), [10]);
   const found = json(['fixes', lib], { code: 5 }).faults.filter(f => f.id.includes('line-width'));
   assert.deepEqual([found.length, found[0].fix], [1, 'Use a line of 2']);
+  // the colour of the line comes from a token: it stays after the fix
+  does(lib, [{ op: 'token-set', name: 'core', on: true }, { op: 'token', set: 'core', name: 'color.roof', type: 'color', value: '#112233' }]);
+  const small = async () => (await layers(lib)).find(l => l.name === 'House roof' && Math.abs(l.selrect.width - 16) < 1);
+  does(lib, [{ op: 'set', id: (await small()).id, tokens: { 'color.roof': ['stroke-color'] } }]);
   run(['fix', lib, '--only', found[0].id]);
   assert.deepEqual(await width(lib, 'House roof', 16), [2]);
+  assert.equal((await small()).appliedTokens.strokeColor, 'color.roof');
   run(['publish', lib]); run(['link', uses, lib]);
 
   does(uses, [{ op: 'copy', component: 'Card', library: 'Drawings', page: 'Page 1', name: 'trip', x: 0, y: 0 }]);

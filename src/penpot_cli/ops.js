@@ -212,6 +212,12 @@ export const operations = {
     await ctx.takePlaces(s.id, n.id, e.into || {}); (await ctx.shape(s.id)).remove(); await ctx.settle(); ctx.name(e.as, n.id);
   },
   // A piece that follows a layer that its component does not have anymore: it follows the one that it has now. Penpot takes such a piece away when it is swapped.
+  // Penpot takes the token of the colour of a line off when its thickness is written: it is given to `set` again after it
+  async 'line-width'(e) {
+    known(e, 'id', 'width'); const s = await ctx.shape(e.id), { strokeWidthTop, strokeWidthRight, strokeWidthBottom, strokeWidthLeft, strokeWidthType, ...o } = s.strokes[0];
+    s.strokes = [Object.fromEntries(Object.entries({ ...o, strokeWidth: e.width }).filter(([, v]) => v != null))];
+    await ctx.settle(); if (Math.abs(s.strokes[0].strokeWidth - e.width) > 0.001) no('the line did not change ', e.id);
+  },
   async 'follow-again'(e) { known(e, 'id'); await ctx.pageOf(e.id); ctx.followAgain(e.id) },
   async switch(e) {
     known(e, 'id', 'values'); const has = () => ctx.variant(e.id), at = has(); if (!at) no('it is not a copy of a component with variants');

@@ -35,3 +35,16 @@
         fix   (fn [value] (:fix (first (fixes/faults file "Shop" {} found {"size.md" {:type :sizing :resolved-value value}}))))]
     (is (= "Use size.md" (fix width)))
     (is (nil? (fix (+ width 8))) "it would change how it looks: a person decides")))
+
+(deftest a-number-without-a-token-is-said-and-one-token-with-that-value-is-only-proposed
+  (let [file    (with (example/file) :copy {:r1 6 :r2 6 :r3 6 :r4 6})
+        main    (with (example/file) :main {:r1 6 :r2 6 :r3 6 :r4 6})
+        of      (fn [file tokens] (filter #(re-find #"A number without a token" (:problem %)) (fixes/faults file "Shop" {} [] tokens)))
+        radius  (fn [& names] (into {} (map (fn [n] [n {:type :border-radius :resolved-value 6}])) names))
+        [one]   (of main (radius "radius.sm"))
+        [two]   (of main (radius "radius.sm" "radius.field"))]
+    (is (= "Use radius.sm" (:fix one)))
+    (is (:ask one) "a number can be equal by chance")
+    (is (nil? (:fix two)) "a person says which one")
+    (is (empty? (of main {"space.sm" {:type :spacing :resolved-value 6}})) "the design has no tokens of corners")
+    (is (empty? (of file (radius "radius.sm"))) "what a copy has is of its component")))
