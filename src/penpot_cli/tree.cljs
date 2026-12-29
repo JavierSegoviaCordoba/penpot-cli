@@ -26,7 +26,7 @@
 (defn- prepare
   "The steps of an item, one after the other: {:steps [{:piece :step :libs}]}, where a piece that cannot be done has :bad and one with nothing to do has :nothing."
   [{:keys [behind stale? with-pictures look links odd]} w {:keys [file pieces update]} {:keys [dry alone]}]
-  (p/let [f (look w file) old (behind f w) direct (p/fmap #(into {} (map (juxt :id identity)) %) (links file))
+  (p/let [f (look w file) old (behind f w {:try? (not= "update" (:do (first pieces)))}) direct (p/fmap #(into {} (map (juxt :id identity)) %) (links file))
           ;; what its own "update" says is also for the ones that come by themselves from a library of the job
         said  (filter #(= "update" (:do %)) pieces) follow (boolean (some :follow said)) keep (into [] (comp (mapcat :keep) (distinct)) said)
         first' (when (seq update) [{:own true :libs (vec (keys update)) :step {:do "update" :libraries (mapv str (keys update)) :keep keep :follow follow :allow (into [] (distinct) (concat (mapcat identity (vals update)) (mapcat :allow said)))}}])]
