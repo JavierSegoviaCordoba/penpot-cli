@@ -18,7 +18,7 @@ function repairOf(x) {
 }
 
 export const faultOf = x => ({
-  id: x.id, from: x.from ?? 'penpot-cli', file: fileOf(x['file-id'], x.file), page: x.page ?? '', layer: { id: x['layer-id'] ?? '', path: x.layer ?? '' }, problem: x.problem, repair: repairOf(x),
+  id: x.id, from: x.from ?? 'penpot-cli', file: fileOf(x['file-id'], x.file), page: x.page ?? '', layer: { id: x['layer-id'] ?? '', path: x.layer ?? '' }, kind: x.kind, problem: x.problem, repair: repairOf(x),
 });
 
 /** `asked`: how many files were asked for. */

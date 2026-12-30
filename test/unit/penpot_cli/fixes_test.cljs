@@ -26,7 +26,7 @@
     (is (empty? (fixes/faults file "Shop" {} [] nil)))
     (is (nil? more))
     (is (= (str inside) (:layer-id fault)))
-    (is (re-find #"does not have this piece anymore" (:problem fault)))
+    (is (= {:type "lost-piece"} (:kind fault)))
     (is (nil? (:fix fault)) "it is not a copy of another component: a person looks at it")))
 
 (deftest a-token-that-a-copy-lost-is-put-back-only-with-the-same-value
@@ -39,7 +39,7 @@
 (deftest a-number-without-a-token-is-said-and-one-token-with-that-value-is-only-proposed
   (let [file    (with (example/file) :copy {:r1 6 :r2 6 :r3 6 :r4 6})
         main    (with (example/file) :main {:r1 6 :r2 6 :r3 6 :r4 6})
-        of      (fn [file tokens] (filter #(re-find #"A number without a token" (:problem %)) (fixes/faults file "Shop" {} [] tokens)))
+        of      (fn [file tokens] (filter #(= {:type "without-token" :property "corners"} (:kind %)) (fixes/faults file "Shop" {} [] tokens)))
         radius  (fn [& names] (into {} (map (fn [n] [n {:type :border-radius :resolved-value 6}])) names))
         [one]   (of main (radius "radius.sm"))
         [two]   (of main (radius "radius.sm" "radius.field"))]

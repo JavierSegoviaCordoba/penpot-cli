@@ -45,7 +45,7 @@ test('a write says how it ended, with only what there is then', () => {
 });
 
 test('each fault says what can be done with it', () => {
-  const fault = more => ({ id: 'a', file: 'Library', 'file-id': 'f1', page: 'Page 1', layer: 'Button > label', 'layer-id': 'l1', problem: 'two are the same', ...more });
+  const fault = more => ({ id: 'a', file: 'Library', 'file-id': 'f1', page: 'Page 1', layer: 'Button > label', 'layer-id': 'l1', kind: { type: 'own-value', property: 'color' }, problem: 'two are the same', ...more });
   const pictures = [{ themes: [{ group: 'Mode', name: 'Dark' }], before: 'b.png', after: 'a.png' }];
   const { type, faults } = whole(faultsOutcome({ faults: [
     fault({ fix: 'Use one', pictures }), fault({ fix: 'Use one', ask: true }), fault({ proposals: [{ id: 'a:1', fix: 'the first' }, { id: 'a:2', fix: 'the second', why: 'it is of a copy' }] }), fault({ why: 'it is of a copy', tried: 'Use one' }), fault({ from: 'notes' }),
@@ -57,6 +57,7 @@ test('each fault says what can be done with it', () => {
     { type: 'choice', options: [{ id: 'a:1', fix: 'the first', pictures: [] }], discarded: [{ id: 'a:2', fix: 'the second', why: 'it is of a copy' }] },
     { type: 'impossible', fix: 'Use one', why: 'it is of a copy' }, { type: 'by-hand' },
   ]);
+  assert.deepEqual(faults[0].kind, { type: 'own-value', property: 'color' });
   assert.deepEqual([faults[0].file, faults[0].layer, faults[0].from, faults[4].from], [{ id: 'f1', name: 'Library' }, { id: 'l1', path: 'Button > label' }, 'penpot-cli', 'notes']);
 });
 

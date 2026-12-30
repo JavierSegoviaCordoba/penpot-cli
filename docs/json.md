@@ -95,7 +95,25 @@ They answer `complete` with what they found, or `failed` with its `error`. When 
 
 ### A fault
 
-`{ id, from, file, page, layer: { id, path }, problem, repair }`. `from` is `penpot-cli` or the extension that found it. `repair`:
+`{ id, from, file, page, layer: { id, path }, kind, problem, repair }`. `from` is `penpot-cli` or the extension that found it.
+
+`problem` is for people. `kind` says the same to a program, which never has to look for words in it:
+
+| `type` | | Fields |
+|---|---|---|
+| `without-token` | A colour or a number by hand, in a design that has tokens for it | `property` |
+| `token-value` | The value is not the one of its token | `property` |
+| `lost-token` | A copy lost the token of its component | `property` |
+| `own-value` | A copy has a value that its component does not have | `property` |
+| `line-width` | The lines of a drawing did not go with its size | |
+| `out-of-box` | A drawing is out of its box | |
+| `lost-piece` | The component of a copy does not have this piece anymore | |
+| `no-theme` | No theme is on, so the values of the tokens of the file were not looked at | |
+| `rule` | The rule of an extension | `rule` |
+
+`property` is as a person says it: `color`, `line-color`, `width`, `height`, `gap`, `padding`, `margin`, `corners`, or the name that Penpot gives to it.
+
+`repair`:
 
 | `type` | | Fields |
 |---|---|---|

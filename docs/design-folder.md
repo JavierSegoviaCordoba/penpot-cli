@@ -33,7 +33,7 @@ penpot-cli fixes --design build/design --out analysis
 
 ```json
 { "id": "button-primary-color", "from": "penpot-cli", "file": { "id": "3f1c...", "name": "library" }, "page": "Page 1",
-  "layer": { "id": "9a2b...", "path": "button / primary" }, "problem": "Colour #AA3300 without a token",
+  "layer": { "id": "9a2b...", "path": "button / primary" }, "kind": { "type": "without-token", "property": "color" }, "problem": "Colour #AA3300 without a token",
   "repair": { "type": "proposed", "fix": "Use color.brand", "pictures": [{ "combination": { "type": "as-saved" }, "before": "...png", "after": "...png" }] } }
 ```
 

@@ -110,5 +110,6 @@ test('its rules give faults with an auto fix, with proposals or for a person', a
   assert.equal(rest.length, 0, 'a file without anything of the plugin is not looked at');
   assert.deepEqual([auto.base, auto.fix, auto['layer-id'], auto.piece.file, auto.piece.ops.length], ['notes-empty-pay-now', 'Take it away', '3f1c', 'file', 2]);
   assert.deepEqual([ask.base, ask.fix, ask.proposals.map(x => x.fix)], ['notes-empty-titulo-uno', undefined, ['Keep a', 'Keep b']]);
+  assert.deepEqual(person.kind, { type: 'rule', rule: 'empty' });
   assert.deepEqual([person.fix, person.proposals], [undefined, undefined]);
 });

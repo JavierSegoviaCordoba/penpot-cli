@@ -141,6 +141,19 @@
 (defn- way "The names from its board to the layer." [objects s]
   (loop [p s out ()] (if (or (nil? p) (= uuid/zero (:id p))) (vec out) (recur (get objects (:parent-id p)) (cons (:name p) out)))))
 
+(defn- kind
+  "What a fault is, for a program: a value has its property too."
+  [{:keys [rule property]}]
+  (let [of (fn [type] {:type type :property property})]
+    (case rule
+      (:color :number) (of "without-token")
+      :value           (of "token-value")
+      :token           (of "lost-token")
+      :own             (of "own-value")
+      :lines           {:type "line-width"}
+      :drawing         {:type "out-of-box"}
+      :orphan          {:type "lost-piece"})))
+
 (defn- said
   "A fault as people and programs read it: what is wrong in one layer with one property. `rows`: its attributes, or the lines of its drawing."
   [file-name rows]
@@ -148,7 +161,7 @@
         whats (str/join "; " (distinct (map :what rows))) sizes (fn [k] (str/join ", " (sort (distinct (map k rows)))))
         short (cond-> [(slug (first names))] (next names) (conj (slug (peek names))) true (conj (:property (first rows))))
         used  (distinct (map :token rows))]
-    (merge {:base (str/join "-" (remove str/blank? short)) :file file-name :page (:name page) :layer (str/join " > " names) :board (:name b) :board-id (str (:id b)) :layer-id (str (:id of))}
+    (merge {:base (str/join "-" (remove str/blank? short)) :file file-name :page (:name page) :layer (str/join " > " names) :board (:name b) :board-id (str (:id b)) :layer-id (str (:id of)) :kind (kind (first rows))}
            (case rule
              :lines {:problem (str "The drawing has another size here and its lines did not go with it: " (sizes :is)) :fix (str "Use a line of " (sizes :to))}
              :value {:problem (str "The value is not the one of its token: " whats) :fix (str "Use " (str/join ", " used))}
@@ -190,7 +203,7 @@
     (mapv (fn [{:keys [base layer-id] :as x}] (let [long (str base "-" (subs layer-id 30))] (-> x (dissoc :base) (assoc :id (if (= 1 (n base)) base long) :short base :long long)))) faults)))
 
 (defn no-theme "What `fixes` could not look at in a file, said as a fault for a person." [file file-name]
-  {:base "no-theme" :file file-name :page "" :layer "" :layer-id (str (:id file)) :problem "No theme is on, so the values of its tokens were not looked at" :fix nil :piece nil})
+  {:base "no-theme" :file file-name :page "" :layer "" :layer-id (str (:id file)) :kind {:type "no-theme"} :problem "No theme is on, so the values of its tokens were not looked at" :fix nil :piece nil})
 
 (defn faults
   "The faults of a file. `found`: the ones of `check`; `tokens`: the values of its tokens, or nil."

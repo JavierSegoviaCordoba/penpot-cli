@@ -31,7 +31,7 @@
   (p/let [t0 (log/now) {:keys [all failed bad before after]} (found (assoc asked :try true))]
     {:seconds (log/secs t0) :failed failed
      :faults (mapv (fn [{:keys [id long board-id fix proposals] :as x}]
-                     (merge (select-keys x [:id :file :page :layer :problem :from]) {:layer-id (:layer-id x) :file-id (:file-id x) :fix (when-not (bad long) fix)}
+                     (merge (select-keys x [:id :file :page :layer :kind :problem :from]) {:layer-id (:layer-id x) :file-id (:file-id x) :fix (when-not (bad long) fix)}
                             (when (seq proposals) {:proposals (mapv (fn [o] (merge (select-keys o [:id :fix]) (when-let [why (bad (:long o))] {:why why}))) (analysis/numbered x))})
                             (when (and fix (:ask x) (not (bad long))) {:ask true})
                             (when-let [why (bad long)] {:why why :tried fix})

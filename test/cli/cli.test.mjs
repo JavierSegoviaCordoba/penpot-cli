@@ -130,6 +130,8 @@ test('a design in a folder: read with no account, faults with their fixes, and w
     assert.ok(round.every(f => /^panel-round-dot-corners-[0-9a-f]{6}$/.test(f.id) && f.repair.type === 'sure' && f.repair.fix === 'Use radius.md'));
     // a colour that is only by chance the one of a token: a fix, but a person must choose it
     assert.deepEqual(by('Brand dot').map(f => [f.id, f.repair.fix, f.repair.type]), [['panel-brand-dot-color', 'Use color.brand', 'proposed']]);
+    // what a program reads, so that it does not look for words in the text
+    assert.deepEqual([by('Brand dot')[0].kind, round[0].kind], [{ type: 'without-token', property: 'color' }, { type: 'token-value', property: 'corners' }]);
     // two tokens with that colour: no fix
     assert.ok(by('Green dot').every(f => f.repair.type === 'by-hand' && /color\.one, color\.two/.test(f.problem)));
     assert.match(run('fixes', '--design', design).stdout, /ASK +panel-brand-dot-color[\s\S]*FIX +panel-round-dot-corners-/);

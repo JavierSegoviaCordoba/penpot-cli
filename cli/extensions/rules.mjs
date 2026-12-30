@@ -12,7 +12,7 @@ const slug = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').
 function asked(extension, rule, file, { layer = {}, about, problem, autoFix, proposals = [] }) {
   const fixOf = ({ label, ops }) => ({ fix: label, piece: { do: 'ops', file, ops: guarded([extension], ops) } });
   return {
-    from: extension.name, base: [extension.name, rule.id, slug(about ?? layer.name)].filter(Boolean).join('-'),
+    from: extension.name, kind: { type: 'rule', rule: rule.id }, base: [extension.name, rule.id, slug(about ?? layer.name)].filter(Boolean).join('-'),
     'file-id': file, page: layer.page ?? '', layer: layer.path ?? about ?? '', 'layer-id': layer.id ?? file, problem,
     ...(autoFix ? fixOf(autoFix) : proposals.length && { proposals: proposals.map(fixOf) }),
   };
