@@ -317,8 +317,8 @@ export const operations = {
     if (e.on !== undefined && t.active !== e.on) t.active = e.on;
   },
   async 'plugin-data'(e) {
-    known(e, 'id', 'page', 'component', 'namespace', 'plugin', 'key', 'value'); if (typeof e.key !== 'string' || !e.key) no('key is missing');
-    ctx.pluginData(e.id ? (await ctx.shape(e.id)).id : null, e.page ? ctx.pageId(e.page) : null, e.component ? ctx.component(e.component, { own: true }).id : null, e.namespace ? 'shared' : e.plugin ? 'plugin' : no('namespace is missing'), e.namespace || e.plugin, e.key, e.value ?? null);
+    known(e, 'id', 'page', 'component', 'namespace', 'plugin', 'key', 'value', 'was'); if (typeof e.key !== 'string' || !e.key) no('key is missing');
+    ctx.pluginData(e.id ? (await ctx.shape(e.id)).id : null, e.page ? ctx.pageId(e.page) : null, e.component ? ctx.component(e.component, { own: true }).id : null, e.namespace ? 'shared' : e.plugin ? 'plugin' : no('namespace is missing'), e.namespace || e.plugin, e.key, e.value ?? null, e.was);
   },
 };
 const tokenSet = n => penpot.library.local.tokens.sets.find(s => s.name === n || s.id === n) || no('no set of tokens ', n);

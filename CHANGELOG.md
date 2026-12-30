@@ -6,6 +6,7 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Added
 
+- `was` in the operation `plugin-data`: the value that was read. If somebody changed it meanwhile, nothing is written.
 - `fixes --json`: each fault has its `kind`, as `{ "type": "without-token", "property": "color" }`, so a program does not look for words in its text. See `docs/json.md`.
 - `version`: the one of the program and the one of the Penpot that it writes in. With `--json`, a program sees the format of the answers before asking for a write.
 - `extension`: a plugin of Penpot brings here its commands, its rules, that come out in `fixes` and `fix`, and what is right in its data, that is looked at before it is written. It is added with the

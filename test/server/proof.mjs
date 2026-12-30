@@ -12,6 +12,7 @@ import { cutWrites } from './cut-writes.mjs';
 import { drawingLines } from './drawing-lines.mjs';
 import { oneSideMargin } from './one-side-margin.mjs';
 import { placeCorners } from './place-corners.mjs';
+import { pluginData } from './plugin-data.mjs';
 import { swapSize } from './swap-size.mjs';
 import { finish, near, NotTried, proof } from './proofs.mjs';
 import { deleteProject, download, ids, layer, layers, library, more, project, revisions, saved, screens, server, who } from './server.mjs';
@@ -244,6 +245,9 @@ try {
   await placeCorners();
 
   await swapSize();
+
+  await pluginData();
+
   await copyAlign();
 
   await drawingLines();

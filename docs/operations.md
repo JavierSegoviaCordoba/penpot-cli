@@ -87,7 +87,7 @@ Values of `set`:
 | `token-set` | `name`, `rename`, `remove`, `on` |
 | `theme` | `name`: `"Mode/Dark"`, `sets`, `on`, `rename`, `remove` |
 | `tokens-from` | `library`: the linked library that gives its tokens to this file; nothing, for its own ones |
-| `plugin-data` | `id`, `page`, `component` or nothing for the file; `namespace` or `plugin`; `key`, `value` |
+| `plugin-data` | `id`, `page`, `component` or nothing for the file; `namespace` or `plugin`; `key`, `value`. With `was`, the value that you read, or `null` if there was none: with another one now, nothing is written |
 
 ## `script`
 
