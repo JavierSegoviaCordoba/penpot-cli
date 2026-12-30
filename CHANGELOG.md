@@ -48,6 +48,7 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- An error of the renderer of Penpot, and a program that goes away, are known by what they are and not by their words.
 - What is written in a copy that had nothing of its own (its words, its name, that it is hidden, another component in its place) is a change as any other. Only what was already written by hand was looked at.
 - A `script` that waited for something that never comes, as a command of the server that does not exist in a page without a browser, never ended. It ends now, and says for what it waited.
 - `check` compares the shadows whole and not how many there are, says the letters and the colour of a text apart, and looks at the colours, the lines, the shadows and the letters of

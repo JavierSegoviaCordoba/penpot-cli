@@ -17,6 +17,9 @@ const ours = path.join(import.meta.dirname, '..', 'build', 'program');
 export const limits = { stop: 120_000, answer: 30_000 };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+/** The program went away without an answer. */
+class Ended extends Error {}
+
 /** `design`: a folder with files that were downloaded before. That program knows no server nor account. `built`: where the program is; the tests have another one. */
 export function program({ design, built = ours, ...account }) {
   // Another build is another program: the one of before ends by itself. So are the rules of another design: they are not of the one that began first.
@@ -52,7 +55,7 @@ export function program({ design, built = ours, ...account }) {
     socket.write(JSON.stringify(request) + '\n');
     return new Promise((resolve, reject) => {
       let text = '';
-      const ended = () => reject(new Error('the program ended'));
+      const ended = () => reject(new Ended('the program ended'));
       socket.on('data', chunk => {
         text += chunk;
         for (let end = text.indexOf('\n'); end >= 0; end = text.indexOf('\n')) {
@@ -71,7 +74,7 @@ export function program({ design, built = ours, ...account }) {
     /** When it ends without an answer it is started again: it puts back what was cut, and says how this command ended. Why it ended is in its last words. */
     async ask(request) {
       const asked = Date.now(), name = `${process.pid}-${asked}`;
-      try { return await send({ ...request, ask: name }); } catch (error) { if (error.message !== 'the program ended') throw error; delete process.env.PENPOT_CLI_TEST; }
+      try { return await send({ ...request, ask: name }); } catch (error) { if (!(error instanceof Ended)) throw error; delete process.env.PENPOT_CLI_TEST; }
       const why = words.why(asked);
       for (let i = 0; ; i += 1) {
         await wait(200 * (i + 1));

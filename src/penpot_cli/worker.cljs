@@ -28,6 +28,7 @@
    [penpot-cli.guard :as guard]
    [penpot-cli.opened :refer [secs say mem no beat! done names take! data-now goto! file-id set-flags! whole-key all-files the-task]]
    [penpot-cli.operations :refer [run-ops! run-script!]]
+   [penpot-cli.renderer :as renderer]
    [penpot-cli.page :as page]
    [penpot-cli.server :as server]
    [penpot-cli.updating :refer [run-update!]]))
@@ -110,10 +111,10 @@
                                                      _ (with-fonts!) _ (say "looking")
                                                      found (looked-at f before (data-now) (:asked r) was (:allow step))]
                                                (if (seq found) {:failed (str "it would do " (count found) " things that nobody asked for") :problems (vec (take 200 found))} r)))
-                                       (p/merr (fn [e] (say "failed" (or (.-stack e) e)) (p/resolved {:failed (or (ex-message e) (str e)) :stack (when-not (ex-data e) (.-stack e))}))))]
+                                       (p/merr (fn [e] (say "failed" (or (.-stack e) e)) (p/resolved {:failed (or (ex-message e) (str e)) :broken (renderer/broken? e) :stack (when-not (ex-data e) (.-stack e))}))))]
                           (cond
                             ;; the renderer does not work any more after one of its own errors: the steps left need another process
-                            (and (:failed r) (str/includes? (:failed r) "WASM Error"))
+                            (:broken r)
                             (do (reset! broken true) (swap! done update :commits subvec 0 n) (reset! names named)
                                 (conj rows {:step i :failed (:failed r) :stack (:stack r) :seconds (secs t1)}))
                             (:failed r)
