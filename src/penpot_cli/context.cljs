@@ -82,6 +82,6 @@
                        (let [space (keyword kind space) fid (file-id) data (data-now)
                              saved (cond id (layer (uuid/uuid id)) page (get-in data [:pages-index (uuid/uuid page)]) comp (get-in data [:components (uuid/uuid comp)]) :else data)]
                          (when-not (or (undefined? was) (= (not-empty (get-in saved [:plugin-data space key])) (not-empty was)))
-                           (no "`" key "` has another value than the one that was read: somebody changed it, so read it again"))
+                           (no "`" key "` has another value than the one that was read: something changed it, so read it again"))
                          (st/emit! (cond id (dp/set-plugin-data fid :shape (uuid/uuid id) (page-with (uuid/uuid id)) space key value) page (dp/set-plugin-data fid :page (uuid/uuid page) space key value)
                                          comp (dp/set-plugin-data fid :component (uuid/uuid comp) space key value) :else (dp/set-plugin-data fid :file space key value)))))}))

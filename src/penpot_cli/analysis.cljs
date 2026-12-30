@@ -40,16 +40,35 @@
                         (group-by (comp :file :piece) faults))]
     (reduce (fn [m {:keys [id themes path]}] (assoc-in m [id (vec themes)] path)) {} (mapcat :pictures l))))
 
+(defn turns
+  "The fixes in the turns that they are tried in. A person chooses one proposal of each fault, so two of the same one are never in a turn: the second would be done over what the first one did. What needs no choice goes first, without any proposal in its pictures."
+  [faults]
+  (->> faults (reduce (fn [[seen out] {:keys [of] :as x}] (let [n (if of (get seen of 1) 0)] [(cond-> seen of (assoc of (inc n))) (update out n (fnil conj []) x)])) [{} (sorted-map)]) second vals vec))
+
+(defn trials
+  "Tries those fixes, `try'` some of them at once: (fn [faults]) promise of {:bad {fault: why not} :now files}. One that could not be done after others is tried again without
+  them, from the file as it is, so its reason is its own. [{:done [faults] :now files}] and {fault: why not}, as {:runs :bad}."
+  [try' faults]
+  (p/loop [left (seq (turns faults)) runs [] bad {}]
+    (if (empty? left) {:runs runs :bad bad}
+        (p/let [l (first left) r (try' l) failed (filterv #(contains? (:bad r) (:long %)) l) done (filterv #(not (contains? (:bad r) (:long %))) l)
+                again? (and (seq failed) (seq done))]
+          (p/recur (if again? (cons failed (rest left)) (next left))
+                   (cond-> runs (seq done) (conj {:done done :now (:now r)}))
+                   (if again? bad (into bad (map (fn [x] [(:long x) (get (:bad r) (:long x))])) failed)))))))
+
 (defn- tried
   "Does the fixes of a file in memory: {:bad {fault: why not} :before :after pictures of its boards}."
   [{:keys [out] :as asked} faults]
   (if (empty? faults) {}
-      (p/let [{:keys [w rows]} (doors/work-out (mapv #(assoc % :path (:piece %)) (as-pieces faults)) {:dry true :first true :alone true})
-              bad    (into {} (keep (fn [x] (when (not= "good" (:state x)) [(:piece x) (:why x)]))) rows)
-              drawn  (when out (filterv #(and (:board-id %) (not (bad (:long %)))) faults))
-              before (when (seq drawn) (shots asked "before" drawn {}))
-              after  (when (seq drawn) (shots asked "after" drawn (:now w)))]
-        {:bad bad :before before :after after})))
+      (p/let [{:keys [runs bad]}
+              (trials (fn [l] (p/let [{:keys [w rows]} (doors/work-out (mapv #(assoc % :path (:piece %)) (as-pieces l)) {:dry true :first true :alone true})]
+                                {:now (:now w) :bad (into {} (keep (fn [x] (when (not= "good" (:state x)) [(:piece x) (:why x)]))) rows)}))
+                      faults)
+              runs   (when out (into [] (comp (map (fn [r] (update r :done (partial filterv #(and (:board-id %) (not (:of %))))))) (filter (comp seq :done))) runs))
+              before (when (seq runs) (shots asked "before" (into [] (mapcat :done) runs) {}))
+              after  (one-by-one (fn [[i {:keys [done now]}]] (shots asked (if (zero? i) "after" (str "after-" (inc i))) done now)) (map-indexed vector runs))]
+        {:bad bad :before before :after (reduce (partial merge-with merge) {} after)})))
 
 (defn- faults-of
   "All that is said of a file: {:faults :bad :before :after}. `try`: whether its fixes are tried too. The ids of the faults are given again with the ones of the others."

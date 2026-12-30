@@ -51,6 +51,7 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- `fixes` tries each proposal over the file as it is, and not over what another proposal of the same fault did: the second one could be said to be impossible, or look right, because of the first.
 - An error of the renderer of Penpot, and a program that goes away, are known by what they are and not by their words.
 - What is written in a copy that had nothing of its own (its words, its name, that it is hidden, another component in its place) is a change as any other. Only what was already written by hand was looked at.
 - A `script` that waited for something that never comes, as a command of the server that does not exist in a page without a browser, never ended. It ends now, and says for what it waited.
