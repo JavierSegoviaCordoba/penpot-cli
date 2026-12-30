@@ -24,6 +24,7 @@ npm run pins              # writes what is only a number of the version of Penpo
 | Folder | |
 |---|---|
 | `cli/` | What a person sees: the commands and their options (`commands.mjs`), names of files and layers, the account, what is printed |
+| `cli/format/` | What a program reads with `--json`, a file for each kind of answer. [docs/json.md](docs/json.md) says it, field by field |
 | `cli/extensions/` | The extensions: where they come from, how they are checked, their rules, commands and data |
 | `src/penpot_cli/` | The program, in ClojureScript: it opens a file as the page of Penpot does, works out the changes and saves them |
 | `src/penpot_cli/ops.js` | The operations of `do` |
@@ -48,7 +49,8 @@ Each file begins with a comment that says what it is for. A new test of the prog
 4. **An automatic fix has one right answer and loses nothing.** If not, it is `ASK` or it is for a person.
 5. **No plugin inside.** What a Penpot plugin keeps in a file is known only by its [extension](docs/extensions.md).
 6. **No project inside.** No name, id or size of a design; examples and test data are invented, and so are the ids: do not paste the ones of a real file.
-7. **For people and for programs.** Each answer has its `--json` and its exit code. A program is never asked anything.
+7. **For people and for programs.** Each answer has its `--json` and its exit code. A program is never asked anything. Its format is a promise: what takes a field
+   away, changes one or adds a `type` makes `format` go up (`cli/format/envelope.mjs`), and it has a test.
 8. A fault is mended with a test that failed before.
 9. Everything in English, with LF at the end of the lines. See [.editorconfig](.editorconfig).
 10. Small files, one thing in each: people review them. Never a file of a thousand lines. A test may be longer, but what

@@ -26,7 +26,8 @@
 ;; Without that file the account is the one of the environment, and it is only in memory.
 (def ^:private env (.-env js/process))
 (def ^:private account-file (.-PENPOT_CLI_ACCOUNT ^js env))
-(defonce ^:private known (atom {:url (.-PENPOT_CLI_SERVER ^js env) :token (.-PENPOT_CLI_TOKEN ^js env) :session (.-PENPOT_CLI_SESSION ^js env)}))
+;; One that is empty is not there: a build without that secret leaves it so.
+(defonce ^:private known (atom {:url (.-PENPOT_CLI_SERVER ^js env) :token (not-empty (.-PENPOT_CLI_TOKEN ^js env)) :session (not-empty (.-PENPOT_CLI_SESSION ^js env))}))
 (defn- account []
   (when account-file
     (let [at (try (.-mtimeMs (fs/statSync account-file)) (catch :default _ (no "refused: there is no account; `penpot-cli login <server>` first")))]

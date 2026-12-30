@@ -16,15 +16,15 @@ export async function cutWrites() {
   await proof('a write whose answer is lost is saved, and it says so', async () => {
     does(screens, [{ op: 'rectangle', page: 'Page 1', name: 'Cut here', x: 3000, y: 0, width: 50, height: 50, fills: ['#33aa55'] }], { breaks: '' });
     id = (await layer(screens, 'Cut here')).id;
-    assert.equal(change(0.9, 'lose-answer:1').state, 'SAVED');
+    assert.equal(change(0.9, 'lose-answer:1').type, 'saved');
     assert.equal(await opacity(), 0.9);
   });
 
   for (const cut of ['die-before-write', 'die-while-write', 'die-after-write']) {
     await proof(`the program ends in the middle (${cut}): the file is as before`, async () => {
       // what the server had taken when it was cut says whether it is put back or it was never there
-      const { state } = change(0.4, `${cut}:1`, [2, 3]);
-      assert.match(state, /NOTHING WRITTEN|ROLLED BACK/);
+      const { type } = change(0.4, `${cut}:1`, [2, 3]);
+      assert.match(type, /^(nothing-written|rolled-back)$/);
       assert.equal(await opacity(), 0.9);
     });
   }
@@ -33,8 +33,8 @@ export async function cutWrites() {
     change(0.5, '');
     run(['save', screens, 'here']);
     change(0.6);
-    const { versions } = json(['versions', screens]), { state, job } = json(['restore', screens, versions.find(v => v.label === 'here').id]);
-    assert.equal(state, 'SAVED');
+    const { versions } = json(['versions', screens]), { type, job } = json(['restore', screens, versions.find(v => v.name === 'here').id]);
+    assert.equal(type, 'saved');
     assert.equal(await opacity(), 0.5);
     run(['undo', job]);
     assert.equal(await opacity(), 0.6);
@@ -43,12 +43,12 @@ export async function cutWrites() {
   await proof('a script says what it loses, and does not wait without end', async () => {
     const card = await layer(screens, 'First card'), hide = `(await layer('${card.id}')).hidden = true;`;
     assert.match(JSON.stringify(json(script(hide), { code: 2 })), /it is hidden/);
-    assert.equal(json([...script(hide), '--allow', 'hidden']).state, 'SAVED');
+    assert.equal(json([...script(hide), '--allow', 'hidden']).type, 'saved');
     run(['undo']);
     const title = (await layers(screens)).find(l => l.name === 'Title' && l.parentId === card.id);
     assert.match(JSON.stringify(json(script(`(await layer('${title.id}')).characters = 'Lost words';`), { code: 2 })), /Lost words/);
-    const { state, error } = json(script('await penpot.currentFile.saveVersion("never");'), { code: 2 });
-    assert.equal(state, 'NOTHING WRITTEN');
-    assert.match(error, /does not exist here|nothing has happened|not/);
+    const { type, error } = json(script('await penpot.currentFile.saveVersion("never");'), { code: 2 });
+    assert.equal(type, 'nothing-written');
+    assert.match(error.message, /does not exist here|nothing has happened|not/);
   });
 }

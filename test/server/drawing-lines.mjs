@@ -26,7 +26,7 @@ export const drawingLines = () => proof('the lines of a drawing go with its size
   // resized by a person or by an operation: it is a fault with one right answer
   assert.deepEqual(await width(lib, 'House roof', 16), [10]);
   const found = json(['fixes', lib], { code: 5 }).faults.filter(f => f.id.includes('line-width'));
-  assert.deepEqual([found.length, found[0].fix], [1, 'Use a line of 2']);
+  assert.deepEqual([found.length, found[0].repair.fix], [1, 'Use a line of 2']);
   // the colour of the line comes from a token: it stays after the fix
   does(lib, [{ op: 'token-set', name: 'core', on: true }, { op: 'token', set: 'core', name: 'color.roof', type: 'color', value: '#112233' }]);
   const small = async () => (await layers(lib)).find(l => l.name === 'House roof' && Math.abs(l.selrect.width - 16) < 1);

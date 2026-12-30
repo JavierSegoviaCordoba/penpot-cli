@@ -52,7 +52,7 @@
 (defn- paint "id -> its picture, in that folder. With `space`, the board has that much room at each side, see `areas/space`." [file ids out scale & [space]]
   (if (empty? ids) {}
       (p/let [_ (fs/mkdirSync out #js {:recursive true})
-              {:keys [pictures]} (looking/picture {:now-is file :what (mapv str ids) :themes ["as-is"] :scale scale :out out :around space})]
+              {:keys [pictures]} (looking/picture {:now-is file :what (mapv str ids) :combinations [[]] :scale scale :out out :around space})]
         (into {} (map (juxt (comp uuid/uuid :id) identity)) pictures))))
 
 ;; --- what of it was not expected

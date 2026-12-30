@@ -41,9 +41,9 @@ const shuffled = list => list.map(x => [random(), x]).sort((a, b) => a[0] - b[0]
 /** The boards in that order, in the program that is running: name -> hash of the bytes of its picture. */
 function paint(list, out) {
   fs.writeFileSync(path.join(folder, 'boards.json'), JSON.stringify(list));
-  const answer = JSON.parse(run('picture', 'Design', '--boards', path.join(folder, 'boards.json'), '--theme', 'Mode/Day', '--scale', '2', '--design', folder, '--out', path.join(home, out), '--json'));
+  const answer = JSON.parse(run('picture', 'Design', '--boards', path.join(folder, 'boards.json'), '--theme', 'Mode/Day', '--scale', '2', '--design', folder, '--out', path.join(home, out), '--json')).outcome;
   assert.equal(answer.pictures.length, list.length);
-  return Object.fromEntries(answer.pictures.map(p => [p.name, createHash('sha256').update(fs.readFileSync(p.path)).digest('hex')]));
+  return Object.fromEntries(answer.pictures.map(p => [p.board.name, createHash('sha256').update(fs.readFileSync(p.path)).digest('hex')]));
 }
 
 test('a board is the same picture in another place of the list, after other pictures and in another process', () => {

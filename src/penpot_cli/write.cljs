@@ -342,7 +342,7 @@
                   (if (spare n)
                     (p/catch (server/rpc "delete-file-snapshot" {:file-id fid :id (uuid/uuid (:version (nth had (dec n))))}) (fn [_] nil))
                     (swap! versioned assoc fid (js/Date.now)))))
-              {:state "SAVED" :job id :dropped (not-empty (:dropped @state)) :written (mapv (fn [e] {:name (:name e) :revn (:now e) :version (:version e) :read-back (:read-back e) :mb (:mb e) :parts (:parts e) :note (:note e)}) (:files @state))})))))))
+              {:state "SAVED" :job id :dropped (not-empty (:dropped @state)) :written (mapv (fn [e] {:id (:id e) :name (:name e) :revn (:now e) :version (:version e) :read-back (:read-back e) :mb (:mb e) :parts (:parts e) :note (:note e)}) (:files @state))})))))))
 
 (defn write-all!
   "Writes one file or several as one thing: all are looked at before the first is written and, if one fails, the ones already written go back.
@@ -378,7 +378,7 @@
     (when-let [bad (seq (remove guard/known? allow))] (nothing! "--allow does not know " (pr-str bad) "; it has " (pr-str guard/kinds)))
     (if dry
       (p/let [{:keys [jobs problems]} (prepared jobs allow)]
-        {:state "DRY RUN" :problems problems :sends (mapv (fn [j] {:name (:name (:file j)) :mb (:mb j) :parts (count (:bodies j)) :whole (:whole j)}) jobs)})
+        {:state "DRY RUN" :problems problems :sends (mapv (fn [j] {:id (str (:id (:file j))) :name (:name (:file j)) :mb (:mb j) :parts (count (:bodies j)) :whole (:whole j)}) jobs)})
       (write-all! jobs :allow allow :after after :record record))))
 
 (defn versions [{:keys [file]}]
@@ -403,7 +403,7 @@
               (history/put-delta! id 1 delta)
               (history/put-record! {:id id :name (str "restore " (:label v)) :state "SAVED" :at (.toISOString (js/Date.))
                                     :files [{:n 1 :id (str (:id f)) :name (:name f) :revn (:revn f) :now (:revn g) :version (str (:id before)) :state "saved" :layers (reduce + (map (comp count :objects) (vals (:pages delta))))}]}))
-            {:state "SAVED" :file (:name f) :label (:label v) :revn (:revn g) :job (when (seq delta) id)})))))
+            {:state "SAVED" :id (str (:id f)) :file (:name f) :label (:label v) :revn (:revn g) :version (str (:id before)) :job (when (seq delta) id)})))))
 
 (defn tag
   "Saves a version with that name in several files: in all of them or in none. A name that any of them has already is refused."
@@ -412,7 +412,7 @@
           l    (p/all (mapv (fn [id] (p/let [f (files/read-file (uuid/uuid id)) l (server/rpc "get-file-snapshots" {:file-id (:id f)})] (assoc (select-keys f [:id :name :project-id :revn :vern]) :there (boolean (some #(= name (:label %)) l))))) (distinct files)))
           has  (filter :there l)
           _    (when (seq has) (nothing! "there is already a version \"" name "\" in " (str/join ", " (map #(str "\"" (:name %) "\"") has))))]
-    (if dry {:state "DRY RUN" :name name :files (mapv :name l)}
+    (if dry {:state "DRY RUN" :name name :files (mapv (fn [f] {:id (str (:id f)) :name (:name f)}) l)}
         (p/loop [todo l done []]
           (if-let [{:keys [id] :as f} (first todo)]
             (p/let [r (p/catch (p/do (when (test? :refuse-tag (inc (count done))) (throw (ex-info "asked by a proof" {}))) (server/rpc "create-file-snapshot" {:file-id id :label name})) (fn [e] {::error (ex-message e)}))

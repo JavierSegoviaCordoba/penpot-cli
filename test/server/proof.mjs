@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocket } from 'undici';
 import { png } from './png.mjs';
-import { clean, does, folder, json, leave, list, offline, plain, run, runAsync } from './program.mjs';
+import { clean, does, folder, json, leave, list, offline, outcomeOf, plain, run, runAsync } from './program.mjs';
 import { copyAlign } from './copy-align.mjs';
 import { cutWrites } from './cut-writes.mjs';
 import { drawingLines } from './drawing-lines.mjs';
@@ -53,7 +53,7 @@ try {
       { op: 'rectangle', to: '$card', name: 'Line @own: width', width: 200, height: 2, fills: ['#cccccc'] },
       { op: 'component', id: '$card', as: '$c' },
     ]);
-    assert.equal(r.state, 'SAVED');
+    assert.equal(r.type, 'saved');
     assert.deepEqual(json(['components', library]).components.map(c => c.name).sort(), ['Button', 'Button', 'Card']);
     assert.equal((await layer(library, 'Card')).r1, 8);
   });
@@ -274,7 +274,7 @@ try {
     await label('first @data', 'Jane Doe'); await label('second', 'John Doe');
     const loose = await layer(file, 'trips @navigate: Home'), seen = async () => { const all = await layers(file), home = all.find(l => l.name === 'Home'), at = Object.fromEntries(all.map(l => [l.id, l])); return { home, at, now: home.shapes.map(i => at[i]) }; };
     const before = await seen();
-    assert.equal(does(file, [{ op: 'replace', id: loose.id, component: 'List' }]).state, 'SAVED');
+    assert.equal(does(file, [{ op: 'replace', id: loose.id, component: 'List' }]).type, 'saved');
     const { at, now } = await seen(), copy = now.find(l => l.name === loose.name), rows = at[copy.shapes[0]].shapes.map(i => at[i]).reverse();
     assert.deepEqual(now.map(l => l.name), before.now.map(l => l.name), 'it is in the same place');
     assert.ok(copy.componentRoot && copy.id !== loose.id && copy.layoutItemHSizing === 'fill');
@@ -310,11 +310,11 @@ try {
   await proof('a change in the library reaches its files in the same write', async () => {
     does(library, [{ op: 'set', id: card.id, corners: 21 }]);
     await everywhere(21);
-    const { files, state } = json(['status', '--all', '--project', project], { code: [0, 5] }), without = files.filter(f => f['no-theme']).map(f => f.name);
-    assert.ok(files.every(f => !f.behind.length && !f.tokens), 'none is behind');
+    const { type, files, notLooked = [] } = json(['status', '--all', '--project', project], { code: [0, 5] }), without = notLooked.map(x => x.file.name);
+    assert.deepEqual(files, [], 'none is behind');
     // these two never have a theme on: the values of their tokens cannot be looked at, and that is said
     assert.deepEqual(without.filter(name => !['Uses photos', 'Uses margins'].includes(name)), []);
-    assert.equal(state, without.length ? 'NOT ALL LOOKED AT' : 'UP TO DATE');
+    assert.equal(type, without.length ? 'partial' : 'complete');
   });
 
   for (const [n, code] of [[1, 2], [2, 3], [3, 3]]) {
@@ -364,7 +364,7 @@ try {
       { piece: 'title', file: more, do: 'edit', edits: [{ id: randomUUID(), text: 'John Doe' }] },
     ] });
     const bad = json(['run', job], { code: 2 });
-    assert.deepEqual(bad.pieces.filter(p => !p.own).map(p => p.state), ['good', 'bad']);
+    assert.deepEqual([bad.type, ...bad.pieces.filter(p => !p.automatic).map(p => p.end.type)], ['job-not-written', 'good', 'bad']);
     await everywhere(21);
     const good = json(['resume', bad.job, '--fix', list('fix.json', { title: { edits: { 1: { id: title.id, text: 'John Doe' } } } })]);
     await everywhere(24);
@@ -391,14 +391,15 @@ try {
     ] });
     const opacity = async n => (await named(`Seven ${n} box`)).opacity ?? 1;
     const seen = async () => [await opacity(1), await opacity(2), await opacity(3), Boolean(await named('Seven new')), (await layers(screens)).some(l => l.name === 'Second board')];
-    const states = r => Object.fromEntries(r.pieces.filter(p => !p.own).map(p => [p.piece, p.state])), before = [1, 1, 1, false, false];
+    const states = r => Object.fromEntries(r.pieces.filter(p => !p.automatic).map(p => [p.name, p.end.type])), before = [1, 1, 1, false, false];
     const none = states(json(['run', file], { code: 2 }));
-    assert.deepEqual([none.third, none['same layer']], ['bad', 'waits']);
+    assert.deepEqual([none.third, none['same layer']], ['bad', 'not-tried']);
     assert.deepEqual(await seen(), before);
-    assert.match(json(['run', file, '--independent', '--dry'], { code: 6 })['left-out'], /third/);
+    assert.ok(json(['run', file, '--independent', '--dry'], { code: 6 }).leftOut.some(x => x.piece === 'third'));
     assert.deepEqual(await seen(), before);
     const part = json(['run', file, '--independent'], { code: 6 });
-    assert.deepEqual(states(part), { first: 'good', second: 'good', third: 'bad', 'same layer': 'waits', 'new layer': 'waits', 'uses its name': 'waits', 'other board': 'good' });
+    assert.equal(part.type, 'partly-saved');
+    assert.deepEqual(states(part), { first: 'good', second: 'good', third: 'bad', 'same layer': 'not-tried', 'new layer': 'not-tried', 'uses its name': 'not-tried', 'other board': 'good' });
     assert.deepEqual(await seen(), [0.5, 1, 0.5, false, true]);
     run(['undo', part.job]);
     assert.deepEqual(await seen(), before);
@@ -428,22 +429,22 @@ try {
     ])]);
     const mine = async () => (await layers(more)).filter(l => l.type === 'rect' && l.name.startsWith('Part ')), change = async opacity => (await mine()).map(l => ({ op: 'set', id: l.id, opacity }));
     const all = async value => { const seen = (await mine()).map(l => l.opacity ?? 1); assert.equal(seen.length, 30); assert.ok(seen.every(v => v === value), `opacities are ${seen.join()}, not ${value}`); };
-    const { parts } = does(more, await change(0.5), { mb: '0.002' }).written[0];
-    assert.ok(parts.length > 1, 'it went in one');
+    const { parts } = does(more, await change(0.5), { mb: '0.002' }).files[0];
+    assert.ok(parts > 1, 'it went in one');
     await all(0.5);
-    assert.equal(does(more, await change(0.7), { mb: '0.002', breaks: 'refuse-part:1.2', code: 3 }).state, 'ROLLED BACK');
+    assert.equal(does(more, await change(0.7), { mb: '0.002', breaks: 'refuse-part:1.2', code: 3 }).type, 'rolled-back');
     await all(0.5);
     // A board that is bigger than one save can be is cut by what it has inside.
-    const cut = does(more, await change(0.9), { mb: '0.0008' }).written[0].parts;
-    assert.ok(cut.length > boards.length, `${cut.length} parts for ${boards.length} boards`);
+    const cut = does(more, await change(0.9), { mb: '0.0008' }).files[0].parts;
+    assert.ok(cut > boards.length, `${cut} parts for ${boards.length} boards`);
     await all(0.9);
-    assert.equal(does(more, await change(0.7), { mb: '0.0008', breaks: 'refuse-part:1.4', code: 3 }).state, 'ROLLED BACK');
+    assert.equal(does(more, await change(0.7), { mb: '0.0008', breaks: 'refuse-part:1.4', code: 3 }).type, 'rolled-back');
     await all(0.9);
     // The limits only say where to cut: one change that is bigger goes alone, and a file that cannot be cut goes whole.
-    assert.equal(does(more, await change(0.8), { mb: '0.0002' }).state, 'SAVED');
+    assert.equal(does(more, await change(0.8), { mb: '0.0002' }).type, 'saved');
     await all(0.8);
-    const { state, written: [whole] } = does(more, await change(0.6), { mb: '0.0002', breaks: 'no-cut:1' });
-    assert.equal(state, 'SAVED'); assert.ok(!(whole.parts?.length > 1), 'it was cut'); assert.match(whole.note, /went whole/);
+    const { type, files: [whole], notes } = does(more, await change(0.6), { mb: '0.0002', breaks: 'no-cut:1' });
+    assert.equal(type, 'saved'); assert.equal(whole.parts, 1, 'it was cut'); assert.match(notes.join(), /went whole/);
     await all(0.6);
     run(['stop']);
   });
@@ -454,7 +455,7 @@ try {
       [], [{ op: 'explode', id }], [{ op: 'set', id, colour: '#fff' }], [{ op: 'set', id, fills: ['red'] }], [{ op: 'set', id, opacity: 3 }], [{ op: 'set', id: randomUUID(), opacity: 1 }],
       [{ op: 'set', id, tokens: { 'no.token': ['fill'] } }], [{ op: 'rectangle', to: copy, name: 'x' }], [{ op: 'move', id, to: id }], [{ op: 'copy', component: 'Nothing', to: id }],
       [{ op: 'set', id, opacity: 0.5 }, { op: 'set', id, opacity: 9 }],
-    ]) assert.equal(does(screens, operations, { code: 2 }).state, 'NOTHING WRITTEN');
+    ]) assert.equal(does(screens, operations, { code: 2 }).type, 'nothing-written');
     assert.match(run(['status', '--all', '--project', 'no such project'], { code: 1 }), /there is no project/);
     assert.match(run(['tree', `${project}/Nothing`], { code: 1 }), /there is no file/);
     assert.deepEqual(await revisions(), before);
@@ -463,7 +464,7 @@ try {
   await proof('versions: save, change, restore', async () => {
     run(['save', screens, 'before the change']);
     run(['size', screens, 'Checkout', '500x']);
-    const { id } = json(['versions', screens]).versions.find(v => v.label === 'before the change');
+    const { id } = json(['versions', screens]).versions.find(v => v.name === 'before the change');
     run(['restore', screens, id]);
     near((await layer(screens, 'Checkout')).width, 400);
   });
@@ -473,16 +474,16 @@ try {
     does(screens, ['Moved', 'Renamed', 'Painted', 'Hidden'].map((name, i) => ({ op: 'board', page: 'Page 1', name, x: 2000 + 200 * i, y: 0, width: 100, height: 60, fills: ['#336699'] })));
     for (const file of [screens, more]) run(['save', file, 'as I left it']);
     let r = diff(0, 'as I left it');
-    assert.deepEqual([r.changed, r.painted, r.equal], [0, 0, r.boards]);
+    assert.deepEqual([r.surprises, r.expected, r.painted, r.equal], [[], [], 0, r.boards]);
     const [moved, renamed, painted, hidden] = await Promise.all(['Moved', 'Renamed', 'Painted', 'Hidden'].map(name => layer(screens, name)));
     does(screens, [{ op: 'set', id: moved.id, x: 5000.3, y: 700 }, { op: 'set', id: renamed.id, name: 'Another name' }, { op: 'set', id: painted.id, fills: ['#336698'] }, { op: 'set', id: hidden.id, hidden: true }, { op: 'board', page: 'Page 1', name: 'Made after', x: 3000, y: 0, width: 50, height: 50, fills: ['#ffffff'] }]);
     r = diff(5, 'as I left it', more);
-    const [of, other] = r.files, found = Object.fromEntries(of.changed.map(b => [b.name, b]));
-    assert.deepEqual(Object.fromEntries(of.changed.map(b => [b.name, b.is])), { Painted: 'changed', Hidden: 'gone', 'Made after': 'new' });
-    assert.deepEqual([found.Painted.pixels, found.Painted.most, found.Painted.box], [6000, 1, [0, 0, 100, 60]]);
-    assert.deepEqual(found.Painted.layers.map(x => [x.id, x.what]), [[painted.id, ['fills']]]);
-    assert.deepEqual([other.changed.length, other.equal], [0, other.boards]);
-    const pictures = of.changed.flatMap(b => [b.before, b.after]).filter(Boolean), there = fs.readdirSync(at, { recursive: true }).filter(x => x.endsWith('.png'));
+    const [of, other] = r.files, found = Object.fromEntries(r.surprises.map(b => [b.board.name, b]));
+    assert.deepEqual(Object.fromEntries(r.surprises.map(b => [b.board.name, b.type])), { Painted: 'changed', Hidden: 'removed', 'Made after': 'added' });
+    assert.deepEqual([found.Painted.pixels, found.Painted.most, found.Painted.box], [6000, 1, { x: 0, y: 0, width: 100, height: 60 }]);
+    assert.deepEqual(found.Painted.layers.map(x => [x.id, x.changes]), [[painted.id, ['fills']]]);
+    assert.deepEqual([r.surprises.every(b => b.file.id === of.file.id), other.equal], [true, other.boards]);
+    const pictures = r.surprises.flatMap(b => (b.type === 'changed' ? [b.before, b.after] : [b.picture])), there = fs.readdirSync(at, { recursive: true }).filter(x => x.endsWith('.png'));
     assert.deepEqual([pictures.length, there.length, pictures.every(x => fs.existsSync(x))], [4, 4, true]);
     assert.match(run(['diff', screens, more, '--from', 'a version of nobody'], { code: 1 }), /has no version/);
     assert.match(run(['diff', screens], { code: 1 }), /--from/);
@@ -500,21 +501,21 @@ try {
     run(['save', screens, 'before the pictures']);
     does(screens, [{ op: 'set', id: inside.id, fills: ['#993366'] }]);
     let r = diff(0, `layer:${inside.id}`);
-    assert.deepEqual([r.surprises, r.files[0].changed.map(b => [b.name, b.expected]), r.expect[0].layers], [0, [['Framed', true]], 1]);
+    assert.deepEqual([r.surprises, r.expected.map(b => b.board.name), r.rules[0].layers], [[], ['Framed'], 1]);
     does(screens, [{ op: 'set', id: aside.id, fills: ['#eeeeee'] }]);
     r = diff(5, `layer:${inside.id}`, 'layer:no such name');
-    assert.deepEqual([r.surprises, Object.fromEntries(r.files[0].changed.map(b => [b.name, b.expected])), r.expect[1].layers], [1, { Framed: true, Aside: false }, 0]);
-    assert.equal(diff(0, `layer:${inside.id}`, `layer:${aside.id}`).surprises, 0);
+    assert.deepEqual([r.surprises.map(b => b.board.name), r.expected.map(b => b.board.name), r.rules[1].layers], [['Aside'], ['Framed'], 0]);
+    assert.deepEqual(diff(0, `layer:${inside.id}`, `layer:${aside.id}`).surprises, []);
     // only one screen
     r = json(['diff', screens, '--from', 'before the pictures', '--board', 'Framed', '--expect', `layer:${inside.id}`, '--out', at]);
-    assert.deepEqual([r.boards, r.surprises, r.others > 0], [1, 0, true]);
+    assert.deepEqual([r.boards, r.surprises, r.others > 0], [1, [], true]);
     assert.match(run(['diff', screens, '--from', 'before the pictures', '--board', 'No screen', '--out', at], { code: 1 }), /there is no board/);
     does(screens, [{ op: 'rectangle', to: aside.id, name: 'Inside', x: 2310, y: 510, width: 10, height: 10, fills: ['#000000'] }]);
     assert.match(run(['diff', screens, '--from', 'before the pictures', '--expect', 'layer:Inside', '--out', at], { code: 1 }), /can be 2 of them, say its id/);
     does(screens, [{ op: 'set', id: inside.id, x: 2100 }]);
     r = diff(5, `layer:${inside.id}`, `board:${aside.id}`);
-    assert.deepEqual(r.files[0].changed.find(b => b.name === 'Framed').surprises.map(x => [x.id, x.what]), [[inside.id, ['place and size']]]);
-    assert.equal(diff(0, `layer:${inside.id}+box`, `board:${aside.id}`).surprises, 0);
+    assert.deepEqual(r.surprises.find(b => b.board.name === 'Framed').unexpected.map(x => [x.id, x.changes]), [[inside.id, ['place and size']]]);
+    assert.deepEqual(diff(0, `layer:${inside.id}+box`, `board:${aside.id}`).surprises, []);
     // a layer may be expected, and what it paints far from its box is not
     does(screens, [{ op: 'board', to: framed.id, name: 'Holder', x: 2060, y: 560, width: 20, height: 20, fills: [], clip: false }]);
     const holder = await layer(screens, 'Holder');
@@ -523,7 +524,7 @@ try {
     const dot = await layer(screens, 'Dot');
     does(screens, [{ op: 'set', id: dot.id, x: 2180 }]);
     r = json(['diff', screens, '--from', 'before the dot', '--expect', `layer:${holder.id}`, '--out', at], { code: 5 });
-    assert.match(r.files[0].changed[0].why.join(), /different out of the expected layers/);
+    assert.match(r.surprises[0].why.join(), /different out of the expected layers/);
     does(screens, [framed, aside].map(x => ({ op: 'remove', id: x.id })));
   });
 
@@ -539,7 +540,7 @@ try {
     const diff = (code, ...more) => json(['diff', screens, '--from', 'before the library', '--board', 'Marked', '--out', at, ...more], { code });
     diff(5);
     const r = diff(0, '--expect', 'library');
-    assert.deepEqual([r.library.components.map(c => c.name), r.library.unknown, r.files[0].changed.map(b => b.expected)], [['Mark'], [], [true]]);
+    assert.deepEqual([r.components.map(c => c.name), r.notes, r.surprises, r.expected.length], [['Mark'], [], [], 1]);
   });
 
   await proof('rename, export, unlink', async () => {
@@ -565,7 +566,7 @@ try {
     assert.match(JSON.stringify(does(file, [{ op: 'move', id: box.id, to: box.id }], { code: 2 })), /Penpot has not put Box in Box/);
     assert.match(JSON.stringify(does(file, [{ op: 'set', id: words.id, fontWeight: '123456' }], { code: 2 })), /not supported/);
     // a thickness for each side is Penpot's own and wins over the one thickness: asked for one, the sides go
-    assert.equal(does(file, [{ op: 'set', id: frame.id, strokes: [{ strokeColor: '#445566', strokeWidth: 5, strokeWidthTop: 1, strokeWidthLeft: 2 }] }]).state, 'SAVED');
+    assert.equal(does(file, [{ op: 'set', id: frame.id, strokes: [{ strokeColor: '#445566', strokeWidth: 5, strokeWidthTop: 1, strokeWidthLeft: 2 }] }]).type, 'saved');
     const [line] = (await layer(file, 'Frame')).strokes;
     assert.deepEqual([line.strokeWidth, line.strokeWidthTop, line.strokeWidthLeft, line.strokeWidthRight, line.strokeWidthBottom], [5, 5, 5, 5, 5]);
   });
@@ -599,22 +600,22 @@ try {
       await server('update-file', { id: file_.id, revn: file_.revn, vern: file_.vern, sessionId: randomUUID(), changes: (await dots(file, 'Round dot')).map(l => ({ id: l.id, pageId: page, type: 'mod-obj', operations: ['r1', 'r2', 'r3', 'r4'].map(attr => ({ type: 'set', attr, val: 3 })) })) });
     }
     const { faults } = json(['fixes', mend], { code: 5 });
-    const by = name => faults.filter(f => f.layer.endsWith(name));
+    const by = name => faults.filter(f => f.layer.path.endsWith(name));
     const round = by('Round dot').filter(f => /corners/.test(f.id));
     assert.equal(round.length, 2);
-    assert.ok(round.every(f => /^panel-round-dot-corners-[0-9a-f]{6}$/.test(f.id) && f.fix === 'Use radius.md' && f.ask === undefined), 'two with the same id take the end of the id of their layer');
+    assert.ok(round.every(f => /^panel-round-dot-corners-[0-9a-f]{6}$/.test(f.id) && f.repair.type === 'sure' && f.repair.fix === 'Use radius.md'), 'two with the same id take the end of the id of their layer');
     const [brand] = by('Brand dot');
-    assert.deepEqual([brand.id, brand.fix, brand.ask], ['panel-brand-dot-color', 'Use color.brand', true]);
+    assert.deepEqual([brand.id, brand.repair.fix, brand.repair.type], ['panel-brand-dot-color', 'Use color.brand', 'proposed']);
     const [green] = by('Green dot');
-    assert.ok(!green.fix && !green.ask && /color.one, color.two/.test(green.problem), 'two tokens with the colour: a person decides');
+    assert.ok(green.repair.type === 'by-hand' && /color.one, color.two/.test(green.problem), 'two tokens with the colour: a person decides');
     assert.ok(by('Triangle').length === 0, 'the inside of a drawing is not looked at');
-    assert.ok(faults.some(f => !f.fix && /Round dot/.test(f.layer) && /#123456/.test(f.problem)), 'a colour that no token has');
+    assert.ok(faults.some(f => f.repair.type === 'by-hand' && /Round dot/.test(f.layer.path) && /#123456/.test(f.problem)), 'a colour that no token has');
     assert.match(run(['fixes', mend], { code: 5 }), /ASK +panel-brand-dot-color[\s\S]*FIX +panel-round-dot-corners-/);
     // the files of a folder say the same, with no account and no server
     const dir = await download([mend, mend2]);
     try {
-      const folderFaults = JSON.parse(offline(['fixes', 'Mend', '--design', dir, '--json'], 5)).faults;
-      assert.deepEqual(folderFaults.map(f => [f.id, f.fix, f.ask]), faults.map(f => [f.id, f.fix, f.ask]));
+      const folderFaults = outcomeOf(offline(['fixes', 'Mend', '--design', dir, '--json'], 5)).faults;
+      assert.deepEqual(folderFaults.map(f => [f.id, f.repair]), faults.map(f => [f.id, f.repair]));
     } finally { leave(dir); }
   });
 
@@ -624,7 +625,7 @@ try {
     assert.match(nothing('--only', 'panel-green-dot-color'), /has no fix, a person decides/);
     assert.match(nothing('--only', 'panel-round-dot-corners'), /can be 2 faults/);
     // --dry looks and writes nothing
-    assert.equal(json(['fix', mend, '--dry']).state, 'DRY RUN');
+    assert.equal(json(['fix', mend, '--dry']).type, 'dry-run');
     assert.equal((await layer(mend, 'Brand dot')).appliedTokens?.fill, undefined);
     // a folder that is not the file any more
     const dir = await download([mend]);
@@ -634,35 +635,35 @@ try {
       assert.equal((await dots(mend, 'Round dot'))[0].r1, 3);
     } finally { leave(dir); }
     // two files are one job: if the server refuses the second one, the first goes back
-    assert.equal(json(['fix', mend, mend2], { code: 3, breaks: 'refuse:2' }).state, 'ROLLED BACK');
+    assert.equal(json(['fix', mend, mend2], { code: 3, breaks: 'refuse:2' }).type, 'rolled-back');
     run(['stop']); // it was started to fail
     for (const file of [mend, mend2]) assert.ok((await dots(file, 'Round dot')).every(l => l.r1 === 3), `${file} changed`);
     // without --only: the sure ones, in both files; the one to ask is left and said
     const r = json(['fix', mend, mend2]);
-    assert.equal(r.state, 'SAVED');
+    assert.equal(r.type, 'saved');
     assert.equal(r.fixed.length, 4);
     assert.equal(r.left.length, 2);
-    assert.ok(r.left.every(x => /^panel-brand-dot-color-[0-9a-f]{6}$/.test(x.id)), 'the same fault in two files has two long ids');
+    assert.ok(r.left.every(id => /^panel-brand-dot-color-[0-9a-f]{6}$/.test(id)), 'the same fault in two files has two long ids');
     for (const file of [mend, mend2]) {
       assert.ok((await dots(file, 'Round dot')).every(l => l.r1 === 8 && l.appliedTokens.r1 === 'radius.md'));
       assert.equal((await layer(file, 'Brand dot')).appliedTokens?.fill, undefined, 'a token that only an equal value proposes is not written');
     }
     assert.match(run(['fix', mend, mend2]), /2 fixes left for you to choose[\s\S]*--only <id>/);
     // with --only: a person chose it
-    assert.equal(json(['fix', mend, '--only', 'panel-brand-dot-color']).state, 'SAVED');
+    assert.equal(json(['fix', mend, '--only', 'panel-brand-dot-color']).type, 'saved');
     assert.equal((await layer(mend, 'Brand dot')).appliedTokens.fill, 'color.brand');
     assert.equal((await layer(mend2, 'Brand dot')).appliedTokens?.fill, undefined);
     // undo: with no job it is the last one, and it puts back the file that changed
     run(['undo']);
     assert.equal((await layer(mend, 'Brand dot')).appliedTokens?.fill, undefined);
-    const mine = json(['history', '--last', '6']).jobs.filter(j => !j.undone && j.state === 'SAVED' && /^[0-9]+-[0-9]+-fix$/.test(j.id));
-    assert.equal(mine.length, 1, JSON.stringify(json(['history', '--last', '6']).jobs.map(j => [j.id, j.state, j.undone])));
+    const mine = json(['history', '--last', '6']).jobs.filter(j => j.end.type === 'saved' && /^[0-9]+-[0-9]+-fix$/.test(j.id));
+    assert.equal(mine.length, 1, JSON.stringify(json(['history', '--last', '6']).jobs.map(j => [j.id, j.end])));
     run(['undo', mine[0].id]);
     for (const file of [mend, mend2]) assert.ok((await dots(file, 'Round dot')).every(l => l.r1 === 3), `${file} was not put back`);
   });
 
   await proof('tag: a name in all the files or in none', async () => {
-    const labels = async file => json(['versions', file]).versions.map(v => v.label);
+    const labels = async file => json(['versions', file]).versions.map(v => v.name);
     run(['tag', 'release 1', mend, mend2]);
     for (const file of [mend, mend2]) assert.ok((await labels(file)).includes('release 1'));
     assert.match(run(['tag', 'release 1', mend, mend2], { code: 2 }), /release 1/);
@@ -672,7 +673,7 @@ try {
     assert.match(run(['tag', 'release 2', mend, mend2, '--dry']), /DRY RUN/);
     assert.ok(!(await labels(mend)).includes('release 2'));
     // the second file fails: the first one does not keep it
-    assert.equal(json(['tag', 'release 3', mend, mend2], { code: 3, breaks: 'refuse-tag:2' }).state, 'ROLLED BACK');
+    assert.equal(json(['tag', 'release 3', mend, mend2], { code: 3, breaks: 'refuse-tag:2' }).type, 'rolled-back');
     for (const file of [mend, mend2]) assert.ok(!(await labels(file)).includes('release 3'), `${file} kept release 3`);
     run(['stop']);
   });

@@ -50,8 +50,9 @@ test('`diff` says what looks different, file by file, and its exit code', async 
   assert.match(lines.splice(0).join('\n'), /changed Page 1 > Checkout \(b1\): 12 pixels, 1\.2 %, by 40 of 255 at most, in 3x4 at 1,2\n +Total \(l1\): content\n +before\.png\n +after\.png/);
   assert.equal(await diff({ ...answer(board), failed: [{ file: 'id of Shop/Screens', why: 'no memory' }] }), 6);
   assert.match(errors.join('\n'), /Shop\/Screens: no memory/);
-  assert.equal(await diff(answer(board), { json: true }), 5);
-  assert.equal(JSON.parse(lines.at(-1)).files[0].changed[0].most, 40);
+  let outcome;
+  assert.equal(await diff(answer(board), { json: true, answer: x => { outcome = x; } }), 5);
+  assert.equal(outcome.surprises[0].most, 40);
   assert.deepEqual([asked[0].cmd, asked[0].files, asked[0].from, asked[0].names], ['diff', ['id of Shop/Screens'], 'before', { 'id of Shop/Screens': 'Shop/Screens' }]);
 });
 
@@ -122,15 +123,15 @@ test('a design in a folder: read with no account, faults with their fixes, and w
 
     const fixes = run('fixes', '--design', design, '--json');
     assert.equal(fixes.status, 5, 'faults are an answer, not an error');
-    const { faults } = JSON.parse(fixes.stdout), by = name => faults.filter(f => f.layer.endsWith(name));
+    const { faults } = JSON.parse(fixes.stdout).outcome, by = name => faults.filter(f => f.layer.path.endsWith(name));
     // two layers with the same name: the id takes the end of their ids
     const round = by('Round dot').filter(f => /corners/.test(f.id));
     assert.equal(round.length, 2);
-    assert.ok(round.every(f => /^panel-round-dot-corners-[0-9a-f]{6}$/.test(f.id) && f.fix === 'Use radius.md' && !f.ask));
+    assert.ok(round.every(f => /^panel-round-dot-corners-[0-9a-f]{6}$/.test(f.id) && f.repair.type === 'sure' && f.repair.fix === 'Use radius.md'));
     // a colour that is only by chance the one of a token: a fix, but a person must choose it
-    assert.deepEqual(by('Brand dot').map(f => [f.id, f.fix, f.ask]), [['panel-brand-dot-color', 'Use color.brand', true]]);
+    assert.deepEqual(by('Brand dot').map(f => [f.id, f.repair.fix, f.repair.type]), [['panel-brand-dot-color', 'Use color.brand', 'proposed']]);
     // two tokens with that colour: no fix
-    assert.ok(by('Green dot').every(f => !f.fix && !f.ask && /color\.one, color\.two/.test(f.problem)));
+    assert.ok(by('Green dot').every(f => f.repair.type === 'by-hand' && /color\.one, color\.two/.test(f.problem)));
     assert.match(run('fixes', '--design', design).stdout, /ASK +panel-brand-dot-color[\s\S]*FIX +panel-round-dot-corners-/);
 
     // a file that is written again is read again

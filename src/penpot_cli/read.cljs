@@ -12,6 +12,9 @@
 
 (defn- no [& xs] (throw (ex-info (str "refused: " (apply str xs)) {})))
 (defn- n [x] (when (number? x) (/ (js/Math.round (* 100 x)) 100)))
+(defn way "The names down to a layer." [objects id]
+  (apply str (interpose " > " (map #(:name (get objects %)) (concat (reverse (butlast (cfh/get-parent-ids objects id))) [id])))))
+
 (defn- words [shape] (when (cfh/text-shape? shape) (str/join "\n" (map (fn [p] (apply str (map :text (:children p)))) (mapcat :children (:children (:content shape)))))))
 (defn- owners "component id -> its library and itself" [file libs]
   (into {} (for [l (cons file libs) c (vals (get-in l [:data :components]))] [(:id c) [l c]])))
@@ -51,7 +54,11 @@
 
 (defn- in-order "The same value is always written the same way." [v] (cond (map? v) (into (sorted-map) (map (fn [[k x]] [(name k) (in-order x)])) v) (sequential? v) (mapv in-order v) :else v))
 
+(defn no-value "Why a token has no value now, or nothing if it has." [values token]
+  (let [t (get values token)] (when (nil? (:resolved-value t)) (pr-str (or (:errors t) "not in the active sets")))))
+
 (defn tokens [lib values {:keys [what]}]
   {:tokens (vec (for [set' (when lib (ctob/get-sets lib)) [_ t] (ctob/get-tokens lib (ctob/get-id set')) :when (or (nil? what) (str/includes? (str/lower (:name t)) (str/lower what)))]
-                  (d/without-nils {:set (ctob/get-name set') :name (:name t) :type (name (:type t)) :value (in-order (:value t)) :now (let [v (:resolved-value (get values (:name t)))] (if (or (number? v) (string? v)) v (some-> v in-order clj->js js/JSON.stringify)))})))
-   :themes (vec (for [t (when lib (ctob/get-themes lib)) :when (not (str/starts-with? (:name t) "__PENPOT__"))] {:name (str (:group t) (when (seq (:group t)) "/") (:name t)) :sets (vec (sort (:sets t)))}))})
+                  (d/without-nils {:set (ctob/get-name set') :name (:name t) :type (name (:type t)) :value (in-order (:value t)) :now (let [v (:resolved-value (get values (:name t)))] (if (or (number? v) (string? v)) v (some-> v in-order clj->js js/JSON.stringify)))
+                                   :why (no-value values (:name t))})))
+   :themes (vec (for [t (when lib (ctob/get-themes lib)) :when (not (str/starts-with? (:name t) "__PENPOT__"))] {:group (or (:group t) "") :name (:name t) :sets (vec (sort (:sets t)))}))})

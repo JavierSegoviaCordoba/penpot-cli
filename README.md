@@ -34,18 +34,30 @@ penpot-cli picture "Shop/Screens" Checkout --language es                   # wit
 ```
 
 `penpot-cli --help` lists every command and `penpot-cli <command> --help` its options. Files and layers go by their name or their id. If a name can be
-two things, a person is asked and a program gets the list and exit code 1. `--json` gives the whole answer.
+two things, a person is asked and a program gets the list and exit code 1. `--json` gives the whole answer, in [a format that does not change in silence](docs/json.md).
 
 - [Many changes in one file: `do`, `script`](docs/operations.md)
 - [Many changes in several files as one: `run`](docs/jobs.md)
 - [A design in a folder, and mending its faults](docs/design-folder.md)
 - [What the plugins add: `extension`](docs/extensions.md)
+- [What a program reads: `--json`](docs/json.md)
+
+## A picture in other themes
+
+```sh
+penpot-cli picture "Shop/Screens" Checkout --theme "Mode/Dark" --theme "Brand/Blue"   # one picture, with both
+penpot-cli picture "Shop/Screens" Checkout --themes themes.json                       # a picture for each combination of the list
+```
+
+One theme of each group is on at the same time, and a design has the groups that it wants. One that is not said stays as the file has it. See
+[several themes at the same time](docs/json.md#several-themes-at-the-same-time). When a picture is not whole, because a token has no value there or it has a drawing that is not
+painted, it says so and the exit code is 6.
 
 ## A picture in another language
 
 `picture --language <code>` paints the boards with the words of that language, and lays them out again as the page of Penpot would if somebody wrote them. Nothing is
 saved. The words come from the [extension](docs/extensions.md) of the plugin that keeps the translations. It says which texts that are seen stay as they are, and
-why, and which ones some board cuts now and did not before. `--json` gives both lists as `left` and `unfit`. It goes with `--theme`, and not with `--design`.
+why, and which ones some board cuts now and did not before. `--json` gives both lists as `untranslated` and `unfit`. It goes with `--theme`, and not with `--design`.
 
 ## A design in a folder
 

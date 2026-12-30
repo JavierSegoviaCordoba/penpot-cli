@@ -6,6 +6,7 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Added
 
+- `version`: the one of the program and the one of the Penpot that it writes in. With `--json`, a program sees the format of the answers before asking for a write.
 - `extension`: a plugin of Penpot brings here its commands, its rules, that come out in `fixes` and `fix`, and what is right in its data, that is looked at before it is written. It is added with the
   same address as in Penpot. See `docs/extensions.md`.
 - `picture --language <code>`: the boards with the words of another language, that an extension gives with its `translations`, laid out again and without saving anything, and
@@ -103,6 +104,12 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Changed
 
+- **`--json` has one format, with a number**: `{ "format": 1, "command", "outcome" }`, the same for every command, also when it fails. Each `outcome` has a `type` and only
+  its fields, nothing is null and no list is cut. The answers of before are not there any more, and `faults.json` has the new one too. See `docs/json.md`.
+- `--theme` is one theme, and several are one picture with all of them: `--theme "Mode/Dark" --theme "Brand/Blue"`. Before, a comma made a picture of each one, so two
+  groups could not be asked for at the same time, and a theme with a comma in its name could not be asked for at all. `--themes themes.json` asks for several pictures.
+- `picture` ends with exit code 6 when a picture is not whole: a token without a value there, or a kind of drawing that is not painted. Before, it said it and ended with 0.
+- `picture --layers` goes with `--json`: the boxes are in the answer, and not in a JSON beside each picture.
 - **A `script` is asked for what it loses.** What it changes in the words, the tokens, the links, the components or what is hidden needs `--allow`, as anything that nobody asked for. Before, a script could
   lose them without a word. What it adds, moves and names needs nothing.
 - A layer that comes out of its box is said also when the name of the box has `@scroll`: that name is of no use here.

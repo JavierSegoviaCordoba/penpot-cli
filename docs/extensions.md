@@ -108,5 +108,6 @@ file has nothing of the plugin and the rules are not asked.
 | `c.page(file, code)` | code inside Penpot, that only reads |
 | `c.write(file, ops)` | all the operations or none; `undo` puts them back. It gives the exit code, that `run` gives too |
 | `c.say(text)`, `c.table(rows)` | what is said |
+| `c.answer(value)` | what a program gets with [`--json`](json.md#in-an-extension); without it, nothing happens |
 | `c.refuse(message, lines)` | ends without writing |
 | `c.options`, `c.dry`, `c.json` | what was asked |

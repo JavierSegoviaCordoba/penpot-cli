@@ -14,7 +14,8 @@
    [penpot-cli.write :as write]
    [promesa.core :as p]))
 
-(defn- pictures-of "One picture alone is its path; with several themes, one for each." [paths] (if (= 1 (count paths)) (first (vals paths)) paths))
+(defn- pictures-of "A board before and after, in each combination of themes; with none it is as it is saved." [before after]
+  (mapv (fn [[themes path]] {:themes (not-empty themes) :before path :after (get after themes)}) before))
 
 (defn- found
   "The faults of the files, with their ids. `from`: only the ones of the rules of that extension. A file that could not be looked at is in :failed, with why."
@@ -30,11 +31,11 @@
   (p/let [t0 (log/now) {:keys [all failed bad before after]} (found (assoc asked :try true))]
     {:seconds (log/secs t0) :failed failed
      :faults (mapv (fn [{:keys [id long board-id fix proposals] :as x}]
-                     (merge (select-keys x [:id :file :page :layer :problem :from]) {:layer-id (:layer-id x) :fix (when-not (bad long) fix)}
+                     (merge (select-keys x [:id :file :page :layer :problem :from]) {:layer-id (:layer-id x) :file-id (:file-id x) :fix (when-not (bad long) fix)}
                             (when (seq proposals) {:proposals (mapv (fn [o] (merge (select-keys o [:id :fix]) (when-let [why (bad (:long o))] {:why why}))) (analysis/numbered x))})
                             (when (and fix (:ask x) (not (bad long))) {:ask true})
-                            (when-let [why (bad long)] {:why why})
-                            (when (and fix (not (bad long)) (get before board-id)) {:before (pictures-of (get before board-id)) :after (pictures-of (get after board-id))})))
+                            (when-let [why (bad long)] {:why why :tried fix})
+                            (when (and fix (not (bad long)) (get before board-id)) {:pictures (pictures-of (get before board-id) (get after board-id))})))
                    all)}))
 
 (defn- same-as-folder!

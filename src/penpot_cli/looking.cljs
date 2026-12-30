@@ -16,6 +16,7 @@
    [app.common.uuid :as uuid]
    [clojure.string :as cstr]
    [cuerdas.core :as str]
+   [penpot-cli.combination :as combination]
    [penpot-cli.engine :as engine]
    [penpot-cli.files :as files]
    [penpot-cli.log :as log]
@@ -33,9 +34,10 @@
   (p/let [t-look (log/secs t0) pages (check* f)
           faults (cond-> (vec faults) (and no-theme (work/uses-tokens? f)) (conj (verify/no-theme f)))
           moved (reduce + (map #(+ (:moved %) (count (:origin %))) pages)) sized (reduce + (map :resized pages))]
-    (assoc r :faults faults :file (:name f) :moved moved :resized sized
+    (assoc r :faults faults :id (str (:id f)) :file (:name f) :moved moved :resized sized
            ;; where the page would still change something if it laid it out again
-           :origin (into [] (comp (mapcat (fn [{:keys [page origin]}] (map #(assoc % :page page) origin))) (take 40)) pages) :seconds (log/secs t0) :look t-look :state (if (and (empty? faults) (zero? moved) (zero? sized)) "RIGHT" "NOT RIGHT"))))
+           :origin (into [] (comp (mapcat (fn [{:keys [page origin]}] (map #(assoc % :page page) origin))) (take 40)) pages)
+           :out-of-place (into [] (mapcat (fn [{:keys [page out-of-place]}] (map #(assoc % :page page) out-of-place))) pages) :seconds (log/secs t0) :look t-look :state (if (and (empty? faults) (zero? moved) (zero? sized)) "RIGHT" "NOT RIGHT"))))
 
 (defn verify "The state of a file against its components: nothing of its own but content, `check` at 0."
   [{:keys [file]}]
@@ -62,10 +64,9 @@
                                         (for [s (vals objects) :let [t (text s)]
                                               :when (or (= what (str (:id s))) (.includes (.toLowerCase (:name s)) w) (and t (.includes (.toLowerCase t) w)))]
                                           (let [up (cfh/get-parent-ids objects (:id s))]
-                                            {:id (str (:id s)) :page name :board (:name (get objects (last (butlast up)))) :in (:name (get objects (:parent-id s))) :name (:name s) :type (:type s) :text t
+                                            {:id (str (:id s)) :page name :path (read/way objects (:id s)) :board (:name (get objects (last (butlast up)))) :in (:name (get objects (:parent-id s))) :name (:name s) :type (:type s) :text t
                                              :box (mapv #(js/Math.round (get (:selrect s) %)) [:x :y :width :height]) :hidden (boolean (some #(:hidden (get objects %)) (cons (:id s) up)))
-                                             :sizing [(:layout-item-h-sizing s) (:layout-item-v-sizing s)] :tokens (:applied-tokens s)}))))
-                              (take 200))
+                                             :sizing [(:layout-item-h-sizing s) (:layout-item-v-sizing s)] :tokens (:applied-tokens s)})))))
                      (vals (get-in f [:data :pages-index])))})))
 
 (defn layers-named
@@ -88,20 +89,10 @@
           _ (engine/load-fonts! (get @files/font-variants (:id file)) (mapcat #(vals (:objects %)) pages))]
     (mapv (fn [{:keys [id name objects]}]
             (let [r (engine/check-page id objects 0.5) sized (sort-by (comp - :size) (filter #(> (:size %) 0.5) (:moved r)))]
-              (assoc (dissoc r :moved) :page name :moved (count (:moved r)) :resized (count sized) :names (take 8 (sort-by (comp - val) (frequencies (map :name sized)))))))
+              (assoc r :page name :out-of-place (mapv (fn [m] (assoc m :path (read/way objects (uuid/uuid (:id m))))) (:moved r)) :moved (count (:moved r)) :resized (count sized) :names (take 8 (sort-by (comp - val) (frequencies (map :name sized)))))))
           pages)))
 
 (defn check [fid] (p/mcat check* (files/read-file fid)))
-
-(defn- with-theme
-  "The file with the theme `path` (Mode/Dark) on instead of the one of its group. Only in memory."
-  [file source path]
-  (let [lib (cfo/get-tokens-lib (:data source)) status (cfo/get-tokens-status (:data file))
-        theme (or (ctob/get-theme-by-path lib path) (throw (ex-info (str "refused: no theme " path) {})))
-        on (into [theme] (filter #(and (contains? (ctos/get-active-theme-ids status) (ctob/get-id %)) (not= (:group %) (:group theme)))) (ctob/get-themes lib))
-        names (into #{} (mapcat :sets) on)
-        set-ids (into #{} (comp (filter #(contains? names (ctob/get-name %))) (map ctob/get-id)) (ctob/get-sets lib))]
-    (assoc-in file [:data :tokens-status] (ctos/make-tokens-status :active-theme-ids (into #{} (map ctob/get-id) on) :active-set-ids set-ids))))
 
 (defn- fetch-image [id] (server/asset (str "/assets/by-file-media-id/" id) (str "picture " id)))
 
@@ -212,7 +203,7 @@
               (let [{:keys [type name selrect hidden opacity shapes strokes] :as s} (get objects i)]
                 (when-not (or (nil? s) hidden (= 0 opacity))
                   (into (if (= "corners" name) []
-                            [(cond-> {:name name :type (clojure.core/name type) :x (near (- (:x selrect) ox)) :y (near (- (:y selrect) oy)) :w (near (:width selrect)) :h (near (:height selrect))}
+                            [(cond-> {:id (str i) :name name :type (clojure.core/name type) :x (near (- (:x selrect) ox)) :y (near (- (:y selrect) oy)) :w (near (:width selrect)) :h (near (:height selrect))}
                                (= :text type) (assoc :text (txt/content->text (:content s)))
                                (some #(pos? (or (:stroke-width %) 0)) strokes) (assoc :stroke (near (apply max (map #(or (:stroke-width %) 0) strokes)))))])
                         (mapcat go) shapes))))]
@@ -223,7 +214,7 @@
   big as the board: with it, it begins where the shadow does, often in the middle of a pixel. With `around` each one is painted in the middle of a board
   with the color `back` and that space at each side, so its shadow and what sticks out of it are in the picture, always in the same place. With `says` its
   texts have other words, the ones of `language`, and it is laid out again: [{id, runs: [{text, like}]} or {id, left: why it stays as it is}]."
-  [{:keys [file what themes scale out only-board around back whole layers now-is says language]}]
+  [{:keys [file what combinations scale out only-board around back whole layers now-is says language]}]
   (p/let [t0 (log/now)
           f (or now-is (files/read-file (uuid/uuid file)))
           sid (cfo/get-effective-tokens-source (:data f))
@@ -238,8 +229,9 @@
           objs with-words
           unfit (volatile! {})
           t1 (log/now)
-          {was :tokens fonts :fonts} (if (every? #(= "as-is" %) themes) (work/values-or-none f) (work/tokens-of f)) ; as it is it needs no theme
-          sets (p/all (map (fn [t] (if (= t "as-is") (p/resolved [t nil]) (p/let [v (values/token-values (with-theme f source t) source)] [t v]))) themes))
+          {was :tokens fonts :fonts} (if (every? empty? combinations) (work/values-or-none f) (work/tokens-of f)) ; as it is it needs no theme
+          sets (p/all (map (fn [asked] (if (empty? asked) (p/resolved [nil nil nil]) (p/let [{on :file themes :themes} (combination/file-with f source asked) v (values/token-values on source)] [themes v (combination/suffix asked)]))) combinations))
+          paths (volatile! #{})
           t-tokens (log/secs t1)
           t2 (log/now)
           _ (engine/load-fonts! (get @files/font-variants (:id f)) (mapcat #(vals (objs %)) pages))
@@ -252,9 +244,9 @@
           clock (volatile! {:theme 0 :scene 0 :paint 0 :write 0})
           timed (fn [k g] (let [a (log/now) r (g)] (vswap! clock update k + (- (log/now) a)) r))
           ; one picture after another: each one in a renderer of its own, see `engine/picture`
-          rows (p/loop [groups (seq (for [[theme values] sets [page bs] (group-by :page found)] [theme values page bs])) rows []]
+          rows (p/loop [groups (seq (for [[themes values suffix] sets [page bs] (group-by :page found)] [themes values suffix page bs])) rows []]
                  (if-not groups rows
-                   (let [[theme values page bs] (first groups)
+                   (let [[themes values suffix page bs] (first groups)
                          objects (timed :theme #(if values (:objects (values/with-values page (objs page) (into [] (comp (mapcat (comp inside :id)) (distinct)) bs) values was fonts)) (objs page)))]
                      (p/let [objects (if (empty? said) objects (saying/laid-out objects (map :id bs) (set (keys said))))
                              _ (vswap! unfit into (for [{:keys [id name]} bs i (inside id) :when (and (said i) (saying/seen? objects id i) (saying/does-not-fit? (drawn page) objects i))]
@@ -270,15 +262,14 @@
                                         (p/let [bytes (engine/picture objects (get boards id id) (or scale 1))
                                                 _ (vswap! clock update :paint + (- (log/now) a))
                                                 short (.slice (.replace (.toLowerCase (first (.split name " @"))) (js/RegExp. "[^a-z0-9]+" "g") "-") 0 70)
-                                                path (str out "/" short "." (.slice (str id) -6) (when values (str "." (.toLowerCase (last (.split theme "/"))))) (when language (str "." language)) ".png")]
+                                                path (combination/free! paths #(str out "/" short "." (.slice (str id) -6) suffix (when language (str "." language)) % ".png"))]
                                           (timed :write #(fs/writeFileSync path bytes))
-                                          (when layers (fs/writeFileSync (.replace path #"png$" "json") (js/JSON.stringify (clj->js (boxes objects (get boards id id) (or scale 1))))))
-                                          (p/recur (next todo) (conj rows {:name name :page page-name :id (str id) :theme theme :path path :bytes (.-length bytes) :incomplete (contains? raw id)}))))))]
+                                          (p/recur (next todo) (conj rows {:name name :page page-name :id (str id) :themes themes :layers (when layers (boxes objects (get boards id id) (or scale 1))) :path path :bytes (.-length bytes) :incomplete (contains? raw id)}))))))]
                        (p/recur (next groups) rows)))))]
-    {:unknown (into {} (for [[theme values] sets :when values]
-                         [theme (into (sorted-map) (comp (mapcat (comp vals :applied-tokens)) (distinct)
-                                                         (keep (fn [n] (let [t (get values n)] (when (nil? (:resolved-value t)) [n (pr-str (or (:errors t) "not in the active sets"))])))))
-                                      (for [{:keys [page id]} found i (inside id)] (get (objs page) i)))]))
+    {:unknown (into [] (for [[themes values] sets :when values
+                             token (into (sorted-set) (mapcat (comp vals :applied-tokens)) (for [{:keys [page id]} found i (inside id)] (get (objs page) i)))
+                             :let [why (read/no-value values token)] :when why]
+                         {:themes themes :token token :why why}))
      ; the texts that are seen and stay as in the design, and the ones that some board cuts now
      :left (into [] (for [{:keys [page id name]} found i (inside id) :let [why (get left i)] :when (and why (saying/seen? (drawn page) id i))]
                       {:board name :id (str i) :words (saying/words-of (drawn page) i) :why why}))
@@ -288,7 +279,7 @@
 (defn picture-of-boards
   "Pictures of boards that are in no file: `boards` is a JSON with [{name width height back shapes: [{type: frame|rect|group|text x y width height text
   tokens: {attribute token} fills strokes radius clip shadow masked shapes}]}], and every value comes from the tokens of `file`. To see one token alone, as Penpot paints it, without drawing anything in a file."
-  [{:keys [file boards themes scale out]}]
+  [{:keys [file boards combinations scale out]}]
   (p/let [t0 (log/now) f (files/read-file (uuid/uuid file)) sid (cfo/get-effective-tokens-source (:data f)) source (if (= sid (:id f)) f (files/read-file sid))
           {fonts :fonts} (work/tokens-of f)
           list (js->clj (js/JSON.parse (fs/readFileSync boards "utf8")) :keywordize-keys true)
@@ -309,20 +300,21 @@
                          {:id id :name name :all (cons (assoc (cts/setup-shape {:id id :type :frame :name name :x x :y 0 :width width :height height :fills []})
                                                               :parent-id uuid/zero :frame-id uuid/zero :shapes (mapv (comp :id first) inside) :applied-tokens {:fill back}) (apply concat inside))})) (range) list)
           root (assoc (cts/setup-shape {:id uuid/zero :type :frame :name "Root Frame" :x 0 :y 0 :width 1 :height 1}) :parent-id uuid/zero :frame-id uuid/zero :shapes (mapv :id made))
+          paths (volatile! #{})
           plain (into {uuid/zero root} (comp (mapcat :all) (map (juxt :id identity))) made)
           names (into #{} (mapcat #(vals (:applied-tokens %))) (vals plain))
-          rows (p/loop [l (seq themes) rows []]
+          rows (p/loop [l (seq combinations) rows []]
                  (if-not l rows
-                   (p/let [theme (first l) values (values/token-values (with-theme f source theme) source)
+                   (p/let [{on :file themes :themes} (combination/file-with f source (first l)) values (values/token-values on source)
                            none (into [] (filter #(nil? (:resolved-value (get values %)))) names) _ (when (seq none) (throw (ex-info (str "refused: tokens without a value: " (pr-str (vec (take 10 none)))) {})))
                            objects (:objects (values/with-values (uuid/next) plain (vec (keys plain)) values {} fonts))
                            _ (engine/load-fonts! (get @files/font-variants (:id f)) (vals objects))
                            done (p/loop [todo (seq made) done []]
                                   (if-not todo done
-                                    (let [{:keys [id name]} (first todo) path (str out "/" name "." (.toLowerCase (last (.split theme "/"))) ".png")]
+                                    (let [{:keys [id name]} (first todo) path (combination/free! paths #(str out "/" name (combination/suffix (first l)) % ".png"))]
                                       (p/let [bytes (engine/picture objects id (or scale 1))]
                                         (fs/writeFileSync path bytes)
-                                        (p/recur (next todo) (conj done {:name name :theme theme :path path :bytes (.-length bytes)}))))))]
+                                        (p/recur (next todo) (conj done {:name name :id (str id) :themes themes :path path :bytes (.-length bytes)}))))))]
                      (p/recur (next l) (into rows done)))))]
     {:pictures rows :read 0 :tokens 0 :load 0 :paint (log/secs t0) :clock {} :seconds (log/secs t0)}))
 

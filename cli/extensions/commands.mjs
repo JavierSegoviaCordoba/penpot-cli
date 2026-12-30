@@ -1,4 +1,5 @@
 // `penpot-cli extension`, and the commands that each extension brings: `penpot-cli <extension> <command> ...`.
+import { extensionsOutcome } from '../format/reading.mjs';
 import { Refusal, say, table } from '../print.mjs';
 import { contextOf } from './context.mjs';
 import { add, installed, known, load, own, remove } from './store.mjs';
@@ -19,7 +20,7 @@ export const extensionCommand = taken => ({
   async run(c, [what, name]) {
     if (!what) {
       const all = installed();
-      if (c.json) say(JSON.stringify({ extensions: all }, null, 1)); else if (all.length) table(all.map(x => [x.name, x.version, x.from, x.summary])); else say('no extensions');
+      if (c.json) c.answer(extensionsOutcome(all)); else if (all.length) table(all.map(x => [x.name, x.version, x.from, x.summary])); else say('no extensions');
       return 0;
     }
     if (!['add', 'update', 'remove'].includes(what)) throw new Refusal(`it is add, update or remove, and not "${what}"`);

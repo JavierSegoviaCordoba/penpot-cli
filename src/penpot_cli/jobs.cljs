@@ -133,8 +133,8 @@
 ;; --- the history
 
 (defn listing [{:keys [last]}]
-  {:jobs (into [] (comp (take (or last 20)) (map (fn [{:keys [id name state at seconds files pieces undone why tries]}]
-                                                   {:id id :name name :state state :at at :seconds seconds :files (mapv :name files) :pieces (count pieces) :bad (count (remove #(= "good" (:state %)) pieces)) :undone undone :why why :tries tries})))
+  {:jobs (into [] (comp (take (or last 20)) (map (fn [{:keys [id name state at seconds files pieces verify undone why tries]}]
+                                                   {:id id :name name :state state :at at :seconds seconds :files (mapv #(select-keys % [:id :name :layers :version]) files) :rows pieces :verify verify :pieces (count pieces) :bad (count (remove #(= "good" (:state %)) pieces)) :undone undone :why why :tries tries})))
                (reverse (history/records)))})
 (defn one [{:keys [job]}]
   (if-let [r (history/record job)] {:record r :request (some-> (history/request job) (clj->js :keyword-fn history/key-name))} {:error (str "no job " job) :state "NOTHING WRITTEN"}))
@@ -143,6 +143,6 @@
   [{:keys [ask]}]
   (if-let [{:keys [state why id files]} (some #(when (= ask (:ask %)) %) (reverse (history/records)))]
     (if (contains? #{"SAVED" "NOTHING TO CHANGE"} state)
-      {:state state :job id :written (mapv (fn [e] {:name (:name e) :revn (:now e) :version (:version e) :read-back (:read-back e) :mb (:mb e)}) files) :crash true}
+      {:state state :job id :written (mapv (fn [e] {:id (:id e) :name (:name e) :revn (:now e) :version (:version e) :read-back (:read-back e) :mb (:mb e)}) files) :crash true}
       {:error (str "the program ended in the middle: " why) :state (if (= state "WRITING") "ROLLBACK FAILED" state) :job id})
     {:error "the program ended before it wrote anything" :state "NOTHING WRITTEN"}))

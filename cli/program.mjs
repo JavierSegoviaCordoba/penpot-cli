@@ -17,6 +17,12 @@ const ours = path.join(import.meta.dirname, '..', 'build', 'program');
 export const limits = { stop: 120_000, answer: 30_000 };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+/** The version of this program, and the one of Penpot whose code it was built with. */
+export const versions = (built = ours) => ({
+  version: JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')).version,
+  penpot: JSON.parse(fs.readFileSync(path.join(built, 'penpot.json'), 'utf8')).version,
+});
+
 /** The program went away without an answer. */
 class Ended extends Error {}
 
@@ -79,7 +85,7 @@ export function program({ design, built = ours, ...account }) {
       for (let i = 0; ; i += 1) {
         await wait(200 * (i + 1));
         try { const said = await send({ cmd: 'after-crash', ask: name }); return said.error ? { ...said, error: `${said.error}: ${why}` } : said; } catch (error) {
-          if (i === 5) return { state: 'ROLLBACK FAILED', error: `the program does not stay up (${error.message}: ${why}); run it again and \`history\` says how the last writes ended` };
+          if (i === 5) return { state: 'NOT KNOWN', error: `the program does not stay up (${error.message}: ${why}); run it again and \`history\` says how the last writes ended` };
         }
       }
     },
@@ -88,7 +94,7 @@ export function program({ design, built = ours, ...account }) {
     },
     /** Built with the code of one version of Penpot: with another one it does not write. */
     async sameVersion() {
-      const { version } = JSON.parse(fs.readFileSync(path.join(built, 'penpot.json'), 'utf8'));
+      const { penpot: version } = versions(built);
       const page = await (await fetch(`${account.url}/`, { signal: AbortSignal.timeout(limits.answer) }).catch(error => { throw new Refusal(`${account.url} does not answer: ${error.cause?.code || error.message}`); })).text(), there = /penpotVersion = "([^"]+)"/.exec(page)?.[1];
       if (there !== version) throw new Refusal(`${account.url} is Penpot ${there ?? 'of a version that it does not say'} and this program is made for ${version}: it only reads there`);
     },

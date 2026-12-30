@@ -9,6 +9,7 @@
    [penpot-cli.files :as files]
    [penpot-cli.history :as history]
    [penpot-cli.pages :as pages]
+   [penpot-cli.read :as read]
    [penpot-cli.server :as server]
    [penpot-cli.values :as values]
    [penpot-cli.work :as work]
@@ -39,11 +40,13 @@
   "Which files are behind a library: {:files [{:id :name :project :behind [names] :tokens n}]}. `file`, or every file of a team."
   [{:keys [file] :as e}]
   (p/let [l (if file (p/fmap vector (files/read-file (uuid/uuid file))) (all-linked e))
+          projects (if file (p/fmap #(into {} (map (juxt :id :project)) %) (files/all-files)) {})
           rows (p/loop [todo l out []]
                  (if-let [x (first todo)]
                    (p/let [f (files/read-file (:id x)) libs (behind f {}) {:keys [tokens fonts]} (work/values-or-none f)
                            old (if tokens (values/stale-layers (:data f) tokens fonts) {}) pages (if tokens (values/backgrounds (:data f) tokens) [])]
-                     (p/recur (next todo) (conj out {:id (str (:id f)) :name (:name f) :project (:project x) :behind (mapv :name libs) :no-theme (and (nil? tokens) (work/uses-tokens? f)) :tokens (+ (count pages) (reduce + (map count (vals old)))) :layers (vec (take 40 (for [[p ids] old id ids :let [s (get-in f [:data :pages-index p :objects id])]] (str (:name s) " " (apply str (interpose " " (map name (values/stale s tokens fonts)))) " " id))))})))
+                     (p/recur (next todo) (conj out {:id (str (:id f)) :name (:name f) :project (or (:project x) (get projects (:id f))) :behind (mapv :name libs) :libraries (mapv (fn [l] {:id (str (:id l)) :name (:name l)}) libs) :no-theme (and (nil? tokens) (work/uses-tokens? f)) :tokens (+ (count pages) (reduce + (map count (vals old)))) :layers (into (mapv (fn [b] {:id (str (:id b)) :page (:name b) :path (:name b) :attributes ["background"]}) (map #(get-in f [:data :pages-index (:id %)]) pages))
+                                                                 (for [[p ids] old id ids :let [{page :name :keys [objects]} (get-in f [:data :pages-index p]) s (get objects id)]] {:id (str id) :page page :path (read/way objects id) :attributes (mapv name (values/stale s tokens fonts))}))})))
                    out))]
     {:files rows :state (cond (some #(or (seq (:behind %)) (pos? (:tokens %))) rows) "BEHIND" (some :no-theme rows) "NOT ALL LOOKED AT" :else "UP TO DATE")}))
 

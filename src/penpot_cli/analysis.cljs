@@ -30,14 +30,15 @@
 (defn- found-in "The faults of a file. `more`: the ones that rules from outside found, of the same form but with `:file-id`." [names more id]
   (p/let [f (files/read-file (uuid/uuid id)) libs (work/libs-of f) {:keys [tokens fonts]} (work/values-or-none f)
           l (:faults (verify/faults f libs tokens {} (work/rules) fonts)) called (get names (keyword id) (:name f))]
-    (into (cond-> (fixes/faults f called libs l tokens) (and (nil? tokens) (work/uses-tokens? f)) (conj (fixes/no-theme f called))) (comp (filter #(= id (:file-id %))) (map #(-> % (dissoc :file-id) (assoc :file called)))) more)))
+    (into [] (map #(assoc % :file-id id))
+          (into (cond-> (fixes/faults f called libs l tokens) (and (nil? tokens) (work/uses-tokens? f)) (conj (fixes/no-theme f called))) (comp (filter #(= id (:file-id %))) (map #(assoc % :file called))) more))))
 (defn- shots
-  "Pictures of the boards of those faults: board -> theme -> path. `now`: the files as they are in a job in memory."
-  [{:keys [out themes scale back]} dir faults now]
+  "Pictures of the boards of those faults: board -> combination of themes -> path. `now`: the files as they are in a job in memory."
+  [{:keys [out combinations scale back]} dir faults now]
   (p/let [_ (fs/mkdirSync (str out "/" dir) #js {:recursive true})
-          l (one-by-one (fn [[id l]] (looking/picture {:file id :what (into [] (comp (map :board-id) (distinct)) l) :themes themes :scale (or scale 2) :out (str out "/" dir) :around 24 :back (or back "#ffffff") :whole true :now-is (get now (uuid/uuid id))}))
+          l (one-by-one (fn [[id l]] (looking/picture {:file id :what (into [] (comp (map :board-id) (distinct)) l) :combinations combinations :scale (or scale 2) :out (str out "/" dir) :around 24 :back (or back "#ffffff") :whole true :now-is (get now (uuid/uuid id))}))
                         (group-by (comp :file :piece) faults))]
-    (reduce (fn [m {:keys [id theme path]}] (assoc-in m [id theme] path)) {} (mapcat :pictures l))))
+    (reduce (fn [m {:keys [id themes path]}] (assoc-in m [id (vec themes)] path)) {} (mapcat :pictures l))))
 
 (defn- tried
   "Does the fixes of a file in memory: {:bad {fault: why not} :before :after pictures of its boards}."

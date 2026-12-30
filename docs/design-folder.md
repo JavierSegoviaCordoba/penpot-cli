@@ -29,20 +29,18 @@ penpot-cli fixes --design build/design --out analysis
 
 ## Mending what was looked at
 
-`fixes --out <folder>` leaves `faults.json` (and with no `--out` it only says them; `--json` gives the same list). Exit code 5 if there is any fault: it is an answer, not an error.
+`fixes --out <folder>` leaves `faults.json`, with the same answer as `--json`: see [its format](json.md#a-fault). Exit code 5 if there is any fault: it is an answer, not an error.
 
 ```json
-[{ "id": "button-primary-corners", "file": "library", "page": "Page 1", "layer": "button / primary", "layer-id": "3f1c...",
-   "problem": "The value is not the one of its token: r1 is 3, its token radius.md is 8", "fix": "Use radius.md", "before": "...png", "after": "...png" },
- { "id": "button-primary-color", "file": "library", "page": "Page 1", "layer": "button / primary", "layer-id": "3f1c...",
-   "problem": "Colour #AA3300 without a token", "fix": "Use color.brand", "ask": true, "before": "...png", "after": "...png" }]
+{ "id": "button-primary-color", "from": "penpot-cli", "file": { "id": "3f1c...", "name": "library" }, "page": "Page 1",
+  "layer": { "id": "9a2b...", "path": "button / primary" }, "problem": "Colour #AA3300 without a token",
+  "repair": { "type": "proposed", "fix": "Use color.brand", "pictures": [{ "combination": { "type": "as-saved" }, "before": "...png", "after": "...png" }] } }
 ```
 
-- `fix` is `null` (or not there) when a person has to decide; `why` says it when there is a fix that Penpot would not take.
-- `"ask": true` is a fix that only an equal value proposes: the colour of a layer by hand is the colour of one token, and that may be by chance. It keeps its
-  fix, and its `before` and `after`, so that a person can look; `fix` does not write it unless it is named with `--only`.
-- `"proposals": [{ "id": "...:1", "fix": "..." }]` are the answers that the rule of an [extension](extensions.md) leaves for a person, and `from` is that extension.
-- With several themes, `before` and `after` have a picture for each one.
+- `repair` says what can be done: `sure`, `fix` writes it; `by-hand`, a person decides; `impossible`, there is a fix that Penpot would not take, and why.
+- `proposed` is a fix that only an equal value proposes: the colour of a layer by hand is the colour of one token, and that may be by chance. It has its
+  pictures, so that a person can look; `fix` does not write it unless it is named with `--only`.
+- `choice` has the answers that the rule of an [extension](extensions.md) leaves for a person, each with its id, and `from` is that extension.
 - When several faults would have the same id, each takes the end of the id of its layer: `button-primary-color-40cbdd`, that is always accepted too.
   The short one is then refused: it says which faults it could be.
 

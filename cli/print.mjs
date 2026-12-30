@@ -8,7 +8,10 @@ export class Refusal extends Error {
   constructor(message, lines = []) { super(message); this.lines = lines; }
 }
 
-const say = text => console.log(text);
+let kept = null;
+const say = text => { if (kept) kept.push(String(text)); else console.log(text); };
+/** From now on what is said is kept, and not printed: with `--json` the only thing in the output is the answer. */
+export const keep = () => { kept = []; return kept; };
 const size = n => (n < 0.1 ? `${Math.max(1, Math.round(n * 1000))} KB` : `${n.toFixed(1)} MB`);
 const box = ([x, y, width, height]) => `${width}x${height} at ${x},${y}`;
 const more = (list, limit) => { if (list.length > limit) say(`  ... and ${list.length - limit} more (--json)`); };

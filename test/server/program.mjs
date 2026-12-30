@@ -18,7 +18,9 @@ export function run(args, { code = 0, breaks, mb } = {}) {
 }
 /** The same, without stopping this process: a socket of this test must go on answering while the program works. */
 export const runAsync = args => new Promise(resolve => { const child = spawn(process.execPath, [cli, ...args], { cwd: folder, env: process.env }); let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; }); child.on('close', code => resolve({ code, out })); });
-export const json = (args, options) => JSON.parse(run([...args, '--json'], options));
+/** How a command ended, as a program reads it: docs/json.md. */
+export const outcomeOf = text => { const { format, command, outcome } = JSON.parse(text); assert.equal(format, 1); assert.ok(command.type); return outcome; };
+export const json = (args, options) => outcomeOf(run([...args, '--json'], options));
 export const list = (name, value) => { fs.writeFileSync(path.join(folder, name), JSON.stringify(value)); return name; };
 export const does = (file, operations, options, ...rest) => json(['do', file, list('operations.json', operations), ...rest], options);
 

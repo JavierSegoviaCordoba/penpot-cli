@@ -26,11 +26,11 @@ there before you guess one.
 ```sh
 penpot-cli tree "Shop/App" Checkout                    # the layers, one inside the other
 penpot-cli layer "Shop/App" "Checkout > Pay"           # all that Penpot keeps of one, with the data of plugins
-penpot-cli picture "Shop/App" Checkout --theme "Mode/Light,Mode/Dark" --out pictures
+penpot-cli picture "Shop/App" Checkout --theme "Mode/Dark" --theme "Brand/Blue" --out pictures   # one picture with both
 penpot-cli check "Shop/App"                            # is every copy like its component?
 ```
 
-- `--json` gives the whole answer, for programs.
+- `--json` gives the whole answer, for programs, in a format with a number: look at `outcome.type`. See [its page](https://github.com/JavierSegoviaCordoba/penpot-cli/blob/main/docs/json.md).
 - A command waits for its turn behind a long write of another one, and says for which. Let it wait, or run it in the background: do not stop the other one.
 - `--design <folder>` reads files that were downloaded before, without a server nor an account. See [a design in a folder](https://github.com/JavierSegoviaCordoba/penpot-cli/blob/main/docs/design-folder.md).
 - `penpot-cli diff <file...> --from <version> --out <folder> --json` says which boards look different since a version, with a picture of before and after of each
