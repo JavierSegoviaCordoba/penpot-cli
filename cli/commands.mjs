@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as accounts from './account.mjs';
 import { extensionCommand } from './extensions/commands.mjs';
-import { guarded, guardedPiece, marksOfAll } from './extensions/data.mjs';
+import { guarded, guardedFix, guardedPiece, marksOfAll } from './extensions/data.mjs';
 import { about, textsIn } from './extensions/languages.mjs';
 import { faultsOf } from './extensions/rules.mjs';
 import { printDifferences } from './differences.mjs';
@@ -172,9 +172,10 @@ export const groups = {
         else {
           const behind = r.files.filter(f => f.behind.length || f.tokens);
           for (const f of behind) say(`BEHIND ${f.project ? `${f.project}/` : ''}${f.name}: ${[f.behind.length && `new in ${f.behind.join(', ')}`, f.tokens && `${f.tokens} layers with an old value of their token`].filter(Boolean).join('; ')}`);
+          for (const f of r.files.filter(x => x['no-theme'])) say(`NO THEME ${f.project ? `${f.project}/` : ''}${f.name}: no theme is on, so the values of its tokens were not looked at`);
           say(`${r.state}: ${r.files.length} files, ${behind.length} behind`);
         }
-        return r.state === 'BEHIND' ? 5 : 0;
+        return r.state === 'UP TO DATE' ? 0 : 5;
       },
     },
     picture: {
@@ -303,7 +304,8 @@ export const groups = {
       args: '<job>', summary: 'runs a job again with only some pieces changed', writes: true, options: { fix: ['fix.json', 'what changes: {"piece": {"ops": {"3": {...}}}}'], without: ['pieces', 'the ones to leave out'], ...independent },
       async run(c, [id]) {
         const folder = c.fix && path.dirname(path.resolve(c.fix));
-        const fix = c.fix && Object.fromEntries(await Promise.all(Object.entries(readJson(c.fix)).map(async ([k, v]) => [k, await tidyPiece(v, folder, c.names)])));
+        const extensions = c.fix && await loadAll();
+        const fix = c.fix && Object.fromEntries(await Promise.all(Object.entries(readJson(c.fix)).map(async ([k, v]) => [k, guardedFix(extensions, await tidyPiece(v, folder, c.names))])));
         return job(c, { cmd: 'resume', job: id, fix, without: list(c.without) });
       },
     },
@@ -317,12 +319,12 @@ export const groups = {
     },
   },
   'Files': {
-    create: { args: '<project> <name>', summary: 'a new file', options: { 'new-project': ['', 'and the project, if there is none with that name'] }, async run(c, [project, name]) { if (c.dry) { say('DRY RUN: nothing was asked to the server'); return 0; } const r = read(await c.ask({ cmd: 'server', do: 'new-file', project, name, new: c['new-project'] })); if (c.json) say(JSON.stringify(r, null, 1)); else say(`${r.state} ${project}/${name}: ${r.id}`); return 0; } },
-    rename: { args: '<file> <name>', summary: 'another name for a file', run: onServer('rename-file', (_, [, name]) => ({ name })) },
-    publish: { args: '<file>', summary: 'other files can use it as a library', run: onServer('publish', () => ({ on: true })) },
-    unpublish: { args: '<file>', summary: 'and not any more', run: onServer('publish', () => ({ on: false })) },
-    link: { args: '<file> <library>', summary: 'the file uses that library', run: onServer('link', async (c, [, library]) => ({ library: await c.names.file(library) })) },
-    unlink: { args: '<file> <library>', summary: 'and not any more', run: onServer('unlink', async (c, [, library]) => ({ library: await c.names.file(library) })) },
+    create: { args: '<project> <name>', summary: 'a new file', changes: true, options: { 'new-project': ['', 'and the project, if there is none with that name'] }, async run(c, [project, name]) { if (c.dry) { say('DRY RUN: nothing was asked to the server'); return 0; } const r = read(await c.ask({ cmd: 'server', do: 'new-file', project, name, new: c['new-project'] })); if (c.json) say(JSON.stringify(r, null, 1)); else say(`${r.state} ${project}/${name}: ${r.id}`); return 0; } },
+    rename: { args: '<file> <name>', summary: 'another name for a file', changes: true, run: onServer('rename-file', (_, [, name]) => ({ name })) },
+    publish: { args: '<file>', summary: 'other files can use it as a library', changes: true, run: onServer('publish', () => ({ on: true })) },
+    unpublish: { args: '<file>', summary: 'and not any more', changes: true, run: onServer('publish', () => ({ on: false })) },
+    link: { args: '<file> <library>', summary: 'the file uses that library', changes: true, run: onServer('link', async (c, [, library]) => ({ library: await c.names.file(library) })) },
+    unlink: { args: '<file> <library>', summary: 'and not any more', changes: true, run: onServer('unlink', async (c, [, library]) => ({ library: await c.names.file(library) })) },
     export: { args: '<file> <out.penpot>', summary: 'the file in the format of Penpot', options: { libraries: ['', 'with its libraries'] }, run: onServer('export', (c, [, out]) => ({ out: slashes(out), libraries: Boolean(c.libraries) })) },
     tag: {
       args: '<name> [file...]', summary: 'a version with that name in several files: in all of them or in none. A name that one of them has is refused', writes: true, options: { design: ['folder', 'the files of that folder'] },
@@ -337,9 +339,9 @@ export const groups = {
       },
     },
     fonts: { args: '<folder>', summary: 'brings to a folder with a design the fonts of its files, for its pictures without the server', async run(c, [folder]) { return shown(await c.ask({ cmd: 'fonts', design: slashes(folder) }), c, r => say(`${r.fonts} fonts, ${r.new} new`)); } },
-    save: { args: '<file> <name>', summary: 'a version of the file as it is now', run: onServer('version', (_, [, name]) => ({ name })) },
+    save: { args: '<file> <name>', summary: 'a version of the file as it is now', changes: true, run: onServer('version', (_, [, name]) => ({ name })) },
     versions: { args: '<file>', summary: 'its versions', async run(c, [file]) { return shown(await c.ask({ cmd: 'versions', file: await c.names.file(file) }), c, r => table(r.versions.map(v => [v.id, v.at, `revn ${v.revn}`, v.label || '(automatic)']))); } },
-    restore: { args: '<file> <version>', summary: 'goes back to a version, by its id or "last"', writes: true, async run(c, [file, version]) { if (c.dry) { say('DRY RUN: nothing was restored'); return 0; } const r = await c.ask({ cmd: 'restore', file: await c.names.file(file), version }); if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : 0; } if (r.error) return state(r); say(`${r.state} ${r.file}: it is as in the version "${r.label}"`); return 0; } },
+    restore: { args: '<file> <version>', summary: 'goes back to a version, by its id or "last"', writes: true, async run(c, [file, version]) { if (c.dry) { say('DRY RUN: nothing was restored'); return 0; } const r = await c.ask({ cmd: 'restore', file: await c.names.file(file), version }); if (c.json) { say(JSON.stringify(r, null, 1)); return r.error ? exits[r.state] || 4 : 0; } if (r.error) return state(r); say(`${r.state} ${r.file}: it is as in the version "${r.label}"`); if (r.job) say(`\`penpot-cli undo ${r.job}\` puts it back`); return 0; } },
   },
 };
 

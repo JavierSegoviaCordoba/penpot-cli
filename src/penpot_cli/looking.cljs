@@ -27,12 +27,11 @@
    [penpot-cli.work :as work]
    [promesa.core :as p]))
 
-(defn- uses-tokens? [f] (some (fn [{:keys [objects]}] (some #(seq (:applied-tokens %)) (vals objects))) (vals (get-in f [:data :pages-index]))))
 
 (declare check*)
 (defn- with-check [f {:keys [faults no-theme] :as r} t0]
   (p/let [t-look (log/secs t0) pages (check* f)
-          faults (cond-> (vec faults) (and no-theme (uses-tokens? f)) (conj {:kind :value :attr :theme :id (str (:id f)) :page "" :name (:name f) :what "no theme is on, so the values of its tokens were not looked at"}))
+          faults (cond-> (vec faults) (and no-theme (work/uses-tokens? f)) (conj (verify/no-theme f)))
           moved (reduce + (map #(+ (:moved %) (count (:origin %))) pages)) sized (reduce + (map :resized pages))]
     (assoc r :faults faults :file (:name f) :moved moved :resized sized
            ;; where the page would still change something if it laid it out again
@@ -40,8 +39,8 @@
 
 (defn verify "The state of a file against its components: nothing of its own but content, `check` at 0."
   [{:keys [file]}]
-  (p/let [t0 (log/now) f (files/read-file (uuid/uuid file)) libs (work/libs-of f) {:keys [tokens]} (work/values-or-none f)]
-    (with-check f (assoc (verify/faults f libs tokens {} (work/rules)) :no-theme (nil? tokens)) t0)))
+  (p/let [t0 (log/now) f (files/read-file (uuid/uuid file)) libs (work/libs-of f) {:keys [tokens fonts]} (work/values-or-none f)]
+    (with-check f (assoc (verify/faults f libs tokens {} (work/rules) fonts) :no-theme (nil? tokens)) t0)))
 
 (defn verify-in-job
   "A library cannot be at 0: a piece inside another main has values of its own on purpose. In a job it is right when no value is against its token and it
@@ -331,7 +330,7 @@
   (p/let [f (files/read-file (uuid/uuid file)) links (server/rpc "get-file-libraries" {:file-id (:id f)}) libs (p/all (mapv #(files/read-file (:id %)) links))]
     (case do
       "tree" (read/tree f libs e) "layer" (read/layer f libs e) "components" (read/components f libs e)
-      "tokens" (p/let [sid (cfo/get-effective-tokens-source (:data f)) source (if (or (nil? sid) (= sid (:id f))) f (files/read-file sid)) v (p/catch (work/tokens-of f) (fn [_] nil))]
+      "tokens" (p/let [sid (cfo/get-effective-tokens-source (:data f)) source (if (or (nil? sid) (= sid (:id f))) f (files/read-file sid)) v (work/values-or-none f)]
                  (read/tokens (cfo/get-tokens-lib (:data source)) (:tokens v) e)))))
 
 (defn odd-copies "The copies that `check` finds different from their component." [f w]

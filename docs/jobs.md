@@ -34,7 +34,7 @@ can also be the name of a `.json` file beside the job, and `code` of a `script` 
 | `accept` | `library`: only that library's changes |
 | `script` | `code`: JavaScript inside the page, as [`script`](operations.md#script) |
 
-`verify`: `true` looks at the files after the work and says the faults (a job that is saved and has faults ends `SAVED BUT NOT RIGHT`), `"must"` writes nothing if there is one, `false` does not look.
+`verify`: `true` looks at the files after the work and says the faults (a job that is saved and has faults ends `SAVED BUT NOT RIGHT`), `"must"` writes nothing if there is one, `"all"` is as `true` and the answer brings every fault and not only the first 40, `false` does not look.
 
 When a piece changes a library, the files that use it come into the job by themselves, and their pieces are in the answer as `File: update` (`"own": true`). A file that is behind its library, and that the job does not update, is refused.
 

@@ -36,7 +36,7 @@ export function account(server = env.PENPOT_CLI_SERVER) {
 }
 
 async function command(url, name, body, headers) {
-  const answer = await fetch(`${url}/api/rpc/command/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', ...headers }, body: JSON.stringify(body) })
+  const answer = await fetch(`${url}/api/rpc/command/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) })
     .catch(error => { throw new Refusal(`${url} does not answer: ${error.cause?.code || error.message}`); });
   return { ok: answer.ok, status: answer.status, value: await answer.json().catch(() => null), cookies: answer.headers.getSetCookie() };
 }

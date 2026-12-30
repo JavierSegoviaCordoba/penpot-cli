@@ -35,6 +35,7 @@
 ;; What came out since the last `collect!`.
 (defonce ^:private out (atom {:commits [] :said [] :errors []}))
 (defonce ^:private last-event (atom 0))
+(defn last-sign "When something happened in the page for the last time." [] @last-event)
 (defonce ^:private open-page (atom nil))
 ;; Texts that the page has said that it has to measure. See `measure!`.
 (defonce ^:private to-measure (atom #{}))

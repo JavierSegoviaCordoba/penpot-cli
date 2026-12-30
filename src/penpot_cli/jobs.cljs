@@ -2,7 +2,7 @@
 ;; anything is written; one that cannot be done does not stop the ones that do not need it, so that all the bad ones are known at once, and the ones that need it are
 ;; not tried. Any bad: NOTHING WRITTEN, the job is kept and `resume` runs it again with only that piece changed or left out. With `independent`, what does not need
 ;; the bad ones is saved (branches.cljs), as one thing too.
-;;   {"name": "till chips", "allow": ["texts"], "verify": true | false | "must",
+;;   {"name": "till chips", "allow": ["texts"], "verify": true | false | "must" | "all" (true, and says every fault),
 ;;    "independent": true  (saves what does not need the pieces that fail)
 ;;    "first": true  (a library is saved with the files that the job names; the others that use it are said, to be updated right behind)
 ;;    "pieces": [{"piece": "library", "file": "07", "do": "accept"},
@@ -80,7 +80,7 @@
                   looks (when-not (false? (:verify request)) (p/loop [todo (keys (:first w)) out []] (if-let [f (first todo)] (p/let [v (verify w (str f))] (p/recur (next todo) (conj out v))) out)))
                   odd   (filterv #(not= "RIGHT" (:state %)) looks)
                   t-look (secs t1)
-                  short (mapv #(update % :faults (fn [l] {:count (count l) :kinds (frequencies (map (comp name :attr) l)) :first (vec (take 40 l))})) looks)
+                  short (mapv #(update % :faults (fn [l] {:count (count l) :kinds (frequencies (map (comp name :attr) l)) :first (cond->> l (not= "all" (:verify request)) (take 40) true vec)})) looks)
                   _     (when (and (= "must" (:verify request)) (seq odd)) (fail (str "the result would not be right: " (str/join ", " (map #(str (:file %) " " (count (:faults %)) " faults") odd))) {:pieces (clean all) :verify short}))
                   t2    (now)
                   kept' {:id id :name name' :job true :tries (inc (or tries 0)) :ask ask :pieces (clean all) :left-out without :verify short}

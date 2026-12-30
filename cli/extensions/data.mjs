@@ -35,5 +35,12 @@ export function guardedPiece(extensions, piece) {
   return { ...piece, ...(piece.ops && { ops: guarded(extensions, piece.ops) }), ...(piece.pieces && { pieces: piece.pieces.map(x => guardedPiece(extensions, x)) }) };
 }
 
+/** What `resume --fix` changes of a piece: its operations are a whole list, or {"3": operation} for only some of them, null for one that goes away. */
+export function guardedFix(extensions, fix) {
+  if (!fix?.ops || Array.isArray(fix.ops)) return guardedPiece(extensions, fix);
+  guarded(extensions, Object.values(fix.ops).filter(Boolean));
+  return fix;
+}
+
 /** For `undo`: the marks are not put back, they say that something changed again. */
 export const marksOfAll = extensions => Object.fromEntries(extensions.filter(x => x.data?.marks).map(x => [x.data.namespace, Object.fromEntries(marksOf(x))]));

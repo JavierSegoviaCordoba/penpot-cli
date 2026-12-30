@@ -20,6 +20,7 @@
 (defonce watchers (atom {}))
 
 (def my-session (uuid/next))
+(defonce ^:private asking (atom #{})) ; the connections that this program opens only to ask who is there: they are nobody
 
 (defn- connect! "A connection that has the file open, as a page has it. `hear` takes who comes and who goes; `gone`, that it ended." [id session hear gone]
   (let [ws    (server/notifications session)
@@ -28,7 +29,7 @@
         end   (fn [_] (js/clearInterval timer) (gone))]
     (set! (.-onopen ws) (fn [_] (send {:type :subscribe-file :file-id id})))
     (set! (.-onmessage ws) (fn [^js e] (let [m (try (t/decode-str (.-data e)) (catch :default _ (.close ws) nil)) sid (:session-id m)]
-                                         (when (and sid (not= sid session) (= id (:file-id m id))) (hear (:type m) sid)))))
+                                         (when (and sid (not= sid session) (not (contains? @asking sid)) (= id (:file-id m id))) (hear (:type m) sid)))))
     (set! (.-onerror ws) end)
     (set! (.-onclose ws) end)
     ws))
@@ -46,8 +47,8 @@
           @me))))
 
 (defn- answers "One more connection opens the file, and everyone who has it open answers: the set of who they are, or nil if our own watcher is not one of them." [id mine]
-  (let [seen (atom #{}) ours (p/deferred)
-        ws   (connect! id (uuid/next)
+  (let [seen (atom #{}) ours (p/deferred) session (uuid/next) _ (swap! asking conj session)
+        ws   (connect! id session
                        (fn [type sid] (when (#{:join-file :presence} type) (swap! seen conj sid) (when (= sid mine) (p/resolve ours true))))
                        #(p/resolve ours false))]
     (p/let [ok (p/race [ours (p/delay 1500 false)]) _ (when ok (p/delay 120))]
@@ -70,9 +71,9 @@
 
 (defn check-free! "The last look before writing." [{:keys [id name]}]
   (when (server/session?)
-    (p/let [now (present id 10)]
-      (some-> (get @watchers id) :others (reset! now))
-      (when (seq now) (say-open! name)))))
+    ;; One who takes long to answer is still there if we saw them come: only who says that they leave is gone.
+    (p/let [now (present id 10) others (:others (get @watchers id)) all (if others (swap! others into now) now)]
+      (when (seq all) (say-open! name)))))
 
 (defn seems-free! "What is known without asking again: it says no before doing work that could not be saved." [{:keys [id name]}]
   (when (some-> (watch-file! id) :others deref seq) (check-free! {:id id :name name})))

@@ -121,9 +121,11 @@
       (into {} (map (fn [k] [k (when-not (or (identical? (k before) (k after)) (same? (k before) (k after))) [(k before) (k after)])])) whole)))))
 
 (defn nothing?
-  "Whether a write would leave everything as it is: numbers within 0.01 of a pixel, and marks of date do not count."
+  "Whether a write would leave everything as it is: places and sizes within 0.01 of a pixel, and marks of date do not count. Any other number does: an opacity of
+  0.080 is not one of 0.075."
   [delta]
-  (let [quiet (fn [m] (every? (fn [[_ [a b]]] (and a b (same? (dissoc a :modified-at) (dissoc b :modified-at) 0.01))) m))]
+  (let [far   (fn [k x y] (if (or (some #{k} place) (= k :position-data) (and (= k :content) (or (path/content? x) (path/content? y)))) 0.01 0.001))
+        quiet (fn [m] (every? (fn [[_ [a b]]] (and a b (every? (fn [k] (let [x (get a k) y (get b k)] (or (= x y) (same? x y (far k x y))))) (disj (into (set (keys a)) (keys b)) :modified-at)))) m))]
     (and (every? #(contains? #{:pages :components} %) (keys delta))
          (every? (fn [p] (and (nil? (:page p)) (quiet (:objects p)))) (vals (:pages delta)))
          (quiet (:components delta)))))

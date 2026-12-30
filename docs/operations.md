@@ -92,11 +92,13 @@ Values of `set`:
 ## `script`
 
 `penpot-cli script <file> <code.js>` runs JavaScript inside the page, with the `penpot` and the `storage` of the plugins of Penpot, and these helpers: `layer(id)`
-for a layer by its id, `wait(ms)` and `open(page)`. It is one write, with the same refusals as `do`; use it for what the operations do not say.
+for a layer by its id, `wait(ms)` and `open(page)`. It is one write; use it for what the operations do not say. Nobody can know what a script does on purpose,
+so it may add, move, order and name layers, and all the rest that it changes or loses (words, tokens, links, components, what is hidden, sizes) is refused until `--allow` names it. It ends
+with an error when it waits for something that never comes.
 
 ```js
 const label = await layer('3f1c...');
-label.characters = 'Hello Jane Doe';
+label.characters = 'Hello Jane Doe'; // --allow texts
 ```
 
 ## What it refuses

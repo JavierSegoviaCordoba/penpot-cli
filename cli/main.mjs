@@ -63,7 +63,7 @@ async function launch(name, command, rest) {
   if (design) inFolder(design);
   // What only reads needs neither the server nor an account; what writes does, and takes from the folder which files they are.
   const running = program(design && command.folder ? { design } : account(values.server));
-  if (command.writes && !values.dry) await running.sameVersion();
+  if ((command.writes || command.changes) && !values.dry) await running.sameVersion();
   return command.run({ ...context, ask: running.ask, design, names: names(running.ask, design) }, positionals);
 }
 

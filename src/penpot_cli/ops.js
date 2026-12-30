@@ -1,5 +1,8 @@
 // The operations of `do`, `edit`, `reset`, `switch` and `swap`, each one said with the page's own calls (its plugin API). Nothing is worked out here: the page does it.
 // `penpot` is the plugin API of the page, `ctx` what it does not have (context.cljs): names, going to another page, and a few events of its panels.
+let penpot, ctx;
+/** The operations, with the page where they work. */
+export const using = (page, more) => { penpot = page; ctx = more; return operations };
 const no = (...why) => { throw new Error(why.join('')) };
 const known = (e, ...keys) => { const odd = Object.keys(e).filter(k => k !== 'op' && !keys.includes(k)); if (odd.length) no('it does not take ', odd.join(', ')) };
 const camel = k => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -65,23 +68,26 @@ const same = (asked, is) => {
   const [a, b] = [number(asked), number(is)]; if (a !== null && b !== null) return Math.abs(a - b) < 0.02;
   return String(asked).replace(/\s+/g, '').toLowerCase() === String(is).replace(/\s+/g, '').toLowerCase();
 };
-function ignored(s, e) {
+const kebab = k => k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
+/** The tokens that give an attribute of the letters. A family brings its weights and its style with it. */
+const tokensOf = k => ({ fontFamily: ['font-family', 'font-families'], fontWeight: ['font-weight', 'font-weights', 'font-family', 'font-families'], fontStyle: ['font-weight', 'font-weights', 'font-family', 'font-families'], fontSize: ['font-size', 'font-sizes'], textTransform: ['text-case'] })[k] ?? [kebab(k)];
+export function ignored(s, e) {
   const out = [], look = (what, asked, is) => { if (!same(asked, is)) out.push(`${what} is ${JSON.stringify(is) ?? 'nothing'} and not ${JSON.stringify(asked)}`) };
-  const given = Object.values(e.tokens || {}).flatMap(list).join(' '); // what a token gives is looked at as a token
-  for (const [k, to] of Object.entries(plain)) if (e[k] !== undefined && !given.includes(k)) look(k, e[k], s[to]);
+  const given = new Set(Object.values(e.tokens || {}).flatMap(list).map(kebab)), gives = (...attrs) => attrs.some(a => given.has(a)); // what a token gives is looked at as a token
+  for (const [k, to] of Object.entries(plain)) if (e[k] !== undefined && !gives(kebab(k))) look(k, e[k], s[to]);
   if (e.text !== undefined && !e.runs) look('text', e.text, s.characters);
   if (e.runs) look('text', e.runs.map(r => r.text).join(''), s.characters);
-  else if (!given.includes('typography')) for (const k of Object.keys(words)) if (e[k] !== undefined && !/font|text|line|letter/.test(given)) look(k, e[k], s[k]);
-  if (e.fills && !e.runs && !given.includes('fill')) look('fills', e.fills.map(paint), s.fills);
-  if (e.strokes && !given.includes('stroke')) look('strokes', e.strokes.map(line), s.strokes);
-  if (e.shadows && !given.includes('shadow')) look('the number of shadows', e.shadows.length, s.shadows.length);
+  else if (!gives('typography')) for (const k of Object.keys(words)) if (e[k] !== undefined && !gives(...tokensOf(k))) look(k, e[k], s[k]);
+  if (e.fills && !e.runs && !gives('fill')) look('fills', e.fills.map(paint), s.fills);
+  if (e.strokes && ![...given].some(a => a.startsWith('stroke'))) look('strokes', e.strokes.map(line), s.strokes);
+  if (e.shadows && !gives('shadow')) look('the number of shadows', e.shadows.length, s.shadows.length);
   if (e.blur !== undefined) look('blur', blur(e.blur)?.value ?? 0, s.blur?.value ?? 0);
-  if (e.corners !== undefined && !/r[1-4]|radius/.test(given)) look('corners', Array.isArray(e.corners) ? e.corners : Array(4).fill(e.corners), [s.borderRadiusTopLeft, s.borderRadiusTopRight, s.borderRadiusBottomRight, s.borderRadiusBottomLeft]);
+  if (e.corners !== undefined && !gives('r1', 'r2', 'r3', 'r4', 'border-radius', 'radius')) look('corners', Array.isArray(e.corners) ? e.corners : Array(4).fill(e.corners), [s.borderRadiusTopLeft, s.borderRadiusTopRight, s.borderRadiusBottomRight, s.borderRadiusBottomLeft]);
   if (e.clip !== undefined) look('clip', e.clip, s.clipContent);
   if (e.constraints?.h) look('constraints h', e.constraints.h, s.constraintsHorizontal);
   if (e.constraints?.v) look('constraints v', e.constraints.v, s.constraintsVertical);
-  for (const k of ['width', 'height']) if (e[k] !== undefined && !e.rotation && !given.includes(k)) look(k, e[k], s[k]);
-  for (const k of ['x', 'y', 'parentX', 'parentY']) if (e[k] !== undefined && !e.rotation && !given.includes(k)) look(k, e[k], s[k]);
+  for (const k of ['width', 'height']) if (e[k] !== undefined && !e.rotation && !gives(k, 'size')) look(k, e[k], s[k]);
+  for (const k of ['x', 'y', 'parentX', 'parentY']) if (e[k] !== undefined && !e.rotation && !gives(k)) look(k, e[k], s[k]);
   if (e.rotation !== undefined) look('rotation', ((e.rotation % 360) + 360) % 360, ((s.rotation % 360) + 360) % 360);
   return out.concat(ctx.ignored(s.id, e.tokens || {}, e.layout));
 }

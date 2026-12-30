@@ -136,3 +136,35 @@
           (p/let [before (run broken) after (run (fn [] (turn/sent! true) (broken)))]
             (is (= ["NOTHING WRITTEN"] (map :state (:records before))))
             (is (= [] (:records after)))))))))
+
+(deftest a-save-whose-answer-is-lost-is-waited-for
+  (async done
+    (in-turn done
+      (fn []
+        (let [{:keys [f there name-of]} (both) was write/patience ours [(set-of f :one {:name "Ours"})]]
+          (set! write/patience 600)
+          ;; nobody hears it, and the server ends it a while after it was looked at for the first time
+          (->> (p/let [r (fake/with there {["update-file" 1] :lose-later} #(write! there ours))]
+                 (is (= "SAVED" (:state r)))
+                 (is (= "Ours" (name-of :one))))
+               (p/fnly (fn [_ _] (set! write/patience was)))))))))
+
+(deftest what-the-server-says-is-not-asked-again
+  (async done
+    (in-turn done
+      (fn []
+        (let [{:keys [there theirs!]} (both)]
+          (p/let [_ (fake/with there {["create-file-snapshot" 1] theirs! ["get-file" 1] :break} #(write! there [(colour)]))]
+            (is (= 3 (count (filter #{"get-file"} (:asked @there)))) "one to read it back, that said 500, and two to put it back")))))))
+
+(deftest a-restore-is-looked-at-whole-and-can-be-undone
+  (async done
+    (in-turn done
+      (fn []
+        (let [{:keys [f there]} (both) version (fake/version! there)]
+          (fake/save! there [(colour)])
+          (p/let [r (fake/with there {} #(write/restore {:file (str (:id f)) :version (str version)}))]
+            (is (= "SAVED" (:state r)))
+            (is (empty? (:colors (fake/data-of there))))
+            (is (history/can-undo? (history/record (:job r)))))
+          (fake/save! there [(colour)]))))))

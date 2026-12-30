@@ -32,6 +32,10 @@
 (defn- place "Its size and where it is: either may be the wrong one." [{:keys [x y] :as box}] (str (size box) " at " (js/Math.round x) "," (js/Math.round y)))
 (defn- unseen? [objects id] (boolean (some #(:hidden (get objects %)) (cons id (cfh/get-parent-ids objects id)))))
 
+(defn- by-hand?
+  "Whether a layer of a copy had (`a`) or has now (`b`) one of these things written in the copy itself, and not taken from its component."
+  [a b & groups]
+  (some (fn [s] (some (set groups) (:touched s))) [a b]))
 (defn- own-content?
   "Whether a layer of a copy has something that its component did not give it."
   [s]
@@ -81,13 +85,13 @@
                                pa     (get old (:parent-id a)) pb (get new (:parent-id b))]
                            (keep identity
                                  [(when (and (not= ta tb) (not (allowed? id :texts))
-                                             (or (not (copy? a)) (some #{:text-content-text :text-content-structure} (:touched a))))
+                                             (or (not (copy? a)) (by-hand? a b :text-content-text :text-content-structure)))
                                     (say a :texts (brief ta) " -> " (brief tb)))
-                                  (when (and (not= (:component-id a) (:component-id b)) (not (allowed? id :components)) (or (not (copy? a)) (ctk/get-swap-slot a)))
+                                  (when (and (not= (:component-id a) (:component-id b)) (not (allowed? id :components)) (or (not (copy? a)) (ctk/get-swap-slot a) (ctk/get-swap-slot b)))
                                     (say a :components "the swapped piece or variant changes"))
-                                  (when (and (not= (:name a) (:name b)) (not (allowed? id :names)) (or (not (copy? a)) (contains? (:touched a) :name-group)))
+                                  (when (and (not= (:name a) (:name b)) (not (allowed? id :names)) (or (not (copy? a)) (by-hand? a b :name-group)))
                                     (say a :names (brief (:name a)) " -> " (brief (:name b))))
-                                  (when (and (not= (boolean (:hidden a)) (boolean (:hidden b))) (not (allowed? id :hidden)) (or (not (copy? a)) (contains? (:touched a) :visibility-group)
+                                  (when (and (not= (boolean (:hidden a)) (boolean (:hidden b))) (not (allowed? id :hidden)) (or (not (copy? a)) (by-hand? a b :visibility-group)
                                                  ;; a swapped piece has no mark of its own for this: it may only change with the layer of its place
                                                  (and (ctk/get-swap-slot a) (= (:component-id a) (:component-id b))
                                                       (let [m (try (seen/near-main {:file file :libs libs} {:page-id page-id :objects new} b) (catch :default _ nil))]
@@ -122,7 +126,7 @@
                                           (say b :sizes "a size of its own goes away, and its component did not change: " (js/Math.round (:width (box a))) "x" (js/Math.round (:height (box a)))
                                                " -> " (js/Math.round (:width (box b))) "x" (js/Math.round (:height (box b))))))))
                                   (when (and seen? (not (allowed? id :outside)) pa pb (= (:id pa) (:id pb)) (cfh/frame-shape? pb) (not= (:id pb) (:frame-id pa))
-                                             (not (ctl/position-absolute? b)) (not (re-find #"@scroll" (str (:name pb)))) (not (hugs? b pb)) (inside? (box a) (box pa)) (not (inside? (box b) (box pb))))
+                                             (not (ctl/position-absolute? b)) (not (hugs? b pb)) (inside? (box a) (box pa)) (not (inside? (box b) (box pb))))
                                     (say b :outside "comes out of " (:name pb)))])))))
                    new))))))
           (get-in after [:data :pages-index]))))

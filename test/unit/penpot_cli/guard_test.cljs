@@ -49,6 +49,17 @@
     (testing "with the layer of its place it may"
       (is (empty? (filter #(= (str piece) (:id %)) (guard/problems f (assoc f' :data (after f' (set-of f' :place {:hidden false}))) {(:id f) (assoc f' :data (after f' (set-of f' :place {:hidden false})))} {(id :place) #{:hidden}})))))))
 
+(deftest what-is-written-in-a-copy-is-said
+  (let [[f] (with-a-hidden-swapped-piece)
+        copy (id :copy)
+        with (fn [m] (assoc f :data (update-in (:data f) [:pages-index (page-id f) :objects copy] merge m)))
+        said (fn [f'] (map :kind (guard/problems f f' {(:id f) f'} nil)))]
+    (testing "Penpot marks what somebody writes in a copy, and not what comes from its component"
+      (is (= [:hidden] (said (with {:hidden true :touched #{:visibility-group}}))))
+      (is (empty? (said (with {:hidden true}))))
+      (is (= [:names] (said (with {:name "Other" :touched #{:name-group}}))))
+      (is (empty? (said (with {:name "Other"})))))))
+
 (deftest what-an-update-took-out-of-its-place
   (let [[f piece] (with-a-hidden-swapped-piece) f' (shown f piece)]
     (is (empty? (seen/out-of-place (:data f) f {(:id f) f})))

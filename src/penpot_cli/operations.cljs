@@ -1,19 +1,21 @@
 ;; The operations of `do` and the scripts, one after another, and what each one changed on purpose.
 (ns penpot-cli.operations
   (:require
+   ["./ops.js" :as ops]
    [app.common.files.helpers :as cfh]
    [app.main.data.workspace.shapes :as dwsh]
    [app.main.data.workspace.tokens.propagation :as dwtp]
    [app.main.store :as st]
    [app.plugins.tokens :as tokens]
    [promesa.core :as p]
-   [shadow.resource :as rc]
    [penpot-cli.asked :as asked]
    [penpot-cli.context :refer [ctx]]
    [penpot-cli.copies :refer [token!]]
    [penpot-cli.kept :as kept]
    [penpot-cli.opened :refer [no beat! done names drain! data-now goto! file-id the-api whole-key id-of page-with layer the-page]]
-   [penpot-cli.page :as page]))
+   [penpot-cli.page :as page]
+   [penpot-cli.page-server :as server]
+   [penpot-cli.waiting :as waiting]))
 
 (defn- give-back! "The tokens of the sizes that Penpot took off for a change in the last decimals (kept.cljs)." [op named before n]
   (let [ids     (into #{} (comp (filter #(= (file-id) (:file-id %))) (mapcat :redo) (filter #(= :mod-obj (:type %))) (map :id)) (subvec (:commits @done) n))
@@ -28,7 +30,7 @@
               (p/recur (next l)))))))
 
 (def AsyncFunction (.-constructor (js/eval "(async function(){})")))
-(def operations (delay ((js/Function. "penpot" "ctx" (str (.replace (rc/inline "./ops.js") (js/RegExp. "^export " "gm") "") "\nreturn operations;")) @the-api ctx)))
+(def operations (delay (ops/using @the-api ctx)))
 
 (defn- run-op!
   "One operation, and what it changed on purpose."
@@ -69,10 +71,12 @@
 
 (defn run-script! "A script as the ones of the plugins: `penpot`, `storage`, `wait(ms)`, `layer(id)`, `open(page)`." [{:keys [code]}]
   (p/let [before (data-now) n (count (:commits @done)) a @the-api
+          clock  (waiting/clock {:sign page/last-sign :asked #(deref server/asked) :sending #(deref server/sending)})
           open   (fn [p] (goto! (the-page (if (string? p) p (.-id ^js p)))))
           penpot (js/Proxy. a #js {:get (fn [o k] (case k "openPage" open ("waitForLayoutUpdate" "waitForSave") page/settle! (js/Reflect.get o k))) :set (fn [o k v] (js/Reflect.set o k v))})
           f      (AsyncFunction. "penpot" "storage" "wait" "layer" "open" code)
-          r      (f penpot #js {} (fn [ms] (p/do (p/delay (or ms 0)) (page/settle!))) (.-shape ctx) open)
+          wait   (fn [ms] (waiting/during clock (p/do (p/delay (or ms 0)) (page/settle!))))
+          r      (waiting/in-time clock (p/do (f penpot #js {} wait (.-shape ctx) (fn [p] (waiting/during clock (p/do (open p)))))))
           _      (page/settle!) _ (drain!)
           redo   (into [] (comp (filter #(= (file-id) (:file-id %))) (mapcat :redo)) (subvec (:commits @done) n)) s {:names {} :ids (into #{} (keep :id) redo)}]
     {:asked (asked/asked-of before (data-now) {:op "script"} redo s) :declared (asked/declared-of s before redo) :returned (when (some? r) (js->clj (js/JSON.parse (or (js/JSON.stringify r) "null"))))}))

@@ -8,7 +8,8 @@ import test from 'node:test';
 import { commands } from '../../cli/commands.mjs';
 import { names } from '../../cli/names.mjs';
 import { looks, state } from '../../cli/print.mjs';
-import { checkAction, checkRemove } from '../../src/penpot_cli/ops.js';
+import { guardedFix } from '../../cli/extensions/data.mjs';
+import { checkAction, checkRemove, ignored, using } from '../../src/penpot_cli/ops.js';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-test-'));
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
@@ -159,4 +160,18 @@ test('a hidden layer of a copy is not removed in silence', () => {
   const copy = { name: 'chip', isComponentCopyInstance: () => true }, board = { name: 'board', isComponentCopyInstance: () => false };
   assert.throws(() => checkRemove({ name: 'icon', hidden: true, parent: { name: 'row', parent: copy } }), /icon is inside a copy \(chip\) and already hidden/);
   for (const right of [{ name: 'icon', hidden: false, parent: copy }, { name: 'icon', hidden: true, parent: board }]) assert.equal(checkRemove(right), right);
+});
+
+test('a value that Penpot does not take is said, also beside a token with a name alike', () => {
+  using({}, { ignored: () => [] });
+  const layer = { id: 'a', width: 100, height: 50, opacity: 1 };
+  assert.deepEqual(ignored(layer, { width: 200, tokens: { 'line.md': ['stroke-width'] } }), ['width is 100 and not 200']);
+  assert.deepEqual(ignored(layer, { width: 200, tokens: { 'size.md': ['width'] } }), []);
+  assert.deepEqual(ignored({ ...layer, x: 5 }, { x: 9, tokens: { 'size.md': ['layout-item-max-w'] } }), ['x is 5 and not 9']);
+});
+
+test('`resume --fix` looks at the data of a plugin as `run` does', () => {
+  const notes = { name: 'notes', data: { namespace: 'notes', check: ({ value }) => (value === 'bad' ? 'it is not right' : null) } }, op = value => ({ op: 'plugin-data', namespace: 'notes', key: 'k', value });
+  for (const ops of [{ 2: op('bad') }, [op('bad')]]) assert.throws(() => guardedFix([notes], { ops }), /does not take this/);
+  assert.deepEqual(guardedFix([notes], { ops: { 1: null, 2: op('good') } }).ops, { 1: null, 2: op('good') });
 });

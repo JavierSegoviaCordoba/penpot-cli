@@ -13,7 +13,7 @@ export const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-'));
 export function run(args, { code = 0, breaks, mb } = {}) {
   if (breaks !== undefined || mb) spawnSync(process.execPath, [cli, 'stop']);
   const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', cwd: folder, env: { ...process.env, PENPOT_CLI_TEST: breaks || '', PENPOT_CLI_MB: mb || '' } });
-  assert.equal(r.status, code, `penpot-cli ${args.join(' ')}\n${(r.stdout + r.stderr).slice(0, 1500)}`);
+  assert.ok([code].flat().includes(r.status), `penpot-cli ${args.join(' ')} ended with ${r.status}, not ${code}\n${(r.stdout + r.stderr).slice(0, 1500)}`);
   return r.stdout + r.stderr.replace(/^\.\.\. .*\n/gm, '');
 }
 /** The same, without stopping this process: a socket of this test must go on answering while the program works. */

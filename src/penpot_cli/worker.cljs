@@ -22,6 +22,7 @@
    [cuerdas.core :as str]
    [potok.v2.core :as ptk]
    [promesa.core :as p]
+   [penpot-cli.design :as design]
    [penpot-cli.files :as files]
    [penpot-cli.following :refer [faults]]
    [penpot-cli.guard :as guard]
@@ -36,8 +37,13 @@
     (doseq [[k v] params] (.append form (name k) (if (or (string? v) (instance? js/Blob v)) v (str v))))
     (server/upload "upload-file-media-object" form "the picture")))
 
-(defn- bytes-of "A font." [url]
-  (let [u (js/URL. url "http://page")] (p/catch (server/asset (str (.-pathname u) (.-search u)) (str "font " url)) (fn [e] (say (ex-message e)) nil))))
+(defonce ^:private unread (atom #{}))
+(defn- bytes-of
+  "A font. One that Penpot does not have (404), or that is not in the folder of a design, is written with another one also in its page. One that could not be brought
+  is another thing: the texts would be measured with the wrong letters, and that would be saved."
+  [url]
+  (let [u (js/URL. url "http://page")] (p/catch (server/asset (str (.-pathname u) (.-search u)) (str "font " url)) (fn [e] (say (ex-message e)) (when-not (or design/folder (= 404 (:status (ex-data e)))) (swap! unread conj (ex-message e))) nil))))
+(defn- with-fonts! [] (when (seq @unread) (no "a font could not be brought, and the texts would be measured with another one: " (str/join "; " @unread))))
 
 (defn- run-themes! "Penpot's import loses which themes and sets are on." [{:keys [themes sets]}]
   (p/let [lib (or (dsh/lookup-tokens-lib @st/state) (no "the file has no tokens")) by-name (into {} (map (juxt ctob/get-name ctob/get-id)) (ctob/get-sets lib))
@@ -101,7 +107,7 @@
                         (p/let [r (->> (p/do (p/let [r (run-step! step) _ (say "done" (:do step)) _ (->> (page/end!) (p/fmap take!)) _ (say "ended")
                                                      ;; the last one also opens each page that changed
                                                      _ (when (and last? (not= "pages" (:do step))) (visit! (into [] (distinct) (filter (set (:pages (data-now))) (mapcat (fn [c] (when (= id (:file-id c)) (:pages c))) (:commits @done))))))
-                                                     _ (say "looking")
+                                                     _ (with-fonts!) _ (say "looking")
                                                      found (looked-at f before (data-now) (:asked r) was (:allow step))]
                                                (if (seq found) {:failed (str "it would do " (count found) " things that nobody asked for") :problems (vec (take 200 found))} r)))
                                        (p/merr (fn [e] (say "failed" (or (.-stack e) e)) (p/resolved {:failed (or (ex-message e) (str e)) :stack (when-not (ex-data e) (.-stack e))}))))]

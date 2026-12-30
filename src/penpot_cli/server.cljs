@@ -17,6 +17,10 @@
    [promesa.core :as p]))
 
 (defn- no [& xs] (throw (ex-info (apply str xs) {})))
+(defn- said-no "The server answered, and it is an error: its number goes with it." [^js r & xs] (throw (ex-info (apply str xs) {:status (.-status r)})))
+
+;; Node ends by itself a request that has no answer in 300 s, and a big save can take more. How long is waited is said below, by `ask`.
+(undici/setGlobalDispatcher (undici/Agent. #js {:headersTimeout 0 :bodyTimeout 0}))
 
 ;; `penpot-cli login` writes one file for each server, only for the user of the computer: {url, token, session}. It is read again when it changes.
 ;; Without that file the account is the one of the environment, and it is only in memory.
@@ -80,7 +84,7 @@
           text  (.text r)]
     ;; It said no, so this one changed nothing. Without an answer, or with an error of its own (5xx), nobody knows.
     (when (and (false? was) (<= 400 (.-status r) 499)) (turn/sent! false))
-    (when-not (.-ok r) (no cmd " " (.-status r) " " (subs text 0 (min 400 (count text)))))
+    (when-not (.-ok r) (said-no r cmd " " (.-status r) " " (subs text 0 (min 400 (count text)))))
     (log/log! "got" cmd (.toFixed (/ (count text) 1e6) 3) "MB")
     text))
 
@@ -97,11 +101,11 @@
   (p/let [^js r (ask "/" {:method "HEAD"}) of (fn [k] (.get (.-headers r) k))] (when (.-ok r) (or (of "etag") (of "last-modified")))))
 
 (defn asset "The bytes of something that the server keeps, by its address there." [path what]
-  (p/let [bytes (when design/folder (design/asset path)) ^js r (if bytes (js/Response. bytes) (ask path))] (if (.-ok r) (.arrayBuffer r) (no what " " (.-status r)))))
+  (p/let [bytes (when design/folder (design/asset path)) ^js r (if bytes (js/Response. bytes) (ask path))] (if (.-ok r) (.arrayBuffer r) (said-no r what " " (.-status r)))))
 
 (defn upload "Sends a form to a command." [cmd form what]
   (p/let [^js r (ask (str "/api/rpc/command/" cmd) {:method "POST" :body form :headers {"accept" "application/transit+json"}}) text (.text r)]
-    (when-not (.-ok r) (no "refused: Penpot does not take " what ": " (.-status r) " " (subs text 0 200)))
+    (when-not (.-ok r) (said-no r "refused: Penpot does not take " what ": " (.-status r) " " (subs text 0 200)))
     (t/decode-str text)))
 
 (defn- event-stream "The value of the event `end` of a long answer of the server." [text]
@@ -114,7 +118,7 @@
 (defn long-rpc "A command that answers with events until it ends." [cmd params]
   (p/let [^js r (ask (str "/api/rpc/command/" cmd) {:method "POST" :body (t/encode-str params) :headers (assoc transit "accept" "application/transit+json, text/event-stream")})
           text  (.text r)]
-    (when-not (.-ok r) (no cmd " " (.-status r) " " (subs text 0 300)))
+    (when-not (.-ok r) (said-no r cmd " " (.-status r) " " (subs text 0 300)))
     (event-stream text)))
 
 (defn session? "The notifications take the session of a person, not an access token." [] (and (not design/folder) (some? (:session (account)))))

@@ -13,13 +13,16 @@ import { lastWords } from './last-words.mjs';
 import { Refusal } from './print.mjs';
 
 const ours = path.join(import.meta.dirname, '..', 'build', 'program');
+/** How long is waited, in ms: for `stop`, that never cuts a write, and for a page that is asked who it is. */
+export const limits = { stop: 120_000, answer: 30_000 };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** `design`: a folder with files that were downloaded before. That program knows no server nor account. `built`: where the program is; the tests have another one. */
 export function program({ design, built = ours, ...account }) {
-  // Another build is another program: the one of before ends by itself.
+  // Another build is another program: the one of before ends by itself. So are the rules of another design: they are not of the one that began first.
+  const rules = process.env.PENPOT_CLI_RULES && path.resolve(process.env.PENPOT_CLI_RULES);
   const code = path.join(built, 'program.js'), at = fs.existsSync(code) ? fs.statSync(code).mtimeMs : 0;
-  const id = createHash('sha256').update([data, design ?? account.url, built, at, process.env.PENPOT_CLI_TOKEN, process.env.PENPOT_CLI_SESSION].join(' ')).digest('hex').slice(0, 16);
+  const id = createHash('sha256').update([data, design ?? account.url, built, at, process.env.PENPOT_CLI_TOKEN, process.env.PENPOT_CLI_SESSION, ...(rules ? [rules] : [])].join(' ')).digest('hex').slice(0, 16);
   const folder = path.join(os.tmpdir(), `penpot-cli-${os.userInfo().uid}`);
   const words = lastWords(folder, id);
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\penpot-cli-${id}` : path.join(folder, `${id}.sock`);
@@ -29,7 +32,7 @@ export function program({ design, built = ours, ...account }) {
     try { return await connect(); } catch { /* it is not running */ }
     if (!fs.existsSync(path.join(built, 'program.js'))) throw new Refusal('the program is not built: `npm install` and `npm run build`');
     if (process.platform !== 'win32') { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); fs.rmSync(pipe, { force: true }); }
-    const env = { ...process.env, PENPOT_CLI_PIPE: pipe, PENPOT_CLI_RENDERER: path.join(built, 'renderer'), PENPOT_CLI_MEMORY: path.join(data, 'memory.json'), PENPOT_CLI_FULL_SPEED: lines('PID') };
+    const env = { ...process.env, PENPOT_CLI_PIPE: pipe, PENPOT_CLI_RENDERER: path.join(built, 'renderer'), PENPOT_CLI_MEMORY: path.join(data, 'memory.json'), PENPOT_CLI_FULL_SPEED: lines('PID'), ...(rules && { PENPOT_CLI_RULES: rules }) };
     for (const name of ['PENPOT_CLI_DESIGN', 'PENPOT_CLI_ACCOUNT', 'PENPOT_CLI_CACHE', ...(design ? ['PENPOT_CLI_SERVER', 'PENPOT_CLI_TOKEN', 'PENPOT_CLI_SESSION'] : [])]) delete env[name];
     if (design) Object.assign(env, { PENPOT_CLI_DESIGN: design, PENPOT_CLI_HISTORY: path.join(data, 'history', 'folders'), PENPOT_CLI_IDLE: process.env.PENPOT_CLI_IDLE || '5' });
     else Object.assign(env, { PENPOT_CLI_SERVER: account.url, ...(account.file && { PENPOT_CLI_ACCOUNT: account.file }), PENPOT_CLI_HISTORY: path.join(data, 'history', account.slug), PENPOT_CLI_CACHE: path.join(data, 'cache', account.slug) });
@@ -78,12 +81,12 @@ export function program({ design, built = ours, ...account }) {
       }
     },
     async stop() {
-      try { const socket = await connect(); socket.write('stop\n'); await new Promise(resolve => socket.on('close', resolve)); return true; } catch { return false; }
+      try { const socket = await connect(); socket.write('stop\n'); const ended = await new Promise(resolve => { const limit = setTimeout(() => resolve(false), limits.stop); socket.on('close', () => { clearTimeout(limit); resolve(true); }); }); socket.destroy(); if (!ended) throw new Refusal(`the program has not ended in ${limits.stop / 1000} s: it is writing, or waits for the server. Look at it with \`history\``); return true; } catch (error) { if (error instanceof Refusal) throw error; return false; }
     },
     /** Built with the code of one version of Penpot: with another one it does not write. */
     async sameVersion() {
       const { version } = JSON.parse(fs.readFileSync(path.join(built, 'penpot.json'), 'utf8'));
-      const page = await (await fetch(`${account.url}/`)).text(), there = /penpotVersion = "([^"]+)"/.exec(page)?.[1];
+      const page = await (await fetch(`${account.url}/`, { signal: AbortSignal.timeout(limits.answer) }).catch(error => { throw new Refusal(`${account.url} does not answer: ${error.cause?.code || error.message}`); })).text(), there = /penpotVersion = "([^"]+)"/.exec(page)?.[1];
       if (there !== version) throw new Refusal(`${account.url} is Penpot ${there ?? 'of a version that it does not say'} and this program is made for ${version}: it only reads there`);
     },
   };

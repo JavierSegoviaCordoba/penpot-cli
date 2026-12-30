@@ -59,14 +59,27 @@
 
 (defn- later [ms] (js/Promise. (fn [ok] (js/setTimeout ok ms))))
 
+(def patience "How long an answer that does not come is asked for again, in ms." 60000)
+(defn- answered? "Whether an error is what the server says. 502, 503 and 504 are of the door before it, when there is nobody behind." [e]
+  (let [status (:status (ex-data e))] (and (some? status) (not (contains? #{502 503 504} status)))))
 (defn- patient
-  "Asks again for a minute while the server does not answer."
+  "Asks again for a minute while the server does not answer. What it does say, also that it is an error, is not asked again."
   [f]
-  (p/loop [n 0]
-    (p/let [r (p/catch (f) (fn [e] {::error e}))]
-      (cond (not (::error r)) r
-            (or (> n 60) (re-find #" (400|404) " (str (ex-message (::error r))))) (throw (::error r))
-            :else (p/let [_ (later 1000)] (p/recur (inc n)))))))
+  (let [t (js/Date.now)]
+    (p/loop [n 0]
+      (p/let [r (p/catch (f) (fn [e] {::error e}))]
+        (cond (not (::error r)) r
+              (or (answered? (::error r)) (> (- (js/Date.now) t) patience)) (throw (::error r))
+              :else (p/let [_ (later (min 1000 patience))] (p/recur (inc n))))))))
+(defn- row-after
+  "The file as the list of its project has it, after a message that ended in `error`. Without an answer the server may be saving it still: it is looked at until it
+  is saved or a minute goes by, and only then it was not taken."
+  [file revn error]
+  (let [t (js/Date.now)]
+    (p/loop [n 0]
+      (p/let [row (p/catch (patient #(files/row-of file)) (fn [_] nil))]
+        (if (or (nil? row) (not= revn (:revn row)) (answered? error) (> (- (js/Date.now) t) patience)) row
+            (p/let [_ (later (min 2000 patience))] (p/recur (inc n))))))))
 
 (defn- unlike
   "Layers that are not equal in two states of a page: order, parents and every attribute."
@@ -215,7 +228,7 @@
                 sent  (if (and (:answer sent) (or (test? :lose-answer n) (test? :lose-part k))) (-> (dissoc sent :answer) (assoc :error (ex-info "the answer was lost" {}))) sent)
                 _     (test-hook! :die-after-part k)
                 _     (when (test? :wait-after-part k) (p/loop [t 0] (when-not (or (> t 300) (fs/existsSync "go")) (p/let [_ (later 100)] (p/recur (inc t))))))
-                row   (when (:error sent) (p/catch (patient #(files/row-of file)) (fn [_] nil)))]
+                row   (when (:error sent) (row-after file (+ i (:revn file)) (:error sent)))]
           (cond why {:stop (say i why)}
                 (and (:error sent) (nil? row)) {:stop (say i "the server does not answer")}
                 (and (:error sent) (= (:revn row) (+ i (:revn file)))) {:stop (say i (let [m (ex-message (:error sent))] (str "the server did not take it: " (subs m 0 (min 300 (count m))))))}
@@ -320,12 +333,15 @@
           (if bad
             (p/fmap end-with! (return! @state bad))
             (do
-              (swap! state assoc :state "SAVED" :seconds (log/secs t)) (history/put-record! @state) (ended! id) (swap! state assoc :dropped (history/prune!))
-              ;; The version of a small change is let go when there is another one of the last half hour; its history stays.
-              (doseq [{:keys [file redo n what]} jobs :let [fid (:id file) version (:version (nth (:files @state) (dec n)))]]
-                (if (and (nil? what) (< (count (into #{} (keep :id) redo)) 9) (< (- (js/Date.now) (get @versioned fid 0)) (* 30 60000)))
-                  (p/catch (server/rpc "delete-file-snapshot" {:file-id fid :id (uuid/uuid version)}) (fn [_] nil))
-                  (swap! versioned assoc fid (js/Date.now))))
+              ;; The version of a small change is let go when there is another one of the last half hour; its history stays, and nobody is given its id.
+              (let [small? (fn [{:keys [file redo what]}] (and (nil? what) (< (count (into #{} (keep :id) redo)) 9) (< (- (js/Date.now) (get @versioned (:id file) 0)) (* 30 60000))))
+                    spare  (into #{} (comp (filter small?) (map :n)) jobs) had (:files @state)]
+                (swap! state #(-> % (assoc :state "SAVED" :seconds (log/secs t)) (update :files (partial mapv (fn [e] (cond-> e (spare (:n e)) (dissoc :version)))))))
+                (history/put-record! @state) (ended! id) (swap! state assoc :dropped (history/prune!))
+                (doseq [{:keys [file n]} jobs :let [fid (:id file)]]
+                  (if (spare n)
+                    (p/catch (server/rpc "delete-file-snapshot" {:file-id fid :id (uuid/uuid (:version (nth had (dec n))))}) (fn [_] nil))
+                    (swap! versioned assoc fid (js/Date.now)))))
               {:state "SAVED" :job id :dropped (not-empty (:dropped @state)) :written (mapv (fn [e] {:name (:name e) :revn (:now e) :version (:version e) :read-back (:read-back e) :mb (:mb e) :parts (:parts e) :note (:note e)}) (:files @state))})))))))
 
 (defn write-all!
@@ -374,15 +390,20 @@
   (p/let [f (files/read-file (uuid/uuid file)) _ (files/check-free! f)
           l (server/rpc "get-file-snapshots" {:file-id (:id f)})
           v (or (first (filter #(or (= version (str (:id %))) (and (= version "last") (.startsWith (or (:label %) "") "before penpot-cli"))) l)) (nothing! "no version " version))
-          _ (server/rpc "create-file-snapshot" {:file-id (:id f) :label (str "before penpot-cli restore " (subs (.toISOString (js/Date.)) 0 16))})
+          before (server/rpc "create-file-snapshot" {:file-id (:id f) :label (str "before penpot-cli restore " (subs (.toISOString (js/Date.)) 0 16))})
           asked (server/rpc "get-file-snapshot" {:file-id (:id f) :id (:id v)})
           _ (server/rpc "restore-file-snapshot" {:file-id (:id f) :id (:id v)})
           _ (swap! files/in-memory dissoc (:id f))
           g (files/read-file (:id f))]
-    (let [data (:data (files/plain asked))
-          bad (into [] (mapcat (fn [p] (unlike (get-in data [:pages-index p :objects]) (get-in g [:data :pages-index p :objects])))) (into (set (keys (:pages-index data))) (keys (get-in g [:data :pages-index]))))]
-      (if (seq bad) (stop! "ROLLBACK FAILED" (str (count bad) " layers are not as in the version " (pr-str (take 5 bad))))
-          {:state "SAVED" :file (:name f) :label (:label v) :revn (:revn g)}))))
+    (let [bad (differences (:data (files/plain asked)) (:data g))]
+      (if (seq bad) (stop! "ROLLBACK FAILED" (str (count bad) " things are not as in the version (" (few bad) "). The file as it was is the version " (:id before)))
+          ;; it is a write as the others: it is in the history, and `undo` puts it back
+          (let [delta (history/delta (:data f) (:data g)) id (history/new-id "restore")]
+            (when (seq delta)
+              (history/put-delta! id 1 delta)
+              (history/put-record! {:id id :name (str "restore " (:label v)) :state "SAVED" :at (.toISOString (js/Date.))
+                                    :files [{:n 1 :id (str (:id f)) :name (:name f) :revn (:revn f) :now (:revn g) :version (str (:id before)) :state "saved" :layers (reduce + (map (comp count :objects) (vals (:pages delta))))}]}))
+            {:state "SAVED" :file (:name f) :label (:label v) :revn (:revn g) :job (when (seq delta) id)})))))
 
 (defn tag
   "Saves a version with that name in several files: in all of them or in none. A name that any of them has already is refused."

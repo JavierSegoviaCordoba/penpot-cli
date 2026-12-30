@@ -43,9 +43,9 @@
                  (if-let [x (first todo)]
                    (p/let [f (files/read-file (:id x)) libs (behind f {}) {:keys [tokens fonts]} (work/values-or-none f)
                            old (if tokens (values/stale-layers (:data f) tokens fonts) {}) pages (if tokens (values/backgrounds (:data f) tokens) [])]
-                     (p/recur (next todo) (conj out {:id (str (:id f)) :name (:name f) :project (:project x) :behind (mapv :name libs) :tokens (+ (count pages) (reduce + (map count (vals old)))) :layers (vec (take 40 (for [[p ids] old id ids :let [s (get-in f [:data :pages-index p :objects id])]] (str (:name s) " " (apply str (interpose " " (map name (values/stale s tokens fonts)))) " " id))))})))
+                     (p/recur (next todo) (conj out {:id (str (:id f)) :name (:name f) :project (:project x) :behind (mapv :name libs) :no-theme (and (nil? tokens) (work/uses-tokens? f)) :tokens (+ (count pages) (reduce + (map count (vals old)))) :layers (vec (take 40 (for [[p ids] old id ids :let [s (get-in f [:data :pages-index p :objects id])]] (str (:name s) " " (apply str (interpose " " (map name (values/stale s tokens fonts)))) " " id))))})))
                    out))]
-    {:files rows :state (if (some #(or (seq (:behind %)) (pos? (:tokens %))) rows) "BEHIND" "UP TO DATE")}))
+    {:files rows :state (cond (some #(or (seq (:behind %)) (pos? (:tokens %))) rows) "BEHIND" (some :no-theme rows) "NOT ALL LOOKED AT" :else "UP TO DATE")}))
 
 (defn links [id] (server/rpc "get-file-libraries" {:file-id id}))
 

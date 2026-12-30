@@ -10,7 +10,8 @@
    [app.common.types.text :as txt]
    [app.common.uuid :as uuid]
    [clojure.string :as str]
-   [penpot-cli.seen :as seen]))
+   [penpot-cli.seen :as seen]
+   [penpot-cli.values :as values]))
 
 (def ^:private margins #{:m1 :m2 :m3 :m4 :layout-item-min-w :layout-item-max-w :layout-item-min-h :layout-item-max-h})
 (def ^:private corners #{:r1 :r2 :r3 :r4})
@@ -30,6 +31,27 @@
 (defn- sizing [s k] (or (get s k) :fix))
 (defn- paints [s] (mapv #(select-keys % [:fill-color :fill-opacity :fill-image :fill-color-gradient]) (:fills s)))
 (defn- lines [s] (mapv #(select-keys % [:stroke-color :stroke-opacity :stroke-width :stroke-style :stroke-alignment]) (:strokes s)))
+
+(defn- shades [s] (mapv #(select-keys % [:style :offset-x :offset-y :blur :spread :color :hidden]) (:shadow s)))
+
+(def ^:private of-colour #{:fills :fill-color :fill-opacity :fill-color-gradient :fill-image :fill-color-ref-id :fill-color-ref-file})
+(def ^:private token-of-style {:font-id :font-family :font-variant-id :font-weight :font-style :font-weight :text-transform :text-case})
+(defn- style-apart
+  "The attributes of a text that are not the ones of its component. The ones that a token gives are looked at as a token: the colour with `fill`, all the
+  others with `typography`, or each one with its own."
+  [s m same?]
+  (let [odd (disj (txt/get-diff-attrs (:content s) (:content m)) :text-content-text :text-content-structure)]
+    (into [] (remove (fn [k] (if (of-colour k) (same? :fill) (or (same? :typography) (same? (get token-of-style k k)))))) (sort odd))))
+
+(defn- looks-of-tokens
+  "The colours, the lines, the shadows and the letters that are not the ones of their tokens. The letters need the fonts that are known."
+  [s tokens fonts]
+  (for [attr (values/stale s tokens fonts) :let [words? (contains? #{:typography :font-size :font-family :font-weight :letter-spacing :line-height :text-case :text-decoration} attr)]
+        :when (or (contains? #{:fill :stroke-color :stroke-width :shadow} attr) (and words? fonts))]
+    [attr (str "not the one of its token " (get-in s [:applied-tokens attr]))]))
+
+(defn no-theme "A fault of the whole file, that nobody could look at whole." [file]
+  {:kind :value :attr :theme :id (str (:id file)) :page "" :name (:name file) :what "no theme is on, so the values of its tokens were not looked at"})
 
 (defn- values-of-tokens
   "Numbers that are not the ones of their tokens."
@@ -78,11 +100,11 @@
              (when-not (or (same? :stroke-color) (contains? odd-tokens :stroke-color)) (cmp :stroke (lines s) (lines m)))
              (cmp :opacity (if (nil? (:opacity s)) 1 (:opacity s)) (if (nil? (:opacity m)) 1 (:opacity m)))
              (cmp :rotation (if root? 0 (:rotation s)) (if root? 0 (:rotation m)))
-             (when-not (or (same? :shadow) (contains? odd-tokens :shadow)) (cmp :shadow (count (:shadow s)) (count (:shadow m))))
+             (when-not (or (same? :shadow) (contains? odd-tokens :shadow)) (cmp :shadow (shades s) (shades m)))
              (cmp :blur (dissoc (:blur s) :id) (dissoc (:blur m) :id))
              (when (cfh/text-shape? s) (cmp :grow (:grow-type s) (:grow-type m)))
-             (when (and (cfh/text-shape? s) (cfh/text-shape? m) (contains? (txt/get-diff-type (:content s) (:content m)) :text-content-attribute)
-                        (not (same? :typography)) (not (same? :fill))) [:text-style ["another" "the one of its component"]])
+             (when (and (cfh/text-shape? s) (cfh/text-shape? m) (contains? (txt/get-diff-type (:content s) (:content m)) :text-content-attribute))
+               (when-let [odd (seq (style-apart s m same?))] [:text-style [(str "another (" (str/join ", " (map name odd)) ")") "the one of its component"]]))
              (when (not= (:type s) (:type m)) [:type [(:type s) (:type m)]])]
            (for [k [:r1 :r2 :r3 :r4] :when (not (or (same? k) (as-its-place? k) (contains? odd-tokens k)))] (cmp k (get s k) (get m k)))
            (for [axis [:width :height]
@@ -134,10 +156,9 @@
 (defn faults
   "`declared`: id -> attributes that the job gave to that layer. Differences that are content in this design are marked in it with `@own` (seen.cljs) or, without
   touching it, in `rules`: {:drawn [component] :families [regex] :own [{:component name :path regex :attrs [names]}]}, tokens of one family, sizes that each screen gives. Returns {:copies n :layers n :content {kind n} :faults [{:kind :id :page :name :what :copy}]}."
-  [file libs tokens declared rules]
+  [file libs tokens declared rules & [fonts]]
   (let [libs (assoc libs (:id file) file)
-        rule? (fn [comp path k what] (or (contains? (seen/ruled rules comp path) k)
-                                         (when-let [[_ a b] (re-find #"is \"([^\"]+)\", its component says \"([^\"]+)\"" what)] (seen/same-family? rules a b))))]
+        rule? (fn [comp path k has want] (or (contains? (seen/ruled rules comp path) k) (and (string? has) (string? want) (seen/same-family? rules has want))))]
     (reduce
      (fn [total {:keys [name objects] :as page}]
        (let [c    (ctn/make-container page :page)
@@ -147,7 +168,7 @@
              board (fn [s] (loop [p s] (if (or (nil? p) (= (:parent-id p) uuid/zero)) (:name p) (recur (get objects (:parent-id p))))))
              walk (fn walk [total id copy]
                     (let [s (get objects id)
-                          value-faults (map (fn [[k w]] {:kind :value :attr k :id (str id) :page name :board (board s) :name (:name s) :what (str (clojure.core/name k) " is " w)}) (values-of-tokens s tokens))
+                          value-faults (map (fn [[k w]] {:kind :value :attr k :id (str id) :page name :board (board s) :name (:name s) :what (str (clojure.core/name k) " is " w)}) (concat (values-of-tokens s tokens) (looks-of-tokens s tokens fonts)))
                           total (update total :faults into value-faults)]
                       (if-not (:shape-ref s)
                         (reduce #(walk %1 %2 nil) (update total :layers inc) (:shapes s))
@@ -160,7 +181,7 @@
                               up    (get objects (:parent-id s))
                               hug?  (fn [k] (when-let [q (get {:width-mode :layout-item-h-sizing :height-mode :layout-item-v-sizing} k)]
                                               (and (= copy (:id up)) (= :auto (q up)) (= :fill (q m)) (not= :auto (q (ref copy))))))
-                              say   (fn [t k what & [want own]] (if (or (hug? k) (contains? (get declared (str id)) k) (contains? (seen/free-attributes (seen/chosen libs s m)) k) (rule? (:name (seen/component-of libs s)) (path s copy) k what)) (update-in t [:content :declared] (fnil inc 0))
+                              say   (fn [t k what & [want own has]] (if (or (hug? k) (contains? (get declared (str id)) k) (contains? (seen/free-attributes (seen/chosen libs s m)) k) (rule? (:name (seen/component-of libs s)) (path s copy) k has want)) (update-in t [:content :declared] (fnil inc 0))
                                                        (update t :faults conj {:kind :own :attr k :id (str id) :page name :board (board s) :copy (:name (get objects copy)) :copy-id (str copy) :name (path s copy) :what what :want want :take own})))]
                           (cond
                             (nil? m) (say total :lost "its component has no such layer")
@@ -169,7 +190,7 @@
                             (let [mbox (if swapped? (:objects (ctf/get-component-page (get-in libs [(:component-file s) :data]) comp)) (get-in (meta m) [:container :objects]))
                                   drawn? (and swapped? (seen/as-it-is? libs s rules))
                                   total (if drawn? total
-                                            (reduce (fn [t [k [a b]]] (say t k (str (clojure.core/name k) " is " (pr-str a) ", its component says " (pr-str b)) b (as-component k b m (or place m) swapped? (not (or root? swapped? (:layout (get objects (:parent-id s)))))))) total
+                                            (reduce (fn [t [k [a b]]] (say t k (str (clojure.core/name k) " is " (pr-str a) ", its component says " (pr-str b)) b (as-component k b m (or place m) swapped? (not (or root? swapped? (:layout (get objects (:parent-id s)))))) a)) total
                                                     (against {:s s :m m :place (or place m) :given (when swapped? (seen/given-axes libs place)) :root? root? :swapped? swapped? :parent (get objects (:parent-id s)) :mparent (get mbox (:parent-id m))})))
                                   kids  (:shapes s)
                                   total (cond drawn? total

@@ -17,13 +17,15 @@
 
 (def ^:private env (.. js/process -env))
 (defn- built [file] (path/join (path/dirname (aget (.-argv js/process) 1)) file))
-(def silence "How long is waited for one that does not say its beat, in ms." (let [n (js/parseInt (or (.-PENPOT_CLI_SILENCE env) ""))] (if (pos? n) n 30000)))
+(def silence
+  "How long is waited for one that does not say its beat, in ms. The beat is of the same thread that works, so a long sum looks the same as one that never ends:
+  a process that dies is known at once, by its end, and this is only for one that turns round and round." 300000)
 (def ^:private kinds
-  "`heap`: a ceiling in MB, not what it takes. An analysis looks at a whole file without a stop, so its beats can be far from each other."
-  {:page     {:word "page" :code #(or (.-PENPOT_CLI_WORKER env) (built "page.js")) :heap 12288 :silence #(identity silence)}
-   :analysis {:word "analysis" :code #(built "program.js") :heap 16384 :flags ["--expose-gc"] :silence #(max silence 300000)}
+  "`heap`: a ceiling in MB, not what it takes."
+  {:page     {:word "page" :code #(or (.-PENPOT_CLI_WORKER env) (built "page.js")) :heap 12288}
+   :analysis {:word "analysis" :code #(built "program.js") :heap 16384 :flags ["--expose-gc"]}
    ;; the same one, but it has a file twice: what it takes is learned apart
-   :comparison {:word "comparison" :code #(built "program.js") :heap 16384 :flags ["--expose-gc"] :silence #(max silence 300000)}})
+   :comparison {:word "comparison" :code #(built "program.js") :heap 16384 :flags ["--expose-gc"]}})
 
 (defonce ^:private wrote (atom {})) ; process -> the end of what it wrote: when it dies, why is there
 (defn- ending "How a process that ended without an answer did it: {:failed in words :memory? whether it may have been the memory}." [kind child code signal]
@@ -65,7 +67,7 @@
 (defn- talk
   "Gives a task to a process. Resolves to its answer, or to {:failed why :stack :memory? whether there was no memory for it :took bytes}. `has!` is told how much memory it has."
   [kind task size has!]
-  (let [out (disk/fresh "answer") quiet ((:silence (kinds kind))) most (volatile! 0)]
+  (let [out (disk/fresh "answer") quiet silence most (volatile! 0)]
     (swap! busy inc)
     (p/create (fn [ok _]
                 (let [^js c (take-one! kind) done (volatile! false) watch (volatile! nil)

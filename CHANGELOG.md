@@ -48,6 +48,25 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- What is written in a copy that had nothing of its own (its words, its name, that it is hidden, another component in its place) is a change as any other. Only what was already written by hand was looked at.
+- A `script` that waited for something that never comes, as a command of the server that does not exist in a page without a browser, never ended. It ends now, and says for what it waited.
+- `check` compares the shadows whole and not how many there are, says the letters and the colour of a text apart, and looks at the colours, the lines, the shadows and the letters of
+  the tokens, not only at their numbers.
+- `fixes` and `status` say when no theme is on, so that the values of the tokens could not be looked at. `status` ended in `UP TO DATE`; it is `NOT ALL LOOKED AT` now, with exit code 5.
+- `fix` compared how many faults there were before and after, so a new one passed when another one went away. It compares which ones.
+- `restore` looks at the whole file, also its tokens, colours and components, and it is in the history: `undo` puts it back.
+- `resume --fix` looks at the data of a plugin with its extension, as `run` does.
+- `set` with a value and a token of another thing with a similar name (`width` beside `stroke-width`) did not say it when Penpot does not take the value.
+- When the answer of a save is lost, the file is looked at for a minute before saying that it was not saved, and Node no longer ends by itself a request of more than 300 seconds. A minute
+  is a minute: it was 60 tries, that could be half an hour. What the server does answer, as a session that has ended, is said at once.
+- Somebody who has the file open and takes long to say it is no longer forgotten.
+- A font that could not be brought is an error: the texts were measured with another one and saved so. One that Penpot does not have is as in its page.
+- A long sum is no longer taken for a process that is stuck: it has five minutes, and not 41 seconds.
+- The rules of `PENPOT_CLI_RULES` are the ones of each command. The program that stays in memory went on with the ones of the first.
+- `create`, `rename`, `publish`, `unpublish`, `link`, `unlink` and `save` do not write either in a Penpot of another version.
+- An opacity that goes from 0.080 to 0.075 is a change, and not `NOTHING TO CHANGE`.
+- The answer of a small change no longer gives the id of a version that has just been deleted.
+- `stop`, `login` and the question of the version of Penpot have a limit.
 - When somebody else saved the same file at the same time, a write could end in `SAVED` with its tokens, colours or pages not there, or without having been able to read the file
   back. All that it changed is looked for now, and what cannot be read is never taken for saved.
 - A write that could not be put back change by change went back with the version of the whole file, also when somebody else had saved after it, and their work was lost with an "as it was before". The
@@ -83,6 +102,9 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Changed
 
+- **A `script` is asked for what it loses.** What it changes in the words, the tokens, the links, the components or what is hidden needs `--allow`, as anything that nobody asked for. Before, a script could
+  lose them without a word. What it adds, moves and names needs nothing.
+- A layer that comes out of its box is said also when the name of the box has `@scroll`: that name is of no use here.
 - `swap` makes sure that the piece keeps its links, the name that a person gave it and that it fills its place, and fails when Penpot takes the piece away.
 - `remove` refuses a hidden layer of a copy: Penpot only hides the layers of a copy, so it said that it was done and nothing had changed.
 
@@ -103,6 +125,6 @@ Nothing here is a release yet: the repository has no tags.
 - With an access token alone, a job of two or more files is saved. Before, it was always rolled back, because after a save the program asked who has the file open, and Penpot does not say it to a token.
 - A library is changed even when the update of a file that uses it would be refused: that file counts as behind, and its own update gives the reasons. Before, the whole job stopped with "it could not be tried whether...".
 - Nothing hangs in silence. A command that takes more than ten seconds says every ten what it is doing, or which command it waits for, in the error output. When the one who asked goes away (Ctrl+C, a
-  limit of time), its work ends, unless it is already writing; before, it went on and the next commands waited for it without a word. While a page process works it says so every five seconds, and it is waited for however long it takes; from when it stops saying it, it has 30 seconds before it is ended; one operation whose events do not end in two minutes is an error.
+  limit of time), its work ends, unless it is already writing; before, it went on and the next commands waited for it without a word. While a page process works it says so every five seconds, and it is waited for however long it takes; from when it stops saying it, it has five minutes before it is ended; one operation whose events do not end in two minutes is an error.
 - A picture that comes from a library (a component with a photo) is saved. The server copies it into the file with another id, and that was taken for a write that went wrong and, when it was put back, for the change of somebody else: it ended in `ROLLBACK FAILED`.
 - While Penpot owes an answer it is asked every five seconds whether it is there (`/readyz`). As long as it is, it is waited for without a limit, and the command says in what it works. From the first sign that it may be down it has 30 seconds, and then it is an error.

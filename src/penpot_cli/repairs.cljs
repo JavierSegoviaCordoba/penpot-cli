@@ -67,6 +67,11 @@
         (doseq [[of rows] (group-by :of (filter :of l)) :when (next rows)] (write/nothing! "\"" of "\" takes only one of its proposals"))
         l)))
 
+(defn added
+  "The faults of `now` that were not there `before`, by their layer and what is wrong in it: one that goes away does not make room for another one."
+  [before now]
+  (let [of (juxt (comp str :id) (comp keyword :kind) (comp keyword :attr)) had (into #{} (map of) before)] (filterv (comp not had of) now)))
+
 (defn fix
   "Looks for the faults and writes the fixes as one job, all of them or none; `undo` puts them back. `only`: ids of faults. `design`: a folder with the files as
   somebody downloaded them; if any has changed since, nothing is written."
@@ -83,7 +88,7 @@
       (p/let [request {:name "fix" :first true :pieces (analysis/as-pieces l)}
               ids     (into [] (comp (map (comp :file :piece)) (distinct)) l)
               before  (p/fmap #(into {} (map (juxt :file identity)) %) (analysis/one-by-one #(looking/verify {:file %}) ids))
-              tried   (jobs/run doors/doors {:dry true :request (assoc request :verify true)})
-              _       (doseq [{:keys [file faults]} (:verify tried) :let [had (count (:faults (get before file)))]]
-                        (when (> (:count faults) had) (write/nothing! "with these fixes \"" file "\" would have " (:count faults) " faults, and it has " had)))]
+              tried   (jobs/run doors/doors {:dry true :request (assoc request :verify "all")})
+              _       (doseq [{:keys [file faults]} (:verify tried) :let [more (added (:faults (get before file)) (:first faults))]]
+                        (when (seq more) (write/nothing! "with these fixes \"" file "\" would have " (count more) " faults that it has not: " (str/join "; " (map #(str (:name %) ": " (:what %)) (take 5 more))))))]
         (p/fmap #(-> % (assoc :fixed fixed :left left) (dissoc :verify)) (if dry tried (jobs/run doors/doors {:ask ask :request (assoc request :verify false)})))))))

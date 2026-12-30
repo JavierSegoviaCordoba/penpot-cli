@@ -10,8 +10,9 @@ export const shadow = (...args) => execFileSync(process.execPath, [path.join(roo
 
 /** `sax` is a CommonJS package: Node only gives it whole, as the default import. */
 export function mendImports(file) {
-  const text = fs.readFileSync(file, 'utf8');
-  fs.writeFileSync(file, text.replace(/import\s*\*\s*as (\S+) from\s*"sax"/, 'import $1 from "sax"'));
+  const text = fs.readFileSync(file, 'utf8'), mended = text.replace(/import\s*\*\s*as (\S+) from\s*"sax"/, 'import $1 from "sax"');
+  if (/from\s*"sax"/.test(mended) && !/import \S+ from "sax"/.test(mended)) throw new Error(`${path.basename(file)} does not import \`sax\` as it did: look at mendImports in scripts/build.mjs`);
+  fs.writeFileSync(file, mended);
 }
 
 if (path.resolve(process.argv[1]) === import.meta.filename) {

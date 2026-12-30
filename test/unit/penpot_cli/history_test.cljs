@@ -46,6 +46,11 @@
         (is (empty? (history/still data data')))
         (is (not (history/nothing? (history/delta data data'))))))))
 
+(deftest a-small-change-of-opacity-is-a-change
+  (let [f (file) data (after f (set-of f :one {:opacity 0.08})) delta (fn [v] (history/delta data (ch/process-changes data [(set-of f :one {:opacity v})] false)))]
+    (is (not (history/nothing? (delta 0.075))))
+    (is (history/nothing? (delta 0.0802)))))
+
 (deftest a-part-is-on-the-server-or-not
   (let [f (file) data (after f (set-of f :one {:opacity 0.5}) (set-of f :two {:opacity 0.5})) delta (history/delta (:data f) data)
         half (after f (set-of f :one {:opacity 0.5})) at (fn [label] #{[(example/page-id f) (example/id label)]})]

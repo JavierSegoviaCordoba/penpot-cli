@@ -22,7 +22,7 @@
   (-> w (update-in [:first id] #(or % file)) (assoc-in [:now id] (assoc file :data data)) (update-in [:redo id] (fnil into []) redo) (update-in [:asked id] #(merge-with into % asked))))
 
 (defn not-there "Only what is not there any more is left out; a server that does not answer is said, never taken for nothing." [e]
-  (if (re-find #" (403|404) " (str (ex-message e))) nil (throw e)))
+  (if (contains? #{403 404} (:status (ex-data e))) nil (throw e)))
 
 (defn libs-of
   "The libraries of a file and the ones that these use, in memory: id -> file."
@@ -57,7 +57,7 @@
           known  (get @token-cache key)]
     (or (when (identical? lib (:lib known)) known)
         (p/let [_ (when (or (nil? (cfo/get-tokens-status (:data file))) (nil? lib) (empty? (cfo/get-tokens-in-active-sets (cfo/get-tokens-status (:data file)) lib)))
-                    (throw (ex-info (str "refused: \"" (:name file) "\" has no active theme, so its tokens have no value (see `themes` in the README)") {})))
+                    (throw (ex-info (str "refused: \"" (:name file) "\" has no active theme, so its tokens have no value (see `themes` in the README)") {:type :no-theme})))
                 values (values/token-values file source)]
           (log/log! "tokens" (count values) "source" sid "file" (:id file) (pr-str (take 3 (keys values))) (pr-str (count (cfo/get-tokens-in-active-sets (cfo/get-tokens-status (:data file)) (cfo/get-tokens-lib (:data source))))))
           (let [r {:tokens values :fonts (values/known-fonts [source file] (get @files/font-variants (:id file))) :lib lib}] (reset! token-cache {key r}) r)))))
@@ -65,7 +65,10 @@
 (defn values-or-none
   "The values of the tokens, or nil when the file has no theme on. Any other fault is said."
   [file & [w]]
-  (p/catch (tokens-of file w) (fn [e] (if (str/starts-with? (str (ex-message e)) "refused") nil (throw e)))))
+  (p/catch (tokens-of file w) (fn [e] (if (= :no-theme (:type (ex-data e))) nil (throw e)))))
+
+(defn uses-tokens? "Without a theme on, the tokens of these files have no value: that is said, never taken for right." [file]
+  (boolean (some (fn [{:keys [objects]}] (some #(seq (:applied-tokens %)) (vals objects))) (vals (get-in file [:data :pages-index])))))
 
 (defn pending?
   "Whether `file` has updates of `library` still to accept."

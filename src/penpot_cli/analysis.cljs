@@ -28,9 +28,9 @@
 ;; --- one file
 
 (defn- found-in "The faults of a file. `more`: the ones that rules from outside found, of the same form but with `:file-id`." [names more id]
-  (p/let [f (files/read-file (uuid/uuid id)) libs (work/libs-of f) {:keys [tokens]} (work/values-or-none f)
-          l (:faults (verify/faults f libs tokens {} (work/rules))) called (get names (keyword id) (:name f))]
-    (into (fixes/faults f called libs l tokens) (comp (filter #(= id (:file-id %))) (map #(-> % (dissoc :file-id) (assoc :file called)))) more)))
+  (p/let [f (files/read-file (uuid/uuid id)) libs (work/libs-of f) {:keys [tokens fonts]} (work/values-or-none f)
+          l (:faults (verify/faults f libs tokens {} (work/rules) fonts)) called (get names (keyword id) (:name f))]
+    (into (cond-> (fixes/faults f called libs l tokens) (and (nil? tokens) (work/uses-tokens? f)) (conj (fixes/no-theme f called))) (comp (filter #(= id (:file-id %))) (map #(-> % (dissoc :file-id) (assoc :file called)))) more)))
 (defn- shots
   "Pictures of the boards of those faults: board -> theme -> path. `now`: the files as they are in a job in memory."
   [{:keys [out themes scale back]} dir faults now]

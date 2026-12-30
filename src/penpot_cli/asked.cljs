@@ -16,7 +16,9 @@
    "board" new-kinds "rectangle" new-kinds "ellipse" new-kinds "text" new-kinds "group" new-kinds "copy" (conj new-kinds :hidden :components) "detach" #{:components}
    "component" (conj new-kinds :components) "to-variants" (conj new-kinds :components) "combine" (conj new-kinds :components) "add-variant" (conj new-kinds :components) "property" #{:names :order}
    "track" #{:order :layers} "cell" #{:order} "mask" new-kinds "boolean" new-kinds "path" new-kinds "svg" new-kinds "color" #{:tokens} "typography" #{:tokens} "apply-typography" #{:tokens}
-   "edit-component" #{:names :components} "update-main" (conj new-kinds :hidden :components) "swap" all "replace" all "follow-again" #{} "switch" all "reset" all "script" (disj all :outside :sizes)})
+   "edit-component" #{:names :components} "update-main" (conj new-kinds :hidden :components) "swap" all "replace" all "follow-again" #{} "switch" all "reset" all 
+   ;; nobody says what a script does: what it can lose (words, tokens, links, what is seen, components) needs `--allow`
+   "script" #{:layers :order :names}})
 
 (defn- allowed-kinds [st {:keys [op] :as e}]
   (if (not= op "set")

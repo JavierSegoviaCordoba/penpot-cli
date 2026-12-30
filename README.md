@@ -195,7 +195,7 @@ When the design cannot carry the marks, a JSON file named by `PENPOT_CLI_RULES` 
 | `PENPOT_CLI_SERVER`, and `PENPOT_CLI_TOKEN` or `PENPOT_CLI_SESSION` | the server and who is asking, where nobody can run `login`; they are kept in no file |
 | `PENPOT_CLI_HOME` | where the session, the history and the downloaded files are kept, instead of the folder of the user |
 | `PENPOT_CLI_CACHE_MB` | how much disk the downloaded files may take, 1000 MB if it is not said; `0` keeps none |
-| `PENPOT_CLI_RULES` | the file of rules above |
+| `PENPOT_CLI_RULES` | the file of rules above. Each one has a program in memory of its own |
 | `PENPOT_CLI_PAGES` | how many processes (pages, and the analyses of `fixes`) work at once at most, if they fit in the free memory; half of the cores if it is not said |
 | `PENPOT_CLI_MB` | the size where a big save is cut, in MB; see [jobs](docs/jobs.md#big-files) |
 | `PENPOT_CLI_IDLE` | minutes without work before the program that stays in memory ends, 15 if it is not said; `0`, never. It ends after one when the computer is short of memory or there is a newer build of it. `penpot-cli stop` ends it now |

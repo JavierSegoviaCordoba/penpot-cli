@@ -24,6 +24,11 @@
   (is (re-find #"has no fix" (why #(repairs/chosen all ["person"]))))
   (is (re-find #"there is no fault" (why #(repairs/chosen all ["twice:3"])))))
 
+(deftest a-fault-that-goes-away-does-not-pay-for-a-new-one
+  (let [fault (fn [id attr] {:id id :kind :own :attr attr})]
+    (is (= [(fault "b" :fill)] (repairs/added [(fault "a" :fill)] [(fault "b" :fill)])))
+    (is (= [] (repairs/added [(fault "a" :fill) (fault "b" :fill)] [{:id "a" :kind "own" :attr "fill"}])))))
+
 (deftest two-fixes-do-not-write-over-each-other
   (is (re-find #"\(x\), so they go one after the other: auto, twice:1" (why #(repairs/same-place! (repairs/chosen all ["auto" "twice:1"])))))
   (is (nil? (why #(repairs/same-place! (repairs/chosen all ["auto" "twice:2"]))))))

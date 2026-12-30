@@ -22,7 +22,7 @@
   "The state of the file against its components, for `verify`."
   [f data declared rules]
   (p/let [libs (assoc (all-files) (:id f) (assoc f :data data)) sid (cfo/get-effective-tokens-source data) source (get libs sid)
-          tokens (when source (p/catch (p/do (values/token-values (assoc f :data data) source)) (fn [_] nil)))]
+          on? (and source (cfo/get-tokens-lib (:data source)) (cfo/get-tokens-status data)) tokens (when on? (values/token-values (assoc f :data data) source))]
     (assoc (verify/faults (assoc f :data data) libs tokens declared rules) :no-theme (nil? tokens))))
 
 (defn- as-asked "A layer with the styles and tokens of `wants`; the size is for the page." [s {:keys [own tokens]}]

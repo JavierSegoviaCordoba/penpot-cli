@@ -71,7 +71,7 @@
           l (p/loop [todo files out []]
               (if-let [id (first todo)]
                 (p/let [a (log/now) f (files/read-file (uuid/uuid id))
-                        _ (p/catch (work/tokens-of f) (fn [_] nil))
+                        _ (work/values-or-none f)
                         _ (engine/load-fonts! (get @files/font-variants (:id f)) (mapcat #(vals (:objects %)) (vals (get-in f [:data :pages-index]))))]
                   (p/recur (rest todo) (conj out {:name (:name f) :seconds (log/secs a)})))
                 out))]

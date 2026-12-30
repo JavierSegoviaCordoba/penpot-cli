@@ -8,11 +8,12 @@ import { WebSocket } from 'undici';
 import { png } from './png.mjs';
 import { clean, does, folder, json, leave, list, offline, plain, run, runAsync } from './program.mjs';
 import { copyAlign } from './copy-align.mjs';
+import { cutWrites } from './cut-writes.mjs';
 import { drawingLines } from './drawing-lines.mjs';
 import { oneSideMargin } from './one-side-margin.mjs';
 import { placeCorners } from './place-corners.mjs';
 import { swapSize } from './swap-size.mjs';
-import { finish, near, proof } from './proofs.mjs';
+import { finish, near, NotTried, proof } from './proofs.mjs';
 import { deleteProject, download, ids, layer, layers, library, more, project, revisions, saved, screens, server, who } from './server.mjs';
 
 try {
@@ -309,7 +310,11 @@ try {
   await proof('a change in the library reaches its files in the same write', async () => {
     does(library, [{ op: 'set', id: card.id, corners: 21 }]);
     await everywhere(21);
-    assert.match(run(['status', '--all', '--project', project]), /UP TO DATE: \d+ files, 0 behind/);
+    const { files, state } = json(['status', '--all', '--project', project], { code: [0, 5] }), without = files.filter(f => f['no-theme']).map(f => f.name);
+    assert.ok(files.every(f => !f.behind.length && !f.tokens), 'none is behind');
+    // these two never have a theme on: the values of their tokens cannot be looked at, and that is said
+    assert.deepEqual(without.filter(name => !['Uses photos', 'Uses margins'].includes(name)), []);
+    assert.equal(state, without.length ? 'NOT ALL LOOKED AT' : 'UP TO DATE');
   });
 
   for (const [n, code] of [[1, 2], [2, 3], [3, 3]]) {
@@ -319,6 +324,8 @@ try {
     });
   }
   run(['stop']);
+
+  await cutWrites();
 
   await proof('a token of the library reaches its files', async () => {
     does(library, [{ op: 'token', set: 'core', name: 'space.md', value: '20' }]);
@@ -338,7 +345,7 @@ try {
   });
 
   await proof('a file that somebody has open is not written', async () => {
-    if (!who.session) { console.log('       not tried: it needs a `login` with a password'); return; }
+    if (!who.session) throw new NotTried('it needs a `login` with a password');
     const socket = new WebSocket(`${saved.url.replace(/^http/, 'ws')}/ws/notifications?session-id=${randomUUID()}`, { headers: { cookie: who.session } });
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error('the notifications do not answer')); });
     socket.send(JSON.stringify(['^ ', '~:type', '~:subscribe-file', '~:file-id', `~u${ids[screens]}`, '~:version', 'x']));

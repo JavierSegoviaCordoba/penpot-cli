@@ -189,6 +189,9 @@
   (let [n (frequencies (map :base faults))]
     (mapv (fn [{:keys [base layer-id] :as x}] (let [long (str base "-" (subs layer-id 30))] (-> x (dissoc :base) (assoc :id (if (= 1 (n base)) base long) :short base :long long)))) faults)))
 
+(defn no-theme "What `fixes` could not look at in a file, said as a fault for a person." [file file-name]
+  {:base "no-theme" :file file-name :page "" :layer "" :layer-id (str (:id file)) :problem "No theme is on, so the values of its tokens were not looked at" :fix nil :piece nil})
+
 (defn faults
   "The faults of a file. `found`: the ones of `check`; `tokens`: the values of its tokens, or nil."
   [file file-name libs found tokens]

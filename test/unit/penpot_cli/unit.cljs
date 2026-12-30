@@ -26,8 +26,10 @@
    [penpot-cli.seven-test]
    [penpot-cli.together-test]
    [penpot-cli.turn-test]
+   [penpot-cli.verify-test]
+   [penpot-cli.waiting-test]
    [penpot-cli.write-test]))
 
 (defmethod test/report [::test/default :end-run-tests] [result] (set! (.-exitCode js/process) (if (and (pos? (:test result)) (test/successful? result)) 0 1)))
 
-(defn main [] (test/run-tests 'penpot-cli.cache-test 'penpot-cli.changed-test 'penpot-cli.design-test 'penpot-cli.ending-test 'penpot-cli.engine-test 'penpot-cli.expected-test 'penpot-cli.fixes-test 'penpot-cli.guard-test 'penpot-cli.history-test 'penpot-cli.idle-test 'penpot-cli.jobs-test 'penpot-cli.kept-test 'penpot-cli.learned-test 'penpot-cli.named-test 'penpot-cli.numbers-test 'penpot-cli.pages-test 'penpot-cli.parts-test 'penpot-cli.queue-test 'penpot-cli.repairs-test 'penpot-cli.saying-test 'penpot-cli.server-test 'penpot-cli.seven-test 'penpot-cli.together-test 'penpot-cli.turn-test 'penpot-cli.write-test))
+(defn main [] (test/run-tests 'penpot-cli.cache-test 'penpot-cli.changed-test 'penpot-cli.design-test 'penpot-cli.ending-test 'penpot-cli.engine-test 'penpot-cli.expected-test 'penpot-cli.fixes-test 'penpot-cli.guard-test 'penpot-cli.history-test 'penpot-cli.idle-test 'penpot-cli.jobs-test 'penpot-cli.kept-test 'penpot-cli.learned-test 'penpot-cli.named-test 'penpot-cli.numbers-test 'penpot-cli.pages-test 'penpot-cli.parts-test 'penpot-cli.queue-test 'penpot-cli.repairs-test 'penpot-cli.saying-test 'penpot-cli.server-test 'penpot-cli.seven-test 'penpot-cli.together-test 'penpot-cli.turn-test 'penpot-cli.verify-test 'penpot-cli.waiting-test 'penpot-cli.write-test))

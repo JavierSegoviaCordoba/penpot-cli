@@ -7,6 +7,7 @@
    [promesa.core :as p]))
 
 (defonce asked (atom []))
+(defonce sending (atom 0)) ; how many pictures go to the server now
 ;; {:file :libs {id file} :project-id :font-variants [...] :bytes (fn [url] promise of bytes or nil)}
 (defonce world (atom {}))
 
@@ -27,7 +28,7 @@
     (-add-method rp/cmd! id (fn [_ params] (try (rx/of (f params)) (catch :default e (rx/throw e))))))
   ;; The only thing that goes out, and only for a script that brings a picture: `:upload` of the world (fn [params]) promise of its answer.
   (-add-method rp/cmd! :upload-file-media-object
-               (fn [_ params] (if-let [f (:upload @world)] (rx/from (f params)) (rx/throw (ex-info "a dry run does not send pictures" {})))))
+               (fn [_ params] (if-let [f (:upload @world)] (do (swap! sending inc) (rx/from (p/fnly (fn [_ _] (swap! sending dec)) (f params)))) (rx/throw (ex-info "a dry run does not send pictures" {})))))
   (-remove-method rp/cmd! :default)
   (-add-method rp/cmd! :default (fn [id params] (swap! asked conj [id params]) (rx/empty)))
   ;; The fonts are read by the page itself, with `fetch`.

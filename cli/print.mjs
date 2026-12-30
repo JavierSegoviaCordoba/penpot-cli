@@ -49,7 +49,7 @@ export function state(r) {
     return 2;
   }
   if (r.written?.length) for (const w of r.written) {
-    say(`${r.state} ${w.name}: read back and equal; ${w.mb === undefined ? '' : `${size(w.mb)} sent${w.parts?.length > 1 ? ` in ${w.parts.length} parts` : ''}; `}version of before ${w.version}${w.note ? `; ${w.note}` : ''}`);
+    say(`${r.state} ${w.name}: read back and equal; ${w.mb === undefined ? '' : `${size(w.mb)} sent${w.parts?.length > 1 ? ` in ${w.parts.length} parts` : ''}; `}${w.version ? `version of before ${w.version}` : 'the version of before is the one of the write before it'}${w.note ? `; ${w.note}` : ''}`);
     if (w.parts?.length > 1) w.parts.forEach((x, i) => say(`  part ${i + 1}: ${size(x.mb)}, saved in ${x.seconds.toFixed(1)} s, the server hears ${x.hears.toFixed(1)} s after`));
   } else say(r.state === 'NOTHING TO CHANGE' ? 'NOTHING TO CHANGE: it is already so' : r.state);
   if (r.crash) say('the program ended before it could answer, but all was saved and read back');
