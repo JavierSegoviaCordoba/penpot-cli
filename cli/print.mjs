@@ -1,5 +1,5 @@
 // What is said at the end of each command, and its exit code.
-export const exits = { 'NOTHING WRITTEN': 2, 'ROLLED BACK': 3, 'ROLLBACK FAILED': 4 };
+export const exits = { 'NOTHING WRITTEN': 2, 'ROLLED BACK': 3, 'ROLLBACK FAILED': 4, 'NOT KNOWN': 4 };
 /** Only a part was done: the rest is said with its reason. */
 export const part = 6;
 

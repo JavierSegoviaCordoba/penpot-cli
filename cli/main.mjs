@@ -33,7 +33,7 @@ function help() {
   const extensions = installed();
   if (extensions.length) { say('\nExtensions'); table(extensions.map(x => [`  ${x.name} <command>`, x.summary])); }
   say('\n`penpot-cli <command> --help` says its options. Files and layers go by their name, "Project/File" and "Board > Row > Label", or by their id.');
-  say('Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back, 5 `check` or `status` found something.');
+  say('Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back or it is not known how it ended, 5 `check` or `status` found something.');
 }
 
 async function main([name, ...rest]) {

@@ -71,9 +71,15 @@
 
 (def ^:private transit {"content-type" "application/transit+json" "accept" "application/transit+json"})
 
+(defn- changes? "Whether a command leaves something of the user in another way. A version of a file does not." [cmd]
+  (not (or (str/starts-with? cmd "get-") (contains? #{"create-file-snapshot" "delete-file-snapshot"} cmd))))
+
 (defn- post-text [cmd body]
-  (p/let [^js r (ask (str "/api/rpc/command/" cmd) {:method "POST" :body body :headers transit})
+  (p/let [was   (when (changes? cmd) (turn/sent! true))
+          ^js r (ask (str "/api/rpc/command/" cmd) {:method "POST" :body body :headers transit})
           text  (.text r)]
+    ;; It said no, so this one changed nothing. Without an answer, or with an error of its own (5xx), nobody knows.
+    (when (and (false? was) (<= 400 (.-status r) 499)) (turn/sent! false))
     (when-not (.-ok r) (no cmd " " (.-status r) " " (subs text 0 (min 400 (count text)))))
     (log/log! "got" cmd (.toFixed (/ (count text) 1e6) 3) "MB")
     text))

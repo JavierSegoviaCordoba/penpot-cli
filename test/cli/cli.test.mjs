@@ -86,7 +86,7 @@ test('files and layers by name', async () => {
 
 test('the exit code says how a write ended', t => {
   said(t);
-  for (const [answer, code] of [[{ state: 'SAVED', written: [] }, 0], [{ state: 'NOTHING WRITTEN', error: 'no' }, 2], [{ state: 'ROLLED BACK', error: 'no' }, 3], [{ state: 'ROLLBACK FAILED', error: 'no' }, 4], [{ state: 'DRY RUN' }, 0], [{ state: 'DRY RUN', problems: [{ kind: 'texts', name: 'Label', id: 'x', what: 'a -> b' }] }, 2]]) assert.equal(state(answer), code);
+  for (const [answer, code] of [[{ state: 'SAVED', written: [] }, 0], [{ state: 'NOTHING WRITTEN', error: 'no' }, 2], [{ state: 'ROLLED BACK', error: 'no' }, 3], [{ state: 'ROLLBACK FAILED', error: 'no' }, 4], [{ state: 'NOT KNOWN', error: 'no' }, 4], [{ state: 'DRY RUN' }, 0], [{ state: 'DRY RUN', problems: [{ kind: 'texts', name: 'Label', id: 'x', what: 'a -> b' }] }, 2]]) assert.equal(state(answer), code);
 });
 
 test('a save in parts is told part by part', t => {

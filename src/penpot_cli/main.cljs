@@ -53,9 +53,8 @@
                              (p/do (commands/handle json))))
                    (p/fmap (fn [r] (p/let [note @started] (reply (js/JSON.stringify (clj->js (cond-> r (and note (map? r)) (assoc :note note))))) (when note (reset! started (p/resolved nil))))))
                    (p/merr (fn [e]
-                             (let [text (or (ex-message e) (str e)) {:keys [state problems job pieces verify]} (ex-data e) known (or state (.startsWith text "refused"))]
-                               ;; Nothing reaches the server before the door, and the door always says how it ended.
-                               (reply (js/JSON.stringify (clj->js {:error text :state (or state "NOTHING WRITTEN") :problems problems :job job :pieces pieces :verify verify :stack (or (:stack (ex-data e)) (when-not known (.-stack e)))}))))
+                             (let [{:keys [problems job pieces verify]} (ex-data e) {:keys [state error]} (turn/last-word e) known (or (:state (ex-data e)) (.startsWith error "refused"))]
+                               (reply (js/JSON.stringify (clj->js {:error error :state state :problems problems :job job :pieces pieces :verify verify :stack (or (:stack (ex-data e)) (when-not known (.-stack e)))}))))
                              (p/resolved nil)))
                    (p/fmap (fn [r] (js/clearInterval ticks) (reset! ended? true) (swap! at-work dec) (when (and alone? @begun?) (turn/end!)) r)))]
     (doseq [k keys'] (swap! queues assoc k run))

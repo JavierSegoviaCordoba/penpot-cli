@@ -24,8 +24,8 @@
 (defn pages-of "The pages that the pieces added to a file." [f] (mapv #(get-in f [:data :pages-index % :name]) (rest (get-in f [:data :pages]))))
 
 (defn- doors
-  "`files`: [{:id :name :mains :libraries [ids]}]. `saved` takes what a save would write: {name of the file: [pieces]}."
-  [files saved]
+  "`files`: [{:id :name :mains :libraries [ids]}]. `saved` takes what a save would write: {name of the file: [pieces]}. `ends`: instead of that, how a save ends."
+  [files saved ends]
   (let [there (into {} (map (fn [f] [(uuid/uuid (:id f)) (file f)])) files) uses (into {} (map (juxt :id :libraries)) files)
         look  (fn [w id] (or (get-in w [:now id]) (get there id)))
         tree  {:look look :links (fn [id] (mapv #(hash-map :id (uuid/uuid %)) (get uses (str id)))) :behind (fn [_ _] []) :stale? (fn [_ _] false)
@@ -37,7 +37,7 @@
      :known (fn [ids] {:files (into {} (map (fn [id] [id (get there (uuid/uuid id))])) ids) :libraries uses})
      :open identity :now (constantly 0) :secs (constantly 0) :report (constantly []) :verify (constantly nil)
      :stop! (fn [state why m] (throw (ex-info why (assoc m :state state))))
-     :end (fn [w _ {:keys [dry]}] (when-not dry (reset! saved (into {} (map (fn [[_ f]] [(:name f) (pages-of f)])) (:now w)))) {:state (if dry "DRY RUN" "SAVED")})}))
+     :end (fn [w _ {:keys [dry]}] (when ends (ends)) (when-not dry (reset! saved (into {} (map (fn [[_ f]] [(:name f) (pages-of f)])) (:now w)))) {:state (if dry "DRY RUN" "SAVED")})}))
 
 (defn- page-process
   "Does the steps as worker.cljs: one whose `:after` failed is not tried. `fails?` says of an operation whether it does; `tried` takes the ones that were tried."
@@ -53,13 +53,13 @@
 
 (defn run
   "Resolves to {:answer or :error, its data :states {piece state} :why {piece why} :saved {file [pieces]} or nil :tried [pieces] :records of the history}."
-  [files pieces {:keys [fails? independent dry]}]
+  [files pieces {:keys [fails? independent dry ends]}]
   (let [saved (atom nil) tried (atom []) records (atom []) before [pages/run! history/put-record! history/put-request! history/request]
         put   (fn [[a b c d]] (set! pages/run! a) (set! history/put-record! b) (set! history/put-request! c) (set! history/request d))
         named (fn [x] (if (:ops x) (update-in x [:ops 0] assoc :named (:piece x)) x))
         end   (fn [m rows] (merge m {:states (mapv (juxt :piece :state) rows) :why (into {} (map (juxt :piece :why)) rows) :saved @saved :tried @tried :records @records}))]
     (put [(page-process fails? tried) (fn [r] (swap! records conj r)) (fn [_ _] nil) (fn [_] nil)])
-    (->> (p/do (jobs/run (doors files saved) {:dry dry :independent independent :request {:name "seven" :pieces (mapv (fn [x] (if (:pieces x) (update x :pieces (partial mapv named)) (named x))) pieces)}}))
+    (->> (p/do (jobs/run (doors files saved ends) {:dry dry :independent independent :request {:name "seven" :pieces (mapv (fn [x] (if (:pieces x) (update x :pieces (partial mapv named)) (named x))) pieces)}}))
          (p/fmap (fn [r] (end {:answer r} (:pieces r))))
          (p/merr (fn [e] (p/resolved (end {:error (ex-message e) :data (ex-data e)} (:pieces (ex-data e))))))
          (p/fnly (fn [_ _] (put before))))))

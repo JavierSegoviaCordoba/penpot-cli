@@ -19,7 +19,7 @@
 (def dir "Another folder for the proofs, so that they do not fill the one of the user." (or (.. js/process -env -PENPOT_CLI_HISTORY) "history"))
 
 (defn- typed? [x] (not (or (nil? x) (coll? x) (number? x) (string? x) (boolean? x) (keyword? x) (uuid? x) (inst? x))))
-(defn- in-order "The order of the sets and themes counts: the last one wins." [x] (when (ctob/tokens-lib? x) [(map ctob/get-name (ctob/get-sets x)) (map ctob/get-id (ctob/get-themes x))]))
+(defn in-order "The order of the sets and themes counts: the last one wins." [x] (when (ctob/tokens-lib? x) [(map ctob/get-name (ctob/get-sets x)) (map ctob/get-id (ctob/get-themes x))]))
 
 (defn same?
   "Equal but for the last decimals and for empty against missing."
@@ -47,9 +47,9 @@
   [a b]
   (or (same? a b) (same? (pictures-by-look a) (pictures-by-look b))))
 
-(def ^:private by-id [:components :colors :typographies])
+(def by-id [:components :colors :typographies])
 (def ^:private page-kept [:name :background :background-token :pixel-grid-color :pixel-grid-opacity :flows :guides :default-grids :plugin-data])
-(def ^:private whole [:tokens-lib :tokens-status :own-tokens-status :tokens-source :plugin-data :options])
+(def whole [:tokens-lib :tokens-status :own-tokens-status :tokens-source :plugin-data :options])
 
 (defn- pairs [a b]
   (into {} (keep (fn [id] (let [x (get a id) y (get b id)] (when-not (or (identical? x y) (= x y)) [id [x y]])))) (into (set (keys a)) (keys b))))
@@ -323,12 +323,13 @@
                        [keep' seen]))
                    [(into #{} (map :id) (take-last most records)) {}] (reverse records)))))
 (defn prune!
-  "Takes away what the older writes changed; what happened stays written. Gives the ones that could be undone until now, to say it."
+  "Takes away what the older writes changed; what happened stays written. Gives the ones that could be undone until now, to say it. It comes after a write that
+  is saved, so it never fails: a file that somebody else has open, or took away already, is left for the next write."
   []
   (let [all (records) by (into {} (map (juxt :id identity)) all) stay (kept all) of #(str/replace % #"\.\d+\.(delta|parts)$" "")
         old (into [] (filter #(and (re-find #"\.\d+\.(delta|parts)$" %) (contains? by (of %)) (not (contains? stay (of %))))) (js->clj (fs/readdirSync dir)))]
-    (doseq [f old] (fs/unlinkSync (path f)))
-    (into [] (comp (filter #(str/ends-with? % ".delta")) (map of) (distinct) (filter (comp can-undo? by))) old)))
+    (doseq [f old] (try (fs/unlinkSync (path f)) (catch :default _ nil)))
+    (into [] (comp (filter #(str/ends-with? % ".delta")) (remove #(fs/existsSync (path %))) (map of) (distinct) (filter (comp can-undo? by))) old)))
 (defn delta? "Whether what a write changed in its file `n` is still on disk." [id n] (fs/existsSync (path id "." n ".delta")))
 (defn new-id
   "Readable and in order: 1224-2359-till-chips."

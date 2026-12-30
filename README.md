@@ -98,7 +98,7 @@ penpot-cli undo                                                 # the last write
 - `penpot-cli history` lists the writes and `penpot-cli undo [job]` puts one back, the last one if no job is said. The last 60 of each file can be put back.
 - `penpot-cli tag <name> <file...>` saves a version with that name in several files: in all of them or in none. A name that one of them has is refused.
 
-Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back, 5 `check`, `status`, `fixes` or `diff` found
+Exit codes: 0 done, 1 the command is not clear, 2 nothing written, 3 rolled back, 4 it could not be rolled back or it is not known how it ended, 5 `check`, `status`, `fixes` or `diff` found
 something (it is not an error: a build reads the answer), 6 only a part was done: `--independent` left pieces out, or `fixes` or `diff` could not look at some file.
 
 ## What did I change without wanting to?

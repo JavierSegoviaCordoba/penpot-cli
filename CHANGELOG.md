@@ -48,6 +48,12 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- When somebody else saved the same file at the same time, a write could end in `SAVED` with its tokens, colours or pages not there, or without having been able to read the file
+  back. All that it changed is looked for now, and what cannot be read is never taken for saved.
+- A write that could not be put back change by change went back with the version of the whole file, also when somebody else had saved after it, and their work was lost with an "as it was before". The
+  version is only used when every save since then is of the write itself; if not, it is `ROLLBACK FAILED` and nothing of the others is touched.
+- An error after something was sent said `NOTHING WRITTEN`, and in a job it took the place of what `undo` needs. It is `NOT KNOWN` now, with exit code 4 and what to do, and an old
+  file of the history that cannot be taken away no longer spoils a write that is saved.
 - `diff` no longer says that every layer of a board moved when only the board has another place on its page.
 - A piece swapped in a board without layout came with the size of its new component: it keeps the size, the place and the edges of the one before.
 - An update gave the texts of the copies the alignment of their component, also where a person had chosen another one, which Penpot does not write down.

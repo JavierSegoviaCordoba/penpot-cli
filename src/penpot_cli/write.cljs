@@ -1,5 +1,6 @@
 ;; The one door to write: guard, version, history, write, read back, and everything back to how it was if anything is not as it must be.
-;; Every command ends in: SAVED (read back and equal), NOTHING TO CHANGE, NOTHING WRITTEN, ROLLED BACK (all as before) or ROLLBACK FAILED.
+;; Every command ends in: SAVED (read back and equal), NOTHING TO CHANGE, NOTHING WRITTEN, ROLLED BACK (all as before), ROLLBACK FAILED or, when it fails with
+;; something sent and without a last word, NOT KNOWN (turn.cljs).
 ;; What each write changes is on disk before it is sent (history.cljs), so a write that is cut in the middle goes back at the next start.
 (ns penpot-cli.write
   (:require
@@ -14,6 +15,7 @@
    [penpot-cli.log :as log]
    [penpot-cli.parts :as parts]
    [penpot-cli.server :as server]
+   [penpot-cli.together :as together]
    [penpot-cli.turn :as turn]
    [penpot-cli.work :as work]
    [promesa.core :as p]))
@@ -87,6 +89,8 @@
         (into (mapcat (fn [k] (keep (fn [id] (when-not (history/same? (but (get-in a [k id])) (but (get-in b [k id]))) [id (:name (or (get-in a [k id]) (get-in b [k id]))) k])) (into (set (keys (k a))) (keys (k b)))))) [:components :colors :typographies])
         (into (keep (fn [k] (when-not (history/same? (k a) (k b)) [nil "file" k]))) [:tokens-lib :tokens-status :tokens-source]))))
 
+(defn- read-whole "The file as the server has it now." [id] (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap files/plain)))
+
 (defn- read-back
   "What the server has against `data` where `delta` changed something: only the pages, when nothing else did."
   [id data delta]
@@ -95,7 +99,7 @@
             (p/all (mapv (fn [page] (->> (patient #(server/rpc "get-page" {:file-id id :page-id page}))
                                          (p/fmap (fn [{:keys [objects]}] (unlike (get-in data [:pages-index page :objects]) (into {} objects))))))
                          (keys (:pages delta)))))
-    (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap (fn [f] (differences data (:data (files/plain f))))))))
+    (p/fmap #(differences data (:data %)) (read-whole id))))
 
 (defn- few [bad] (apply str (interpose ", " (map (fn [[_ n k]] (str n " " (pr-str k))) (take 5 bad)))))
 
@@ -122,17 +126,20 @@
 
 (defn- give-back!
   "Puts one file as it was before the write of `delta`. What somebody else changed after, in other places, stays.
-  {:name :ok :was (nothing had been written) :why}. What went in parts goes back with its version: one small message, whole on the server. Only when nobody
-  else saved in between, which the count of saves says: as many as parts are there."
+  {:name :ok :was (nothing had been written) :why}. What went in parts goes back with its version, one small message, whole on the server, and so does what the
+  server does not take back. The version of before also takes away what came after it, so it is only for when every save since then is ours, one for each message
+  of ours that is there. With one more, or one that nobody can say whose it is, it stays as it is and that is said."
   [{:keys [id name version revn n]} delta & [lists]]
   (p/let [_ (test-hook! :die-while-return n)
-          f (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap files/plain))
+          f (read-whole id)
           {:keys [changes conflicts]} (history/back (:data f) delta)
           todo (vec (open-changes (:data f) changes))
-          ours (when (and lists version (seq todo) (empty? conflicts))
-                 (let [there (count (take-while #(history/there? (:data f) delta %) lists))] (= (:revn f) (+ revn there))))
+          sent  (if lists (count (take-while #(history/there? (:data f) delta %) lists)) 1) ; one message is there whole, or there is nothing to put back
+          alone (= (:revn f) (+ revn sent))
+          ours (and lists version alone (seq todo) (empty? conflicts))
           _    (when ours (log/log! "back with its version" name) (p/catch (server/rpc "restore-file-snapshot" {:file-id id :id version}) (fn [_] nil)))
-          f    (if ours (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap files/plain)) f)
+          seen (:revn f)
+          f    (if ours (read-whole id) f)
           {:keys [changes conflicts]} (if ours (history/back (:data f) delta) {:changes changes :conflicts conflicts})
           todo (if ours (vec (open-changes (:data f) changes)) todo)]
     (swap! files/in-memory dissoc id)
@@ -140,16 +147,19 @@
       (and (empty? todo) (empty? conflicts)) {:name name :ok true :was (= revn (:revn f))}
       (seq conflicts) {:name name :ok false :version version :why (str "somebody changed the same after us: " (apply str (interpose "; " (map #(str (:name %) ", " (:what %)) (take 3 conflicts)))))}
       :else
-      (p/let [sent  (p/loop [l (map-indexed (fn [i l] (body-of (update f :revn + i) l)) (give-parts f changes))]
-                  (if (empty? l) nil (p/let [r (save! id (first l) 3)] (if (:error r) (:error r) (p/recur (next l))))))
-              again (fn [] (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap (fn [g] (let [g (files/plain g) r (history/back (:data g) delta)] [(:revn g) (open-changes (:data g) (:changes r)) (:conflicts r)])))))
+      (p/let [{:keys [taken error]} (p/loop [l (map-indexed (fn [i l] (body-of (update f :revn + i) l)) (give-parts f changes)) taken 0]
+                                      (if (empty? l) {:taken taken} (p/let [r (save! id (first l) 3)] (if (:error r) {:taken taken :error (:error r)} (p/recur (next l) (inc taken))))))
+              again (fn [] (->> (read-whole id) (p/fmap (fn [g] (let [r (history/back (:data g) delta)] [(:revn g) (open-changes (:data g) (:changes r)) (:conflicts r)])))))
               [now-revn left bad] (again)
-              ;; When the changes were not taken and nobody else wrote, the version of before does it.
-              [_ left bad] (if (and version (or (seq left) (seq bad)) (<= now-revn (+ 2 revn)))
+              alone (and alone (= seen (:revn f)) (= now-revn (+ seen taken)))
+              whole (and version (or (seq left) (seq bad)))
+              [_ left bad] (if (and whole alone)
                              (p/let [_ (p/catch (server/rpc "restore-file-snapshot" {:file-id id :id version}) (fn [_] nil))] (again))
                              [now-revn left bad])]
         (if (and (empty? left) (empty? bad)) {:name name :ok true}
-            {:name name :ok false :version version :why (str (count left) " changes could not go back" (when sent (str ": " (ex-message sent))))})))))
+            {:name name :ok false :version version
+             :why (str (count left) " changes could not go back" (when error (str ": " (ex-message error)))
+                       (when (and whole (not alone)) "; there are saves after it that may be of somebody else, so its version of before was not put over them"))})))))
 
 (defonce ^:private live (atom {})) ;; the writes that go on now in this program: id -> clock
 
@@ -230,10 +240,9 @@
       (nil? row) {:failed "the server does not answer"}
       (:stop sent) {:failed (:stop sent)}
       :else
-      (p/let [bad    (p/catch (read-back id data delta) (fn [e] [[nil (ex-message e) :unread]]))
-              others (or (seq (:others sent)) (> (:revn row) (+ (:revn file) (count bodies))))
-              ours   (into #{} (keep :id) redo)
-              bad    (if others (filterv #(contains? ours (first %)) bad) bad)]
+      (p/let [others (or (seq (:others sent)) (> (:revn row) (+ (:revn file) (count bodies))))
+              ;; What cannot be read is never taken for saved, whoever else saved.
+              bad    (p/catch (if others (p/fmap #(together/missing delta (:data %)) (read-whole id)) (read-back id data delta)) (fn [e] [[nil (ex-message e) :unread]]))]
         (log/log! "read back" (:name file) (log/secs t) (pr-str (take 5 bad)))
         (if (seq bad)
           {:failed (str (count bad) " layers are not on the server as they were sent (" (few bad) ")")}
@@ -296,6 +305,29 @@
         jobs     (vec (map-indexed (fn [i j] (assoc (in-parts j libs) :n (inc i))) jobs))]
     {:jobs jobs :problems problems}))
 
+(defn- write-each!
+  "The files one after the other, and the end of the write: the answer of the command, or an error with its last word."
+  [jobs id state after]
+  (let [t (log/now) mark (fn [n m] (swap! state update-in [:files (dec n)] merge m) (history/put-record! @state))]
+    (p/loop [todo jobs]
+      (if-let [{:keys [file n] :as job} (first todo)]
+        (p/let [r (->> (p/do (write-one! job #(mark n %))) (p/merr (fn [e] (p/resolved {:failed (ex-message e)}))))]
+          (if-let [why (or (:failed r) (when (and (false? (:hears r)) (next todo)) "after its save the server does not say who has a file open any more"))]
+            (p/fmap end-with! (return! @state (str (:name file) ": " why)))
+            (do (mark n {:state "saved" :now (:now r) :read-back (:read-back r) :mb (:mb r) :parts (:parts r)
+                               :note (not-empty (apply str (interpose "; " (remove nil? [(:note r) (when (false? (:hears r)) "after this save the server does not say who has a file open: nothing more can be written until it does")]))))}) (p/recur (rest todo)))))
+        (p/let [bad (when after (p/catch (p/fmap (fn [_] nil) (after)) (fn [e] (str "the library could not be marked as taken: " (ex-message e)))))]
+          (if bad
+            (p/fmap end-with! (return! @state bad))
+            (do
+              (swap! state assoc :state "SAVED" :seconds (log/secs t)) (history/put-record! @state) (ended! id) (swap! state assoc :dropped (history/prune!))
+              ;; The version of a small change is let go when there is another one of the last half hour; its history stays.
+              (doseq [{:keys [file redo n what]} jobs :let [fid (:id file) version (:version (nth (:files @state) (dec n)))]]
+                (if (and (nil? what) (< (count (into #{} (keep :id) redo)) 9) (< (- (js/Date.now) (get @versioned fid 0)) (* 30 60000)))
+                  (p/catch (server/rpc "delete-file-snapshot" {:file-id fid :id (uuid/uuid version)}) (fn [_] nil))
+                  (swap! versioned assoc fid (js/Date.now))))
+              {:state "SAVED" :job id :dropped (not-empty (:dropped @state)) :written (mapv (fn [e] {:name (:name e) :revn (:now e) :version (:version e) :read-back (:read-back e) :mb (:mb e) :parts (:parts e) :note (:note e)}) (:files @state))})))))))
+
 (defn write-all!
   "Writes one file or several as one thing: all are looked at before the first is written and, if one fails, the ones already written go back.
   `jobs`: [{:file as it was read, :data, :redo, :asked {id #{kinds}}, :what}]. `allow`: kinds of the guard that may happen anywhere.
@@ -313,33 +345,15 @@
               rows  (p/all (mapv (comp files/row-of :file) jobs))
               _     (doseq [[{:keys [file]} row] (map vector jobs rows)]
                       (when-not (files/as-read? file row) (swap! files/in-memory dissoc (:id file)) (nothing! "\"" (:name file) "\" was saved by somebody else meanwhile, run it again")))
-              t     (log/now)
               id    (or (:id record) (history/new-id (or (:name record) (:what (first jobs)))))
               state (atom (merge {:id id :name (or (:name record) (:what (first jobs)) "change")} record
                                  {:state "WRITING" :at (.toISOString (js/Date.)) :why nil
                                   :files (mapv (fn [{:keys [file n delta]}] {:n n :id (str (:id file)) :name (:name file) :revn (:revn file) :state "not yet" :layers (reduce + (map (comp count :objects) (vals (:pages delta))))}) jobs)}))
               _     (doseq [{:keys [n delta lists]} jobs] (history/put-delta! id n delta) (when lists (history/put-parts! id n lists)))
               _     (live! id)
-              _     (history/put-record! @state)
-              mark  (fn [n m] (swap! state update-in [:files (dec n)] merge m) (history/put-record! @state))]
-        (p/loop [todo jobs]
-          (if-let [{:keys [file n] :as job} (first todo)]
-            (p/let [r (->> (p/do (write-one! job #(mark n %))) (p/merr (fn [e] (p/resolved {:failed (ex-message e)}))))]
-              (if-let [why (or (:failed r) (when (and (false? (:hears r)) (next todo)) "after its save the server does not say who has a file open any more"))]
-                (p/fmap end-with! (return! @state (str (:name file) ": " why)))
-                (do (mark n {:state "saved" :now (:now r) :read-back (:read-back r) :mb (:mb r) :parts (:parts r)
-                                   :note (not-empty (apply str (interpose "; " (remove nil? [(:note r) (when (false? (:hears r)) "after this save the server does not say who has a file open: nothing more can be written until it does")]))))}) (p/recur (rest todo)))))
-            (p/let [bad (when after (p/catch (p/fmap (fn [_] nil) (after)) (fn [e] (str "the library could not be marked as taken: " (ex-message e)))))]
-              (if bad
-                (p/fmap end-with! (return! @state bad))
-                (do
-                  (swap! state assoc :state "SAVED" :seconds (log/secs t)) (history/put-record! @state) (ended! id) (swap! state assoc :dropped (history/prune!))
-                  ;; The version of a small change is let go when there is another one of the last half hour; its history stays.
-                  (doseq [{:keys [file redo n what]} jobs :let [fid (:id file) version (:version (nth (:files @state) (dec n)))]]
-                    (if (and (nil? what) (< (count (into #{} (keep :id) redo)) 9) (< (- (js/Date.now) (get @versioned fid 0)) (* 30 60000)))
-                      (p/catch (server/rpc "delete-file-snapshot" {:file-id fid :id (uuid/uuid version)}) (fn [_] nil))
-                      (swap! versioned assoc fid (js/Date.now))))
-                  {:state "SAVED" :job id :dropped (not-empty (:dropped @state)) :written (mapv (fn [e] {:name (:name e) :revn (:now e) :version (:version e) :read-back (:read-back e) :mb (:mb e) :parts (:parts e) :note (:note e)}) (:files @state))})))))))))
+              _     (history/put-record! @state)]
+        ;; An error without a last word leaves its record as WRITING and here its clock is stopped: the next write, or the next start, puts it back.
+        (->> (p/do (write-each! jobs id state after)) (p/merr (fn [e] (ended! id) (p/rejected e))))))))
 
 (defn finish
   "The end of every command that changes files. With `dry` the guard looks and nothing is written."

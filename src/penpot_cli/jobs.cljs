@@ -14,6 +14,7 @@
    [penpot-cli.branches :as branches]
    [penpot-cli.guard :as guard]
    [penpot-cli.history :as history]
+   [penpot-cli.turn :as turn]
    [promesa.core :as p]))
 
 (def ^:private fields
@@ -84,7 +85,8 @@
                   t2    (now)
                   kept' {:id id :name name' :job true :tries (inc (or tries 0)) :ask ask :pieces (clean all) :left-out without :verify short}
                   out   (->> (p/do (end w name' {:dry dry :allow [] :record kept' :kinds-of-pieces (into #{} (comp (remove (comp (set (map :piece left)) :path)) (mapcat :allow)) pieces)}))
-                             (p/merr (fn [e] (when-not (or dry (contains? #{"ROLLED BACK" "ROLLBACK FAILED"} (:state (ex-data e)))) (put (assoc kept' :state "NOTHING WRITTEN" :why (ex-message e))))
+                             ;; Once something was sent, what the write keeps of it is what puts it back: it is not written over.
+                             (p/merr (fn [e] (when (and (not dry) (= "NOTHING WRITTEN" (:state (turn/last-word e)))) (put (assoc kept' :state "NOTHING WRITTEN" :why (ex-message e))))
                                        (p/rejected (ex-info (ex-message e) (merge {:job (when-not dry id) :pieces (clean all)} (ex-data e)) e)))))
                   _     (when (= "NOTHING TO CHANGE" (:state out)) (put (assoc kept' :state "NOTHING TO CHANGE")))]
             (merge out {:left-out without :later later :job (when-not dry id) :name name' :pieces (clean all) :verify short :reports (report w) :names (or (:names w) {})
