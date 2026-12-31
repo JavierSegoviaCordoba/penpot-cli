@@ -25,6 +25,26 @@ If it is wrong, `penpot-cli undo` puts the last write back, and `penpot-cli hist
   other, and never to get past a failure: what is left out is still to be done.
 - **One writer at a time** in a library and the files that use it.
 
+## What gets other ids, or loses something
+
+Read the `tree` again after each of these writes, and before the next one. An id from before can be of a layer that is not there any more.
+
+| After | Look at |
+|---|---|
+| `switch`, `swap` | The layers inside are new, with other ids. A swapped icon can lose its name, its size and the tokens of its line and colour. A chip can go back to the words of its component |
+| `duplicate`, `copy` | Only the new layer has an id that you know (`as`). What is inside is changed in a second write, with the ids of a new `tree` |
+| `duplicate-page` | The boards of the new page can have the same ids as the ones of the first, so a change by id is not clear. For a few boards, use `duplicate` for each one |
+
+- **So draw in two writes**: first the structure (boards, copies, variants), then the words, the names and what each layer means.
+- In a job, put the `ops` of a file before its `switch` pieces: the ids of those `ops` are from before the switch.
+- `--allow content` is what a `switch` with other words inside asks for. Put the words back in the next write, and look at the picture.
+- Write a small program that makes the list of operations from the `tree`, when it is for more than one board: the wide and the narrow one get the same change.
+
+## Big files
+
+- `tree --json --depth 14` once into a file, and look in it as many times as you need. Each command that reads the whole file takes some seconds.
+- `blueprint json`, `tree` and `picture` of different files can run at the same time. The writes, one after the other.
+
 *Example of a rule for both names: `{ "own": [{ "component": "Table row", "path": "cells(\\[\\])? > .*", "attrs": ["width"] }] }`.*
 
 More: [operations](https://github.com/JavierSegoviaCordoba/penpot-cli/blob/main/docs/operations.md), [jobs](https://github.com/JavierSegoviaCordoba/penpot-cli/blob/main/docs/jobs.md), and [what a write does](https://github.com/JavierSegoviaCordoba/penpot-cli/blob/main/README.md#what-a-write-does).
