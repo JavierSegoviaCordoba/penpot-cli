@@ -51,6 +51,8 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- A write in a file whose texts have the token of a typography was refused with `no font` in some cases, although Penpot has that font.
+- `fixes --from` tries only the fixes of that extension, and not the ones of all the rules to say nothing of them.
 - `fixes` tries each proposal over the file as it is, and not over what another proposal of the same fault did: the second one could be said to be impossible, or look right, because of the first.
 - An error of the renderer of Penpot, and a program that goes away, are known by what they are and not by their words.
 - What is written in a copy that had nothing of its own (its words, its name, that it is hidden, another component in its place) is a change as any other. Only what was already written by hand was looked at.

@@ -57,6 +57,9 @@
                    (cond-> runs (seq done) (conj {:done done :now (:now r)}))
                    (if again? bad (into bad (map (fn [x] [(:long x) (get (:bad r) (:long x))])) failed)))))))
 
+(defn worth-trying "The faults with a fix, of the rules of the extension `from` or of all of them: to try one takes a while." [from faults]
+  (filterv #(and (:fix %) (or (nil? from) (= from (:from %)))) (one-by-fix faults)))
+
 (defn- tried
   "Does the fixes of a file in memory: {:bad {fault: why not} :before :after pictures of its boards}."
   [{:keys [out] :as asked} faults]
@@ -72,9 +75,9 @@
 
 (defn- faults-of
   "All that is said of a file: {:faults :bad :before :after}. `try`: whether its fixes are tried too. The ids of the faults are given again with the ones of the others."
-  [{:keys [file names more] :as asked}]
+  [{:keys [file names more from] :as asked}]
   (p/let [l    (found-in names more file)
-          done (when (:try asked) (tried asked (filterv :fix (one-by-fix (fixes/with-ids l)))))]
+          done (when (:try asked) (tried asked (worth-trying from (fixes/with-ids l))))]
     (assoc done :faults l)))
 (defn look-at "What is asked of one file: `look` \"changed\", its difference with a version, or its faults." [asked]
   (if (= "changed" (:look asked)) (changed/look-at asked) (faults-of asked)))

@@ -155,8 +155,10 @@
 
 (def ^:private font-attrs-of [:font-size :font-family :font-weight :font-style :letter-spacing :line-height :text-transform :text-decoration])
 
+(def of-letters #{:typography :font-size :font-family :font-weight :letter-spacing :line-height :text-case :text-decoration})
+
 (defn stale
-  "The attributes of a layer whose value is not the one that their token has now."
+  "The attributes of a layer whose value is not the one that their token has now. The ones of its letters are left out without the `fonts` that are known: they cannot be compared."
   [shape tokens fonts]
   (let [words (filter #(string? (:text %)) (tree-seq :children :children (:content shape))) fixed? #(#{nil :fix} (get shape %))
         looks (fn [value] (let [w (filter :text (tree-seq :children :children (:content (typography shape fonts value))))] (every? true? (map (fn [a b] (every? #(or (nil? (get b %)) (close? (get a %) (get b %))) font-attrs-of)) words w))))]
@@ -164,7 +166,7 @@
           (keep (fn [[attr name]]
                   (let [v (:resolved-value (get tokens name))
                         ok (if (nil? v) true
-                             (case attr
+                             (case (if (and (nil? fonts) (of-letters attr)) :nobody-knows attr)
                                :fill (if (cfh/text-shape? shape) (every? #(painted? v (first (:fills %))) words) (painted? v (first (:fills shape))))
                                :stroke-color (let [s (first (:strokes shape))] (painted? v {:fill-color (:stroke-color s) :fill-opacity (:stroke-opacity s)}))
                                (:r1 :r2 :r3 :r4 :opacity :layout-item-min-w :layout-item-max-w :layout-item-min-h :layout-item-max-h) (or (nil? (get shape attr)) (close? v (get shape attr)))

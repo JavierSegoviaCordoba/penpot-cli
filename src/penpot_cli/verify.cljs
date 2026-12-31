@@ -46,8 +46,7 @@
 (defn- looks-of-tokens
   "The colours, the lines, the shadows and the letters that are not the ones of their tokens. The letters need the fonts that are known."
   [s tokens fonts]
-  (for [attr (values/stale s tokens fonts) :let [words? (contains? #{:typography :font-size :font-family :font-weight :letter-spacing :line-height :text-case :text-decoration} attr)]
-        :when (or (contains? #{:fill :stroke-color :stroke-width :shadow} attr) (and words? fonts))]
+  (for [attr (values/stale s tokens fonts) :when (or (contains? #{:fill :stroke-color :stroke-width :shadow} attr) (values/of-letters attr))]
     [attr (str "not the one of its token " (get-in s [:applied-tokens attr]))]))
 
 (defn no-theme "A fault of the whole file, that nobody could look at whole." [file]
