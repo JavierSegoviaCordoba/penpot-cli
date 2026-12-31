@@ -15,5 +15,5 @@ export const pluginData = () => proof('the data of a plugin is written only over
   for (const was of ['one', null]) assert.match(JSON.stringify(does(screens, [data(id, 'three', was)], { code: 2 })), /has another value than the one that was read/);
   assert.deepEqual(await saved(), ['two']);
   does(screens, [data(id, null, 'two')]);
-  assert.deepEqual(await saved(), []);
+  assert.deepEqual((await layer(screens, 'Noted')).pluginData ?? {}, {}, 'nothing of the plugin is left, not even its name');
 });

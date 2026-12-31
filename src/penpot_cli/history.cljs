@@ -59,7 +59,7 @@
   "The attributes of `y` that only have noise against `x`. A place is taken whole or not at all, also when something else of the layer changed;
   what is not a place has to be the same to the last decimals: 0.30 and 0.33 are two opacities."
   [x y]
-  (let [odd   (into #{} (remove #(= (get x %) (get y %))) (disj (into (set (keys x)) (keys y)) :modified-at :id))
+  (let [odd   (into #{} (remove #(= (get x %) (get y %))) (disj (into (set (keys x)) (keys y)) :modified-at :id :plugin-data)) ; what a plugin keeps is only written on purpose
         shape (cond-> place (or (path/content? (:content x)) (path/content? (:content y))) (conj :content))
         near? (every? #(same? (get x %) (get y %) 0.05) shape)
         rest' (remove (conj (set shape) :position-data) odd)]
@@ -125,7 +125,7 @@
   0.080 is not one of 0.075."
   [delta]
   (let [far   (fn [k x y] (if (or (some #{k} place) (= k :position-data) (and (= k :content) (or (path/content? x) (path/content? y)))) 0.01 0.001))
-        quiet (fn [m] (every? (fn [[_ [a b]]] (and a b (every? (fn [k] (let [x (get a k) y (get b k)] (or (= x y) (same? x y (far k x y))))) (disj (into (set (keys a)) (keys b)) :modified-at)))) m))]
+        quiet (fn [m] (every? (fn [[_ [a b]]] (and a b (every? (fn [k] (let [x (get a k) y (get b k)] (or (= x y) (and (not= k :plugin-data) (same? x y (far k x y)))))) (disj (into (set (keys a)) (keys b)) :modified-at)))) m))]
     (and (every? #(contains? #{:pages :components} %) (keys delta))
          (every? (fn [p] (and (nil? (:page p)) (quiet (:objects p)))) (vals (:pages delta)))
          (quiet (:components delta)))))

@@ -84,4 +84,9 @@
                          (when-not (or (undefined? was) (= (not-empty (get-in saved [:plugin-data space key])) (not-empty was)))
                            (no "`" key "` has another value than the one that was read: something changed it, so read it again"))
                          (st/emit! (cond id (dp/set-plugin-data fid :shape (uuid/uuid id) (page-with (uuid/uuid id)) space key value) page (dp/set-plugin-data fid :page (uuid/uuid page) space key value)
-                                         comp (dp/set-plugin-data fid :component (uuid/uuid comp) space key value) :else (dp/set-plugin-data fid :file space key value)))))}))
+                                         comp (dp/set-plugin-data fid :component (uuid/uuid comp) space key value) :else (dp/set-plugin-data fid :file space key value)))
+                         ;; Without its last key, Penpot keeps an empty space, that in JSON hides the one whose name is written the same there, as `my-plugin` and `myPlugin`
+                         (when (and id (nil? value) (empty? (get-in (layer (uuid/uuid id)) [:plugin-data space])))
+                           (st/emit! (dwsh/update-shapes [(uuid/uuid id)]
+                                                         (fn [x] (let [kept (dissoc (:plugin-data x) space)] (if (seq kept) (assoc x :plugin-data kept) (dissoc x :plugin-data))))
+                                                         {:page-id (page-with (uuid/uuid id)) :ignore-touched true})))))}))

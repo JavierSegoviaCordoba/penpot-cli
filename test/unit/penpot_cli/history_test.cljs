@@ -51,6 +51,12 @@
     (is (not (history/nothing? (delta 0.075))))
     (is (history/nothing? (delta 0.0802)))))
 
+(deftest what-a-plugin-keeps-is-never-noise
+  (let [f (file) data (after f (set-of f :one {:plugin-data {:shared/my-plugin {"note" "one"} :shared/myPlugin {}}}))
+        cleaned (ch/process-changes data [(set-of f :one {:plugin-data {:shared/my-plugin {"note" "one"}}})] false)]
+    (is (not (history/nothing? (history/delta data cleaned))) "the empty space of a plugin that went away is a change")
+    (is (empty? (history/still data cleaned)) "and it is not put back")))
+
 (deftest a-part-is-on-the-server-or-not
   (let [f (file) data (after f (set-of f :one {:opacity 0.5}) (set-of f :two {:opacity 0.5})) delta (history/delta (:data f) data)
         half (after f (set-of f :one {:opacity 0.5})) at (fn [label] #{[(example/page-id f) (example/id label)]})]

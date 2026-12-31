@@ -6,6 +6,7 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Added
 
+- `plugin-data` with `value: null` takes the name of the plugin off the layer too, when it was its last data: in JSON it hid the data of a plugin whose name is written the same there.
 - `was` in the operation `plugin-data`: the value that was read. If somebody changed it meanwhile, nothing is written.
 - `fixes --json`: each fault has its `kind`, as `{ "type": "without-token", "property": "color" }`, so a program does not look for words in its text. See `docs/json.md`.
 - `version`: the one of the program and the one of the Penpot that it writes in. With `--json`, a program sees the format of the answers before asking for a write.
