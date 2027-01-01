@@ -42,6 +42,19 @@ pub fn move_to(objects: &mut Objects, parent_id: Uuid, shapes: &[Uuid], index: O
     }
 }
 
+/// `process-children-reordering`. The ones that are not in the list go first, and a copy does not decide its order.
+pub fn reorder(objects: &mut Objects, parent_id: Uuid, shapes: &[Uuid], allow_altering_copies: bool) {
+    let Some(parent) = objects.get(parent_id) else { return };
+    if in_copy(parent) && !allow_altering_copies {
+        return;
+    }
+    let mut children = parent.children().to_vec();
+    children.sort_by_key(|child| shapes.iter().position(|id| id == child));
+    if children != parent.children() {
+        objects.update(parent_id, |parent| set_children(parent, children));
+    }
+}
+
 /// `is-valid-move?`.
 fn can_move(objects: &Objects, id: Uuid, parent_id: Uuid, allow_altering_copies: bool) -> bool {
     let Some(shape) = objects.get(id) else { return false };

@@ -75,6 +75,16 @@ impl Action {
                 (kw::IGNORE_TOUCHED, (*ignore_touched).into()),
                 (kw::ALLOW_ALTERING_COPIES, (*allow_altering_copies).into()),
             ],
+            Self::Reorder {
+                parent_id,
+                shapes,
+                allow_altering_copies,
+            } => vec![
+                (kw::TYPE, kw::REORDER_CHILDREN.into()),
+                (kw::PARENT_ID, (*parent_id).into()),
+                (kw::SHAPES, ids(shapes)),
+                (kw::ALLOW_ALTERING_COPIES, (*allow_altering_copies).into()),
+            ],
             Self::Register { shapes } => vec![(kw::TYPE, kw::REG_OBJECTS.into()), (kw::SHAPES, ids(shapes))],
         }
     }

@@ -45,6 +45,12 @@ pub enum Action {
         ignore_touched: bool,
         allow_altering_copies: bool,
     },
+    /// `:reorder-children`
+    Reorder {
+        parent_id: Uuid,
+        shapes: Vec<Uuid>,
+        allow_altering_copies: bool,
+    },
     /// `:reg-objects`: the groups among these layers and their parents are measured again.
     Register { shapes: Vec<Uuid> },
 }

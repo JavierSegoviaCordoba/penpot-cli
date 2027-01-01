@@ -138,7 +138,7 @@ known! {
     STROKE_WIDTH_LEFT "stroke-width-left" TEXT_CASE "text-case"
 
     REDO_CHANGES "redo-changes" UNDO_CHANGES "undo-changes" PAGE_ID "page-id" OPERATIONS "operations" ATTR "attr" VAL "val" SET "set"
-    SET_TOUCHED "set-touched" IGNORE_TOUCHED "ignore-touched" IGNORE_GEOMETRY "ignore-geometry" MOD_OBJ "mod-obj" ADD_OBJ "add-obj"
+    SET_TOUCHED "set-touched" IGNORE_TOUCHED "ignore-touched" IGNORE_GEOMETRY "ignore-geometry" MOD_OBJ "mod-obj" REORDER_CHILDREN "reorder-children" AFTER_SHAPE "after-shape" ADD_OBJ "add-obj"
     DEL_OBJ "del-obj" MOV_OBJECTS "mov-objects" REG_OBJECTS "reg-objects" OBJ "obj" INDEX "index"
     ALLOW_ALTERING_COPIES "allow-altering-copies"
 

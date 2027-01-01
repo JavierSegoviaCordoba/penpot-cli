@@ -52,6 +52,11 @@ pub fn apply(objects: &mut Objects, action: &Action) -> Result<bool> {
             allow_altering_copies,
             ..
         } => moving::move_to(objects, *parent_id, shapes, *index, *allow_altering_copies),
+        Action::Reorder {
+            parent_id,
+            shapes,
+            allow_altering_copies,
+        } => moving::reorder(objects, *parent_id, shapes, *allow_altering_copies),
         Action::Register { shapes } => groups::measure(objects, shapes)?,
     }
     Ok(false)

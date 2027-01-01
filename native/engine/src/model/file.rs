@@ -203,6 +203,39 @@ impl File {
         Ok(())
     }
 
+    /// `add-component` and `mod-component` of `app.common.types.components-list`, from the change as Penpot sends it.
+    pub fn change_component(&mut self, change: &Value) -> Result<()> {
+        let id = change.get(kw::ID).as_uuid().ok_or_else(|| Refused::new("a component has no id"))?;
+        let old = self.components.get(&id).cloned().unwrap_or(Component {
+            id,
+            deleted: false,
+            main_id: None,
+            main_page: None,
+            has_objects: false,
+        });
+        let layers = objects(change)?;
+        if layers.is_some() != old.has_objects {
+            return Err(Refused::new("a component gets layers of its own, or loses them"));
+        }
+        if let Some(layers) = layers {
+            let container = ContainerId::Component(id);
+            layers
+                .ids()
+                .filter_map(|id| layers.get(id))
+                .for_each(|shape| self.copies.add(shape, container));
+            if let Some((place, _)) = self.with_objects.iter_mut().find(|(place, _)| place.id == container) {
+                place.objects = layers;
+            }
+        }
+        let new = Component {
+            main_id: change.get(kw::MAIN_INSTANCE_ID).as_uuid().or(old.main_id),
+            main_page: change.get(kw::MAIN_INSTANCE_PAGE).as_uuid().or(old.main_page),
+            ..old
+        };
+        self.components.insert(id, new);
+        Ok(())
+    }
+
     /// The `:data` of the file with the layers of some containers changed, and some components marked as modified now.
     pub fn with_objects(&self, changed: &[Container], modified: &[Uuid], now: i64) -> Value {
         let mut data = self.value.get(kw::DATA);

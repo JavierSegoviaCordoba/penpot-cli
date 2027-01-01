@@ -20,6 +20,8 @@ answer as Penpot, or the random questions of `native/random` do; **refused**, th
 | Small ones, invented | 97 | 0 | 7 |
 | A real library that takes its own update | 1 | 0 | 0 |
 | Real files that take the update of that library | 14 | 0 | 0 |
+| The syncs of one component that a page asked for while a library was edited in 7 ways | 2,524 | 0 | 0 |
+| A file that takes the update of that edited library | 1 | 0 | 0 |
 
 Of the small ones, five are refused because of a grid and two because of a boolean. No real file reaches either of them.
 

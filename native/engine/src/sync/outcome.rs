@@ -78,7 +78,7 @@ fn starts(action: &Action) -> Option<Uuid> {
         Action::Modify { id, operations } => operations.iter().any(is_synced).then_some(*id),
         Action::Add { parent_id, .. } => *parent_id,
         Action::Delete { id, .. } => Some(*id),
-        Action::Move { parent_id, .. } => Some(*parent_id),
+        Action::Move { parent_id, .. } | Action::Reorder { parent_id, .. } => Some(*parent_id),
         Action::Register { .. } => None,
     }
 }

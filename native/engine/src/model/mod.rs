@@ -5,6 +5,7 @@
 //! A file as the engine works with it: its pages and components, the layers of each one, and the changes that are made to them.
 
 mod change;
+mod change_read;
 mod change_write;
 mod copies;
 mod file;

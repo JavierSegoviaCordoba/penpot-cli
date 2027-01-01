@@ -61,10 +61,50 @@ pub fn compare<'a>(files: &Files, copies: &Objects, mains: &Objects, in_copy: &[
             first += 1;
             continue;
         }
-        steps.push(pair(main, other));
+        // Penpot asks this one the other way round, whether the copy is the main of its main. So a layer that also changes of place
+        // is taken as a swapped piece: it follows its parent, and its own attributes are not updated.
+        steps.push(match is_main_of(other, main) {
+            true => Step::Both { copy: other, main },
+            false => Step::Swapped { copy: other, main },
+        });
         steps.push(Step::Moved { copy: other, main });
         in_copy = in_copy[first..].iter().copied().filter(|copy| copy.id() != other.id()).collect();
         first = 0;
         in_main = &in_main[1..];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cljs::{Uuid, kw};
+
+    fn layer(id: u64, main: Option<u64>) -> Arc<Shape> {
+        let mut shape: Shape = [(kw::ID, Uuid::numbered(id).into())].into_iter().collect();
+        if let Some(main) = main {
+            shape.set(kw::SHAPE_REF, Uuid::numbered(main));
+        }
+        Arc::new(shape)
+    }
+
+    #[test]
+    fn a_layer_that_changes_of_place_is_taken_as_swapped() {
+        let (one, two) = (layer(1, None), layer(2, None));
+        let (copy_of_one, copy_of_two) = (layer(11, Some(1)), layer(12, Some(2)));
+        let none = Objects::default();
+        let steps = |in_copy: &[&Arc<Shape>]| -> Vec<&str> {
+            let steps = compare(&Files::default(), &none, &none, in_copy, &[&one, &two]);
+            let name = |step: &Step<'_>| match step {
+                Step::OnlyInCopy(_) => "only in the copy",
+                Step::OnlyInMain(_) => "only in the main",
+                Step::Both { .. } => "both",
+                Step::Swapped { .. } => "swapped",
+                Step::Moved { .. } => "moved",
+            };
+            steps.iter().map(name).collect()
+        };
+        assert_eq!(steps(&[&copy_of_one, &copy_of_two]), ["both", "both"]);
+        assert_eq!(steps(&[&copy_of_two, &copy_of_one]), ["swapped", "moved", "both"]);
+        assert_eq!(steps(&[&copy_of_two]), ["only in the main", "both"]);
     }
 }
