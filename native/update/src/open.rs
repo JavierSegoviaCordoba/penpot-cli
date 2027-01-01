@@ -5,6 +5,7 @@
 //! A file with one of its pages open in the renderer, as in the program of Penpot.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use penpot_checks::design::Design;
@@ -15,17 +16,29 @@ use penpot_sync_engine::value::Value;
 use rustc_hash::FxHashSet;
 
 use crate::fonts::read_font;
+use crate::guides::Guides;
 use crate::layers::Layers;
+use crate::page_data;
 
 pub struct Leaf {
     pub id: Uuid,
     pub objects: Objects,
     /// Whether the update changed it.
     pub changed: bool,
+    /// The colour that a token gives to the page, when it is another one.
+    pub background: Option<String>,
+    pub guides: Guides,
+}
+
+impl Leaf {
+    /// Whether something that is not a layer is not as it was.
+    pub fn has_new_data(&self) -> bool {
+        self.background.is_some() || self.guides.moved()
+    }
 }
 
 pub struct Open<'a> {
-    /// The file as it was after the sync, and its libraries.
+    /// The file, and its libraries. Its layers are the ones of after the sync, or later ones: see `pages`.
     pub files: Files,
     pub id: Uuid,
     /// As they are now, in the order that a person sees.
@@ -43,12 +56,15 @@ pub struct Open<'a> {
 fn leaves(file: &File) -> Result<Vec<Leaf>> {
     let order = file.data(Keyword::new("pages"));
     let ids = order.items().unwrap_or_default().iter().filter_map(Value::as_uuid);
+    let data = file.value.get(kw::DATA);
     let pages = ids.map(|id| {
         let page = file.page(id).context("a page of the list is not in the file")?;
         Ok(Leaf {
             id,
             objects: page.objects.clone(),
             changed: false,
+            background: None,
+            guides: Guides::of(&page_data::page_of(&data, id))?,
         })
     });
     pages.collect()
@@ -94,6 +110,15 @@ impl<'a> Open<'a> {
         Ok(())
     }
 
+    /// Forgets how the layers of the open page were right after the sync. Nobody asks for it, and in a big file it is a lot of memory.
+    pub fn keep_only_now(&mut self) {
+        let Leaf { id, objects, .. } = &mut self.pages[self.page];
+        if let Some(file) = self.files.get_mut(&self.id).and_then(Arc::get_mut) {
+            objects.settle();
+            file.put_layers(*id, objects.clone());
+        }
+    }
+
     /// The file with its pages as they are now, to look at it.
     pub fn design(&self) -> Result<Design<'_>> {
         let design = Design::new(&self.files, self.id)?;
@@ -102,11 +127,14 @@ impl<'a> Open<'a> {
 
     /// The layers of a page, and the renderer.
     pub fn split(&mut self, page: usize) -> (&mut Stage<'a>, Layers<'_>) {
-        let Leaf { objects, changed, .. } = &mut self.pages[page];
+        let Leaf {
+            objects, changed, guides, ..
+        } = &mut self.pages[page];
         let layers = Layers {
             objects,
             texts: &mut self.texts,
             changed,
+            guides,
         };
         (&mut self.stage, layers)
     }
@@ -121,7 +149,13 @@ impl<'a> Open<'a> {
             id: ContainerId::Page(page.id),
             objects: page.objects.clone(),
         });
-        self.file().with_objects(&changed.collect::<Vec<_>>(), &[], 0)
+        let mut data = self.file().with_objects(&changed.collect::<Vec<_>>(), &[], 0);
+        for page in &self.pages {
+            if page.has_new_data() {
+                page_data::put(&mut data, page);
+            }
+        }
+        data
     }
 
     /// The whole file as it is now.
@@ -129,7 +163,7 @@ impl<'a> Open<'a> {
         let Value::Map(mut value) = self.file().value.clone() else {
             anyhow::bail!("the file is not a map");
         };
-        std::sync::Arc::make_mut(&mut value).set(kw::DATA, self.data());
+        Arc::make_mut(&mut value).set(kw::DATA, self.data());
         Ok(Value::Map(value))
     }
 }

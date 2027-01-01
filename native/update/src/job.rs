@@ -13,7 +13,11 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Job {
-    pub library: PathBuf,
+    /// Only for a file that uses none, or whose tokens are its own.
+    pub library: Option<PathBuf>,
+    /// Without it the library is not taken again: the file only gets the values that its tokens have now.
+    #[serde(default = "yes")]
+    pub sync: bool,
     /// The library before its own changes, when it has any.
     pub library_before: Option<PathBuf>,
     #[serde(default)]
@@ -56,6 +60,10 @@ pub struct Wanted {
     pub changes: Option<PathBuf>,
 }
 
+fn yes() -> bool {
+    true
+}
+
 fn one() -> usize {
     1
 }
@@ -71,9 +79,10 @@ impl Job {
         let mut job: Self = serde_json::from_str(written).context("reading the job")?;
         job.folder = folder.to_owned();
         let whole = |path: &mut PathBuf| *path = folder.join(&*path);
-        [&mut job.library, &mut job.fonts, &mut job.renderer].into_iter().for_each(whole);
-        job.library_before
+        [&mut job.fonts, &mut job.renderer].into_iter().for_each(whole);
+        job.library
             .iter_mut()
+            .chain(&mut job.library_before)
             .chain(&mut job.verify)
             .chain(&mut job.answer)
             .for_each(whole);

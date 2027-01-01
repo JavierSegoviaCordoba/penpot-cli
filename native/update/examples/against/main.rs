@@ -11,6 +11,7 @@
 mod differences;
 mod record;
 mod reports;
+mod rest;
 mod theirs;
 mod timers;
 
@@ -38,7 +39,7 @@ fn read(path: &Path, pool: &mut Pool) -> Result<Value> {
 fn main() -> Result<()> {
     use_numbered_ids();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let [before, library, run, renderer, rest @ ..] = &arguments[..] else {
+    let [before, library, run, renderer, options @ ..] = &arguments[..] else {
         anyhow::bail!("say the file, the library, the folder of the run and the one of the renderer");
     };
     let (run, renderer) = (Path::new(run), Path::new(renderer));
@@ -46,7 +47,7 @@ fn main() -> Result<()> {
     let file = File::new(read(Path::new(before), &mut pool)?)?;
     let library = File::new(read(Path::new(library), &mut pool)?)?;
     let (id, library_id) = (file.id, library.id);
-    let follow = rest.iter().any(|one| one == "theirs");
+    let follow = options.iter().any(|one| one == "theirs");
     let mut theirs = theirs::Theirs::new(file.clone(), record::Record::read(run)?, follow);
     let files: Files = [file, library].into_iter().map(|file| (file.id, Arc::new(file))).collect();
 
@@ -56,6 +57,7 @@ fn main() -> Result<()> {
     let fonts = run.join("assets");
     let mut open = Open::new(files.clone(), id, Stage::new(&code, &catalog)?, &fonts)?;
     let mut clock = Clock::default();
-    update(&mut open, &files, library_id, &known, &mut clock, &mut theirs)?;
+    update(&mut open, &files, Some(library_id), &known, &mut clock, &mut theirs)?;
+    rest::compare(&open, run)?;
     reports::compare(&open, run)
 }

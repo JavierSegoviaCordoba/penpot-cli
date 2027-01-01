@@ -13,7 +13,6 @@ use penpot_tokens::fonts::Fonts;
 use penpot_tokens::write::{Active, write};
 
 use crate::open::Open;
-use crate::stopped::Stopped;
 
 /// What the page lays out after the tokens, in the open page only, whatever the page that it comes from.
 #[derive(Default)]
@@ -36,10 +35,10 @@ impl Open<'_> {
         for place in std::iter::once(self.page).chain(others) {
             let page = &mut self.pages[place];
             let written = write(&active, page.id, &current, &mut page.objects)?;
-            if written.background.is_some() {
-                return Err(Stopped::unsupported("a token gives its colour to a page"));
-            }
-            page.changed |= !written.changed.is_empty();
+            // One that was given before stays: the page is read with it.
+            page.background = written.background.or(page.background.take());
+            page.guides.put(&written.guides);
+            page.changed |= !written.changed.is_empty() || page.has_new_data();
             if place == self.page {
                 let is_text = |id: &Uuid| {
                     let layer = page.objects.get(*id);

@@ -14,16 +14,19 @@ use penpot_sync_engine::model::{Action, Change, ContainerId, Files, Objects, Ope
 use penpot_sync_engine::value::{Shape, Value};
 
 use crate::open::Open;
+use crate::page_data;
 
 impl Open<'_> {
     /// From the file that was read to this one, as Penpot says them.
     pub fn changes(&self, before: &Files) -> Result<Value> {
         let before = before.get(&self.id).context("the file of before is not there")?;
+        let data = self.file().value.get(kw::DATA);
         let mut all = Vec::new();
         for page in self.pages.iter().filter(|page| page.changed) {
             let old = before.page(page.id).context("a page is new")?;
             let container = ContainerId::Page(page.id);
             let actions = actions(&old.objects, &page.objects)?;
+            all.extend(page_data::changes(&page_data::page_of(&data, page.id), page));
             all.extend(actions.into_iter().map(|action| Change { container, action }.to_value()));
         }
         Ok(Value::vector(all))

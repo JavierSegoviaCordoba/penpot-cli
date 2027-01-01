@@ -26,7 +26,7 @@ use crate::{Alone, Open, guarded, update};
 
 pub struct Shared {
     job: Job,
-    library: Arc<File>,
+    library: Option<Arc<File>>,
     library_before: Option<File>,
     catalog: Catalog,
     known: Fonts,
@@ -45,16 +45,16 @@ pub struct Done {
 impl Shared {
     pub fn new(job: Job, clock: &mut Clock) -> Result<Self> {
         let (library, library_before) = clock.time("reading the library", || {
-            let mut before = job.library_before.as_deref();
-            if before.map(|before| same_bytes(before, &job.library)).transpose()? == Some(true) {
+            let (now, mut before) = (job.library.as_deref(), job.library_before.as_deref());
+            if now.zip(before).map(|(now, before)| same_bytes(now, before)).transpose()? == Some(true) {
                 // The library did not change, and the one of now says the same.
                 before = None;
             }
             std::thread::scope(|scope| {
                 let before = before.map(|path| scope.spawn(|| read(path, &mut Pool::default())));
-                let library = read(&job.library, &mut Pool::default())?;
+                let library = now.map(|path| read(path, &mut Pool::default())).transpose()?;
                 let before = before.map(|before| before.join().expect("reading the library of before"));
-                anyhow::Ok((Arc::new(library), before.transpose()?))
+                anyhow::Ok((library.map(Arc::new), before.transpose()?))
             })
         })?;
         clock.time("starting", || {
@@ -89,8 +89,10 @@ impl Shared {
     pub fn update(&self, wanted: &Wanted) -> Result<Done> {
         let mut clock = Clock::default();
         let file = clock.time("reading the file", || read(&wanted.file, &mut Pool::default()))?;
-        let (id, library) = (file.id, self.library.id);
-        let files: Files = [(library, self.library.clone()), (id, Arc::new(file))].into_iter().collect();
+        let id = file.id;
+        let mut files: Files = self.library.iter().map(|library| (library.id, library.clone())).collect();
+        files.insert(id, Arc::new(file));
+        let library = self.library.as_ref().filter(|_| self.job.sync).map(|library| library.id);
 
         check(&files[&id], &files)?;
         let mut open = clock.time("starting the renderer", || {

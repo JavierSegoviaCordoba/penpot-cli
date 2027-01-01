@@ -4,6 +4,8 @@
 
 //! The layers of a page while they change, with the texts whose lines are not written yet. Nothing here says that a layer was touched.
 
+use std::sync::Arc;
+
 use anyhow::Result;
 use penpot_renderer::page::Page;
 use penpot_sync_engine::apply::resize_parents;
@@ -13,12 +15,15 @@ use penpot_sync_engine::model::Objects;
 use penpot_sync_engine::value::{Matrix, Shape};
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::guides::Guides;
+
 pub struct Layers<'a> {
     pub objects: &'a mut Objects,
     /// The texts that changed and whose lines have to be measured.
     pub texts: &'a mut FxHashSet<Uuid>,
     /// Whether something changed.
     pub changed: &'a mut bool,
+    pub guides: &'a mut Guides,
 }
 
 impl Layers<'_> {
@@ -69,11 +74,59 @@ impl Page for Layers<'_> {
 
     fn transform(&mut self, asked: &[Uuid], moved: &[(Uuid, Matrix)]) -> Result<()> {
         let ids: Vec<Uuid> = asked.iter().copied().chain(moved.iter().map(|(id, _)| *id)).collect();
-        self.move_each(moved.iter().copied(), &ids)
+        let boards: Vec<Arc<Shape>> = match self.guides.is_empty() {
+            true => Vec::new(),
+            false => moved.iter().filter_map(|(id, _)| self.objects.get(*id).cloned()).collect(),
+        };
+        self.move_each(moved.iter().copied(), &ids)?;
+        for before in boards {
+            if let Some(after) = self.objects.get(before.id()) {
+                self.guides.follow(&before, after);
+            }
+        }
+        *self.changed |= self.guides.moved();
+        Ok(())
     }
 
     fn replace(&mut self, layers: Vec<Shape>) -> Result<()> {
         layers.into_iter().for_each(|layer| self.put(layer));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use penpot_sync_engine::cljs::Keyword;
+    use penpot_sync_engine::transit;
+    use penpot_sync_engine::value::{Point, Pool, Value};
+
+    use super::*;
+
+    const PAGE: &str = r#"["^ ","~:guides",["^ ","~u00000000-0000-0000-0000-000000000003",["^ ","~:id","~u00000000-0000-0000-0000-000000000003",
+        "~:axis","~:y","~:position",30,"~:frame-id","~u00000000-0000-0000-0000-000000000001"]],"~:board",["~#shape",["^ ",
+        "~:id","~u00000000-0000-0000-0000-000000000001","~:type","~:frame","~:x",0,"~:y",20,"~:width",10,"~:height",10,
+        "~:selrect",["~#rect",["^ ","~:x",0,"~:y",20,"~:width",10,"~:height",10,"~:x1",0,"~:y1",20,"~:x2",10,"~:y2",30]],
+        "~:points",[["~#point",["^ ","~:x",0,"~:y",20]],["~#point",["^ ","~:x",10,"~:y",20]],["~#point",["^ ","~:x",10,"~:y",30]],
+        ["~#point",["^ ","~:x",0,"~:y",30]]]]]]"#;
+
+    #[test]
+    fn what_the_layout_moves_takes_its_guides_with_it() {
+        let page = transit::read(PAGE, &mut Pool::default()).unwrap();
+        let Value::Shape(board) = page.get(Keyword::new("board")) else {
+            panic!("a board")
+        };
+        let (mut objects, mut guides, id) = (Objects::default(), Guides::of(&page).unwrap(), board.id());
+        objects.set(id, board);
+        let (mut texts, mut changed) = (FxHashSet::default(), false);
+        let mut layers = Layers {
+            objects: &mut objects,
+            texts: &mut texts,
+            changed: &mut changed,
+            guides: &mut guides,
+        };
+        layers.transform(&[id], &[(id, Matrix::translation(Point::new(3.0, 7.0)))]).unwrap();
+        let now = guides.now(&page);
+        assert_eq!(now[0].1.get(Keyword::new("position")).as_number(), Some(37.0));
+        assert!(changed);
     }
 }

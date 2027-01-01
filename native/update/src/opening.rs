@@ -20,6 +20,7 @@ impl Open<'_> {
     pub fn go_to(&mut self, page: usize) -> Result<()> {
         if self.page != page {
             self.write_positions()?;
+            self.keep_only_now();
             self.page = page;
             self.show()?;
         }
