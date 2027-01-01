@@ -1,0 +1,77 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! Does the operations of a job while it looks at what the page of Penpot did in the same one, commit by commit, and says the first differences of each one.
+//!
+//! against <file before> <folder of the run> <build/native/renderer> <first step> <last step>
+
+#[path = "../../../update/examples/against/differences.rs"]
+mod differences;
+mod record;
+mod theirs;
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+
+use anyhow::{Context, Result};
+use penpot_edits::{Session, operation::Operation};
+use penpot_renderer::fonts::Catalog;
+use penpot_renderer::module::Code;
+use penpot_renderer::page::Stage;
+use penpot_sync_engine::model::{File, Files};
+use penpot_sync_engine::value::Pool;
+use penpot_update::Open;
+use penpot_update::disk::read;
+use penpot_update::fonts::known_fonts;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Task {
+    steps: Vec<Step>,
+}
+
+#[derive(Deserialize)]
+struct Step {
+    ops: Vec<serde_json::Value>,
+}
+
+fn main() -> Result<()> {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let [before, run, renderer, first, last] = &arguments[..] else {
+        anyhow::bail!("say the file, the folder of the run, the one of the renderer, and the first and the last step");
+    };
+    let (run, renderer) = (Path::new(run), Path::new(renderer));
+    let (first, last): (usize, usize) = (first.parse()?, last.parse()?);
+    let mut pool = Pool::default();
+    let mut file: File = read(Path::new(before), &mut pool)?;
+    let mut record = record::Record::read(run, &mut pool)?;
+    record.skip(first, &mut file)?;
+    let id = file.id;
+    let theirs = theirs::Theirs::new(file.clone(), record);
+    let files: Files = [(id, Arc::new(file))].into_iter().collect();
+
+    let google = std::fs::read_to_string(renderer.join("google-fonts.json"))?;
+    let catalog = Catalog::read(&google, &[])?;
+    let code = Code::open(renderer, &renderer.join("compiled"))?;
+    let known = known_fonts(&google)?;
+    let stage = Stage::new(&code, &catalog)?;
+    let fonts = run.join("assets");
+    let mut open = Open::new(files, id, stage, &fonts)?;
+    open.show()?;
+
+    let task: Task = serde_json::from_str(&std::fs::read_to_string(run.join("task.json"))?)?;
+    let mut session = Session::new(open, &known, theirs);
+    for (number, step) in task.steps.into_iter().enumerate().take(last + 1).skip(first) {
+        let start = Instant::now();
+        for operation in step.ops {
+            let operation: Operation = serde_json::from_value(operation)?;
+            session.run(&operation).with_context(|| format!("step {number}"))?;
+        }
+        session.end()?;
+        println!("== step {number}: {:.1} s with the comparison", start.elapsed().as_secs_f64());
+        session.watch().end(number);
+    }
+    Ok(())
+}

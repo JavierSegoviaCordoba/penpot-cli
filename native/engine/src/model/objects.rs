@@ -104,6 +104,12 @@ impl Objects {
         self.clone()
     }
 
+    /// The ids of the layers that were written since the last time it was settled, also when they are as they were.
+    pub fn unsettled(&self) -> impl Iterator<Item = Uuid> + '_ {
+        let before = self.before.keys().filter(|id| !self.recent.contains_key(id));
+        before.chain(self.recent.keys()).copied()
+    }
+
     /// Makes what changed a part of the file, so that what is worked out from here on does not pay for it. It is called after each change.
     pub fn settle(&mut self) {
         let before = std::mem::take(&mut self.before);

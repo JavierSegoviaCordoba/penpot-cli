@@ -165,6 +165,13 @@ impl File {
         self.copies.get(component, container)
     }
 
+    /// Puts the layers of a page as they are after something that adds no copy and takes none away.
+    pub fn put_layers(&mut self, page: Uuid, objects: Objects) {
+        if let Some(at) = self.pages_by_id.get(&page) {
+            self.pages[*at].objects = objects;
+        }
+    }
+
     /// Changes the layers of the file. When something cannot be done, nothing is.
     pub fn apply(&mut self, changes: &[Change]) -> Result<()> {
         let mut changed: Vec<Container> = Vec::new();
