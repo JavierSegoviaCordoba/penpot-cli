@@ -16,6 +16,7 @@ mod guarded;
 mod guides;
 pub mod job;
 pub mod layers;
+pub mod libraries;
 mod near;
 mod needs;
 pub mod open;

@@ -15,13 +15,18 @@ use crate::team_fonts::TeamFont;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Job {
-    /// Only for a file that uses none, or whose tokens are its own.
-    pub library: Option<PathBuf>,
-    /// Without it the library is not taken again: the file only gets the values that its tokens have now.
+    /// The ones that the files take, in order. None for a file that uses none, or whose tokens are its own.
+    #[serde(default)]
+    pub libraries: Vec<Library>,
+    /// The other ones that the files or these libraries use. They are only read.
+    #[serde(default)]
+    pub others: Vec<PathBuf>,
+    /// The same as only one in `libraries`, with the next one.
+    library: Option<PathBuf>,
+    library_before: Option<PathBuf>,
+    /// Without it the libraries are not taken again: the file only gets the values that its tokens have now.
     #[serde(default = "yes")]
     pub sync: bool,
-    /// The library before its own changes, when it has any.
-    pub library_before: Option<PathBuf>,
     #[serde(default)]
     pub files: Vec<Wanted>,
     /// More files come while these are done, as `queue` reads them, and each one is answered when it ends.
@@ -49,6 +54,14 @@ pub struct Job {
     /// Where the file of the job is.
     #[serde(skip)]
     folder: PathBuf,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Library {
+    pub library: PathBuf,
+    /// The library before its own changes, when it has any.
+    pub library_before: Option<PathBuf>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -84,12 +97,15 @@ impl Job {
         job.folder = folder.to_owned();
         let whole = |path: &mut PathBuf| *path = folder.join(&*path);
         [&mut job.fonts, &mut job.renderer].into_iter().for_each(whole);
-        job.library
-            .iter_mut()
-            .chain(&mut job.library_before)
-            .chain(&mut job.verify)
-            .chain(&mut job.answer)
-            .for_each(whole);
+        if let Some(library) = job.library.take() {
+            anyhow::ensure!(job.libraries.is_empty(), "a job has \"library\" or \"libraries\", and not both");
+            let library_before = job.library_before.take();
+            job.libraries.push(Library { library, library_before });
+        }
+        for one in &mut job.libraries {
+            [&mut one.library].into_iter().chain(&mut one.library_before).for_each(whole);
+        }
+        job.others.iter_mut().chain(&mut job.verify).chain(&mut job.answer).for_each(whole);
         job.files.iter_mut().for_each(|wanted| wanted.place(folder));
         anyhow::ensure!(
             !job.more || job.answer.is_none(),

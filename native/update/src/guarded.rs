@@ -12,12 +12,12 @@ use penpot_sync_engine::model::{File, Files};
 use crate::open::Open;
 use crate::stopped::{Kind, Stopped};
 
-/// `library_before`: the library before its own changes, when it had any, to know which sizes come from them.
-pub fn guarded(open: &Open, before: &Files, library_before: Option<&File>, allow: &Allow) -> Result<()> {
+/// `libraries_before`: the ones that had changes of their own, before them, to know which sizes come from them.
+pub fn guarded(open: &Open, before: &Files, libraries_before: &[File], allow: &Allow) -> Result<()> {
     let mut now = before.clone();
     now.insert(open.id, File::new(open.value()?)?.into());
     let mut sizes = Reading::new(&now);
-    library_before.into_iter().for_each(|library| sizes.add(library));
+    libraries_before.iter().for_each(|library| sizes.add(library));
     sizes.add(&before[&open.id]);
     let found = problems(&Write {
         before: &Design::new(before, open.id)?,

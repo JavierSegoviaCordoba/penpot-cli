@@ -56,8 +56,10 @@ fn main() -> Result<()> {
     let known = known_fonts(&std::fs::read_to_string(renderer.join("google-fonts.json"))?)?;
     let fonts = run.join("assets");
     let mut open = Open::new(files.clone(), id, Stage::new(&code, &catalog)?, &fonts)?;
+    let only_tokens = options.iter().any(|one| one == "tokens");
+    let taken: Vec<_> = (!only_tokens).then_some(library_id).into_iter().collect();
     let mut clock = Clock::default();
-    update(&mut open, Some(library_id), &known, &mut clock, &mut theirs)?;
+    update(&mut open, &taken, &known, &mut clock, &mut theirs)?;
     rest::compare(&open, run)?;
     reports::compare(&open, run)
 }

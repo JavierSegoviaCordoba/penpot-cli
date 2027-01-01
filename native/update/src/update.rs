@@ -50,16 +50,24 @@ pub struct Alone;
 
 impl Watch for Alone {}
 
-/// `library`: the one that is taken; without it, the file only gets the values of its tokens.
-pub fn update(open: &mut Open, library: Option<Uuid>, fonts: &Fonts, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
+/// `libraries`: the ones that are taken, in order; without any, the file only gets the values of its tokens.
+pub fn update(open: &mut Open, libraries: &[Uuid], fonts: &Fonts, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
     clock.time("opening pages", || open.show())?;
     open.take_opened();
     let opened = open.files.clone();
     let before = Design::new(&opened, open.id)?;
     watch.after(Step::Opened, open)?;
 
-    if let Some(library) = library {
-        take(open, &before, library, clock, watch)?;
+    for (place, library) in libraries.iter().enumerate() {
+        if place > 0 {
+            // It finds the file as the one before leaves it.
+            open.take_opened();
+        }
+        take(open, *library, clock, watch)?;
+    }
+    if !libraries.is_empty() {
+        clock.time("swapped pieces in their place", || open.put_swapped_in_place(&before))?;
+        watch.after(Step::Swapped, open)?;
     }
     let asked = clock.time("tokens", || open.write_tokens(fonts))?;
     watch.after(Step::Tokens, open)?;
@@ -89,7 +97,7 @@ pub fn update(open: &mut Open, library: Option<Uuid>, fonts: &Fonts, clock: &mut
 }
 
 /// The sync of a library, with what it moves.
-fn take(open: &mut Open, before: &Design, library: Uuid, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
+fn take(open: &mut Open, library: Uuid, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
     let changes = clock.time("sync: what has to change", || open.changes_of(library))?;
     let changes = watch.changes(changes)?;
     let synced = clock.time("sync: changing the file", || open.take(&changes))?;
@@ -98,10 +106,7 @@ fn take(open: &mut Open, before: &Design, library: Uuid, clock: &mut Clock, watc
         open.lay_out_synced(synced)?;
         open.write_positions()
     })?;
-    watch.after(Step::LaidOut, open)?;
-
-    clock.time("swapped pieces in their place", || open.put_swapped_in_place(before))?;
-    watch.after(Step::Swapped, open)
+    watch.after(Step::LaidOut, open)
 }
 
 /// A text of a copy whose alignment a person chose, and that the sync took away.

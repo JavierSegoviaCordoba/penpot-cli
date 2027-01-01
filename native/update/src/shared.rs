@@ -12,22 +12,21 @@ use penpot_checks::verify::Report;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
-use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::value::Pool;
 use penpot_tokens::fonts::Fonts;
 
 use crate::clock::Clock;
-use crate::disk::{read, same_bytes, write};
+use crate::disk::{read, write};
 use crate::faults::Verify;
 use crate::fonts::known_fonts;
 use crate::job::{Job, Wanted};
+use crate::libraries::Libraries;
 use crate::needs::check;
 use crate::{Alone, Open, guarded, own_components, team_fonts, unknown_fonts, update};
 
 pub struct Shared {
     job: Job,
-    library: Option<Arc<File>>,
-    library_before: Option<File>,
+    libraries: Libraries,
     catalog: Catalog,
     known: Fonts,
     code: Code,
@@ -44,19 +43,7 @@ pub struct Done {
 
 impl Shared {
     pub fn new(job: Job, clock: &mut Clock) -> Result<Self> {
-        let (library, library_before) = clock.time("reading the library", || {
-            let (now, mut before) = (job.library.as_deref(), job.library_before.as_deref());
-            if now.zip(before).map(|(now, before)| same_bytes(now, before)).transpose()? == Some(true) {
-                // The library did not change, and the one of now says the same.
-                before = None;
-            }
-            std::thread::scope(|scope| {
-                let before = before.map(|path| scope.spawn(|| read(path, &mut Pool::default())));
-                let library = now.map(|path| read(path, &mut Pool::default())).transpose()?;
-                let before = before.map(|before| before.join().expect("reading the library of before"));
-                anyhow::Ok((library.map(Arc::new), before.transpose()?))
-            })
-        })?;
+        let libraries = clock.time("reading the library", || Libraries::read(&job))?;
         clock.time("starting", || {
             let google = std::fs::read_to_string(job.renderer.join("google-fonts.json"))?;
             let verify = job.verify.as_deref().map(|path| {
@@ -73,8 +60,7 @@ impl Shared {
             let mut known = known_fonts(&google)?;
             known.0.extend(team_fonts::known(team));
             Ok(Self {
-                library,
-                library_before,
+                libraries,
                 catalog: Catalog::read(&google, &team_fonts::custom(team)?)?,
                 known,
                 code: Code::open(&job.renderer, &job.renderer.join("compiled"))?,
@@ -93,16 +79,15 @@ impl Shared {
         let mut clock = Clock::default();
         let file = clock.time("reading the file", || read(&wanted.file, &mut Pool::default()))?;
         let id = file.id;
-        let mut files: Files = self.library.iter().map(|library| (library.id, library.clone())).collect();
+        let mut files = self.libraries.files.clone();
         files.insert(id, Arc::new(file));
-        let library = self.library.as_ref().filter(|_| self.job.sync).map(|library| library.id);
 
         check(&files[&id], &files)?;
         let mut open = clock.time("starting the renderer", || {
             Open::new(files.clone(), id, Stage::new(&self.code, &self.catalog)?, &self.job.fonts)
         })?;
-        update(&mut open, library, &self.known, &mut clock, &mut Alone)?;
-        clock.time("guard", || guarded(&open, &files, self.library_before.as_ref(), &self.allow))?;
+        update(&mut open, &self.libraries.taken, &self.known, &mut clock, &mut Alone)?;
+        clock.time("guard", || guarded(&open, &files, &self.libraries.before, &self.allow))?;
         let verify = self.verify.as_ref();
         let report = clock.time("faults at the end", || verify.map(|verify| open.faults(verify)).transpose())?;
         let given_back = if self.job.still {
