@@ -21,7 +21,7 @@ mod same;
 mod text;
 mod tokens;
 
-pub use outcome::{Outcome, outcome};
+pub use outcome::{Outcome, frames, outcome};
 
 use std::collections::VecDeque;
 

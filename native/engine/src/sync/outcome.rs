@@ -57,7 +57,7 @@ fn modified(container: &Container, id: Uuid) -> Option<Uuid> {
 }
 
 /// `frames-changed` of each change, over the file as it was.
-fn frames(file: &File, changes: &[Change]) -> Vec<(Uuid, Uuid)> {
+pub fn frames(file: &File, changes: &[Change]) -> Vec<(Uuid, Uuid)> {
     let mut seen = rustc_hash::FxHashSet::default();
     let mut frames = Vec::new();
     for change in changes {
