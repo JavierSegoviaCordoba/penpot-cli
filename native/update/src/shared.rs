@@ -17,7 +17,7 @@ use penpot_sync_engine::value::Pool;
 use penpot_tokens::fonts::Fonts;
 
 use crate::clock::Clock;
-use crate::disk::{read, write};
+use crate::disk::{read, same_bytes, write};
 use crate::faults::Verify;
 use crate::fonts::known_fonts;
 use crate::job::{Job, Wanted};
@@ -45,10 +45,17 @@ pub struct Done {
 impl Shared {
     pub fn new(job: Job, clock: &mut Clock) -> Result<Self> {
         let (library, library_before) = clock.time("reading the library", || {
-            let mut pool = Pool::default();
-            let before = job.library_before.as_deref();
-            let before = before.map(|path| read(path, &mut pool)).transpose()?;
-            anyhow::Ok((Arc::new(read(&job.library, &mut pool)?), before))
+            let mut before = job.library_before.as_deref();
+            if before.map(|before| same_bytes(before, &job.library)).transpose()? == Some(true) {
+                // The library did not change, and the one of now says the same.
+                before = None;
+            }
+            std::thread::scope(|scope| {
+                let before = before.map(|path| scope.spawn(|| read(path, &mut Pool::default())));
+                let library = read(&job.library, &mut Pool::default())?;
+                let before = before.map(|before| before.join().expect("reading the library of before"));
+                anyhow::Ok((Arc::new(library), before.transpose()?))
+            })
         })?;
         clock.time("starting", || {
             let google = std::fs::read_to_string(job.renderer.join("google-fonts.json"))?;
