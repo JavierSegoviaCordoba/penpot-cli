@@ -36,9 +36,10 @@ pub fn lay_out_page(stage: &mut Stage, page: &mut impl Page) -> Result<()> {
         let texts = texts(page.objects(), &ids);
         let widths: Vec<(Uuid, f64)> = growing_down(page.objects(), &texts).collect();
         clean_hairs(stage, page, &widths)?;
-        resize_texts(stage, page, &texts)?;
         let boards: Vec<Uuid> = ids.into_iter().filter(|id| has_layout(page.objects(), *id)).collect();
+        // The program asks for the texts first, but the page waits a moment for each of them, and the boards go before.
         lay_out_boards(stage, page, &boards)?;
+        resize_texts(stage, page, &texts)?;
 
         let objects = page.objects();
         let other = |(id, before): &(Uuid, f64)| (before - width(objects, *id)).abs() > OTHER_WIDTH;

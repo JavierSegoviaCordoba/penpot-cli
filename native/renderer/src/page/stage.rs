@@ -10,7 +10,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::model::Objects;
-use penpot_sync_engine::value::{Matrix, Shape};
+use penpot_sync_engine::value::{Matrix, Shape, ordered};
 
 use super::bytes::{Bytes, read_f32, read_id, word_numbers};
 use super::order::in_tree_order;
@@ -22,6 +22,8 @@ use crate::renderer::Renderer;
 /// As many as the program in ClojureScript gives at once.
 const AT_ONCE: usize = 500;
 const MOVED_SIZE: usize = 40;
+/// A map with no more than these is walked as it was written.
+const SMALL_MAP: usize = 8;
 
 pub struct Stage<'a> {
     renderer: Renderer,
@@ -139,7 +141,7 @@ impl<'a> Stage<'a> {
         if asked.is_empty() {
             return Ok(Vec::new());
         }
-        self.in_order(&mut asked, |(id, _)| *id);
+        in_order_of_map(&mut asked);
         let mut entries = Bytes::default();
         for (id, ask) in asked {
             let (matrix, is_child) = match ask {
@@ -167,6 +169,14 @@ impl<'a> Stage<'a> {
 
     pub fn renderer(&mut self) -> &mut Renderer {
         &mut self.renderer
+    }
+}
+
+/// The last decimals of a layout depend on what it is asked first. Penpot asks in the order of a map of ClojureScript, and so it is done here.
+fn in_order_of_map(asked: &mut Vec<(Uuid, Ask)>) {
+    let sorted = ordered(asked.iter().copied(), asked.len() > SMALL_MAP, |(id, _)| Some(id.hash_code()));
+    if let Some(sorted) = sorted {
+        *asked = sorted;
     }
 }
 
