@@ -43,7 +43,7 @@ pub fn measured(objects: &Objects, group: &Shape) -> Result<Option<Shape>> {
     let children: Vec<_> = group.children().iter().filter_map(|child| objects.get(*child).cloned()).collect();
     let mut measured = group.clone();
     if is_kind(group, kw::BOOL) {
-        boolean::draw(&mut measured, &children)?;
+        boolean::draw(&mut measured, objects)?;
     } else if group.has(kw::MASKED_GROUP) {
         let mask = group.children().first().and_then(|first| objects.get(*first));
         let mask = mask.ok_or_else(|| Refused::new("the first layer of a mask is not in the page"))?;

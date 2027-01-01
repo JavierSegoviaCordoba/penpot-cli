@@ -6,6 +6,7 @@
 
 mod bounds;
 mod constraints;
+mod cube_root;
 mod group;
 mod matrix;
 mod modifiers;
@@ -17,14 +18,17 @@ mod points;
 mod rect;
 mod transform;
 mod tree;
+mod trigonometry;
 
 pub use bounds::{Bounds, axis_aligned, bounds_of, height, in_parent, transform_bounds, width};
 pub use constraints::{child_modifiers, constraint_or_default};
+pub use cube_root::cube_root;
 pub use group::{update_group, update_mask};
 pub use modifiers::{Modifiers, Resize};
-pub use moving::move_shape;
-pub use path::{content_close, move_content};
+pub use moving::{move_shape, set_points};
+pub use path::{content_close, move_content, path_numbers, path_segment, transform_content};
 pub use point::intersect;
-pub use points::points_center;
+pub use points::{points_center, transform_points};
 pub use transform::{apply_transform, apply_transform_rotating, selrect_of, transform_of};
 pub use tree::{Tree, add_modifiers, follow_tree, set_children_modifiers};
+pub use trigonometry::{direction, radians, sine_cosine};

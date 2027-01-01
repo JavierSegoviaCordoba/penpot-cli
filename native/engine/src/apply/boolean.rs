@@ -4,11 +4,13 @@
 
 //! The outline of a boolean, drawn again from the layers inside of it: `update-bool-shape`.
 
-use std::sync::Arc;
-
-use crate::refused::{Refused, Result};
+use crate::boolean::lines;
+use crate::model::Objects;
+use crate::path::measure;
+use crate::refused::Result;
 use crate::value::Shape;
 
-pub fn draw(_boolean: &mut Shape, _children: &[Arc<Shape>]) -> Result<()> {
-    Err(Refused::new("a boolean has to be drawn again because something inside changed"))
+pub fn draw(boolean: &mut Shape, objects: &Objects) -> Result<()> {
+    let content = lines(boolean, objects)?;
+    measure(boolean, content)
 }

@@ -6,6 +6,7 @@
 //! It ends with an error if one is different.
 
 mod assets;
+mod boolean;
 mod counts;
 mod geometry;
 mod same;
@@ -26,7 +27,8 @@ type Answer = Option<Result<Value>>;
 fn ask(function: &str, args: &[Value]) -> Result<Value> {
     let answer = texts::ask(function, args)
         .or_else(|| assets::ask(function, args))
-        .or_else(|| geometry::ask(function, args));
+        .or_else(|| geometry::ask(function, args))
+        .or_else(|| boolean::ask(function, args));
     answer.unwrap_or_else(|| panic!("nobody answers to {function}"))
 }
 
@@ -54,6 +56,7 @@ fn compare(asked: &str, answer: &str) -> (String, Kind, String) {
 }
 
 fn main() -> ExitCode {
+    boolean::start();
     let mut counts = Counts::default();
     for path in std::env::args().skip(1) {
         let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));

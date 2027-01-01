@@ -4,7 +4,7 @@
 
 //! `app.common.geom.rect`.
 
-use super::number::{max, min};
+use super::number::{almost_zero, max, min};
 use crate::value::{Point, Rect};
 
 impl Rect {
@@ -61,6 +61,16 @@ impl Rect {
             Point::new(x + width, y + height),
             Point::new(x, y + height),
         ]
+    }
+
+    /// `contains-point?`.
+    pub fn has(&self, point: Point) -> bool {
+        let same = |a: f64, b: f64| almost_zero(a - b);
+        let (x2, y2) = (self.x + self.width, self.y + self.height);
+        (point.x > self.x || same(point.x, self.x))
+            && (point.x < x2 || same(point.x, x2))
+            && (point.y > self.y || same(point.y, self.y))
+            && (point.y < y2 || same(point.y, y2))
     }
 
     /// `rect->point`.

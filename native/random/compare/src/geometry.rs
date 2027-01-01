@@ -6,11 +6,11 @@
 
 use std::sync::Arc;
 
-use penpot_sync_engine::cljs::kw;
+use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::geom::{Bounds, Modifiers, Resize, child_modifiers, follow_tree, in_parent};
 use penpot_sync_engine::model::Objects;
 use penpot_sync_engine::refused::Result;
-use penpot_sync_engine::value::{Map, Matrix, Point, Shape, Value};
+use penpot_sync_engine::value::{Map, Matrix, Point, Rect, Shape, Value};
 
 pub fn ask(function: &str, args: &[Value]) -> super::Answer {
     Some(match (function, args) {
@@ -76,7 +76,7 @@ fn of_modifiers(modifiers: &Modifiers) -> Value {
     ])
 }
 
-fn numbers<const N: usize>(numbers: [f64; N]) -> Value {
+pub fn numbers<const N: usize>(numbers: [f64; N]) -> Value {
     Value::vector(numbers.into_iter().map(Value::from).collect())
 }
 
@@ -84,7 +84,11 @@ fn of_matrix(matrix: Option<Matrix>) -> Value {
     matrix.map_or(Value::Nil, |m| numbers([m.a, m.b, m.c, m.d, m.e, m.f]))
 }
 
-fn of_points(points: &[Point]) -> Value {
+pub fn of_rect(rect: &Rect) -> Value {
+    numbers([rect.x, rect.y, rect.width, rect.height, rect.x1, rect.y1, rect.x2, rect.y2])
+}
+
+pub fn of_points(points: &[Point]) -> Value {
     Value::vector(points.iter().map(|point| numbers([point.x, point.y])).collect())
 }
 
@@ -94,16 +98,7 @@ fn transform(shape: &Shape, steps: &Value) -> Result<Value> {
     let selrect = shape.selrect().expect("a size");
     Ok(Value::vector(vec![
         of_points(&shape.points().unwrap_or_default()),
-        numbers([
-            selrect.x,
-            selrect.y,
-            selrect.width,
-            selrect.height,
-            selrect.x1,
-            selrect.y1,
-            selrect.x2,
-            selrect.y2,
-        ]),
+        of_rect(&selrect),
         of_matrix(shape.get(kw::TRANSFORM).as_matrix()),
         of_matrix(shape.get(kw::TRANSFORM_INVERSE).as_matrix()),
         shape.get(kw::FLIP_X),
@@ -118,13 +113,18 @@ fn constraints(parent: &Shape, child: &Shape, steps: &Value, after: &Value) -> R
     Ok(of_modifiers(&follows))
 }
 
-fn follow(shapes: &[Value], steps: &Value) -> Result<Value> {
+/// The layers as a page, and their ids in the same order.
+pub fn page(shapes: &[Value]) -> Result<(Objects, Vec<Uuid>)> {
     let layers = shapes.iter().map(|shape| match shape {
         Value::Shape(shape) => (shape.id().into(), Value::Shape(shape.clone())),
         _ => panic!("a page has only layers"),
     });
     let ids: Vec<_> = layers.clone().filter_map(|(id, _): (Value, Value)| id.as_uuid()).collect();
-    let objects = Objects::new(Arc::new(layers.collect::<Map>()))?;
+    Ok((Objects::new(Arc::new(layers.collect::<Map>()))?, ids))
+}
+
+fn follow(shapes: &[Value], steps: &Value) -> Result<Value> {
+    let (objects, ids) = page(shapes)?;
     let tree = follow_tree(&objects, ids[0], modifiers(steps)?)?;
     Ok(Value::vector(
         ids.iter().map(|id| of_matrix(tree.get(id).map(Modifiers::matrix))).collect(),

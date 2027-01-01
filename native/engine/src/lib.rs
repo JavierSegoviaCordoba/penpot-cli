@@ -6,6 +6,7 @@
 
 pub mod apply;
 pub mod assets;
+pub mod boolean;
 pub mod case;
 pub mod cljs;
 pub mod component;
@@ -13,6 +14,7 @@ pub mod flex;
 pub mod geom;
 pub mod grid;
 pub mod model;
+pub mod path;
 pub mod refused;
 pub mod sync;
 pub mod text;

@@ -5,7 +5,7 @@
 //! Applies a change to the layers of a container, as `process-change` of `app.common.files.changes` does.
 
 mod attribute;
-mod boolean;
+pub mod boolean;
 mod groups;
 mod moving;
 mod parents;

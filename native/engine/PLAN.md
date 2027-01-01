@@ -3,7 +3,7 @@
 It gives the changes that Penpot 2.20.0 works out when a file takes the update of a library: what `generate-sync-file-changes` of
 `app.common.logic.libraries` returns. Progress is counted here.
 
-**254 functions, 6,095 lines of Clojure. State: 231 proven, 18 ported, 2 refused, 0 to do, 3 later (grids and booleans).**
+**254 functions, 6,095 lines of Clojure. State: 233 proven, 18 ported, 2 refused, 0 to do, 1 later (the layout of grids).**
 
 The flex layout (`src/flex`) gives the same as Penpot in two real files, and none of its functions has been compared with random boards yet:
 `set-flex-layout-modifiers`, `set-modifiers-layout`, `calc-auto-modifiers`, `find-auto-layouts`, `full-tree?`, `sizing-auto-modifiers`,
@@ -17,13 +17,15 @@ answer as Penpot, or the random questions of `native/random` do; **refused**, th
 
 | Cases | Equal | Different | Refused |
 |---|---:|---:|---:|
-| Small ones, invented | 102 | 0 | 2 |
+| Small ones, invented | 104 | 0 | 0 |
 | A real library that takes its own update | 1 | 0 | 0 |
 | Real files that take the update of that library | 14 | 0 | 0 |
 | The syncs of one component that a page asked for while a library was edited in 7 ways | 2,524 | 0 | 0 |
 | A file that takes the update of that edited library | 1 | 0 | 0 |
 
-Of the small ones, two are refused because of a boolean. No real file reaches it.
+Penpot has two ways to work out the lines of a boolean, and they do not give the same ones: its renderer, in the page, and its own
+functions, anywhere else. `src/boolean` is the second one, which is the one of the small cases. Who uses the engine says which one with
+`boolean::outline_with`, and until then a boolean is refused.
 
 ## Where the parts that are missing go
 
@@ -31,7 +33,7 @@ Each one is a function that refuses today, in a file of its own. Nothing else ha
 
 | Part | Where |
 |---|---|
-| The outline of a boolean | `boolean::draw` in `src/apply/boolean.rs` |
+| The layout of a grid | `src/flex/board.rs`, `src/flex/lines.rs` and `src/flex/auto.rs` |
 
 ## What it depends on
 
@@ -315,8 +317,8 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 | Function | Line | Lines | State |
 |---|---:|---:|---|
 | `update-geometry` | 146 | 60 | proven |
-| `calc-bool-content` | 558 | 7 | later |
-| `update-bool-shape` | 565 | 9 | later |
+| `calc-bool-content` | 558 | 7 | proven |
+| `update-bool-shape` | 565 | 9 | proven |
 
 ### `types/shape/layout.cljc`
 

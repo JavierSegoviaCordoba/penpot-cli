@@ -12,6 +12,8 @@ const MOVE: u16 = 1;
 const LINE: u16 = 2;
 const CURVE: u16 = 3;
 const CLOSE: u16 = 4;
+const LEAST: f64 = -2_147_483_648.0;
+const MOST: f64 = 2_147_483_647.0;
 
 /// Where each command has its points.
 fn places(command: u16) -> &'static [usize] {
@@ -80,9 +82,25 @@ fn read(content: &Value) -> Result<Vec<&[u8; SEGMENT]>> {
     Ok(segments.iter().filter(|segment| (MOVE..=CLOSE).contains(&command(segment))).collect())
 }
 
+/// The segments with their commands and their numbers: the two handles and the point, as `-lookup` gives them.
+pub fn path_numbers(content: &Value) -> Result<Vec<(u16, [f64; 6])>> {
+    let numbers = |segment: &[u8; SEGMENT]| [4, 8, 12, 16, 20, 24].map(|at| clamped(segment, at));
+    Ok(read(content)?.into_iter().map(|segment| (command(segment), numbers(segment))).collect())
+}
+
+/// One segment as `from-plain` writes it.
+pub fn path_segment(command: u16, numbers: [f64; 6]) -> [u8; SEGMENT] {
+    let mut segment = [0; SEGMENT];
+    segment[..2].copy_from_slice(&command.to_le_bytes());
+    for (place, number) in segment[4..].as_chunks_mut::<4>().0.iter_mut().zip(numbers) {
+        *place = (number.clamp(LEAST, MOST) as f32).to_le_bytes();
+    }
+    segment
+}
+
 /// `normalize-coord`.
 fn clamped(segment: &[u8; SEGMENT], at: usize) -> f64 {
-    number(segment, at).clamp(-2_147_483_648.0, 2_147_483_647.0)
+    number(segment, at).clamp(LEAST, MOST)
 }
 
 #[cfg(test)]
