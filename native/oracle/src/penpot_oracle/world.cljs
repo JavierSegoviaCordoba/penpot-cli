@@ -1,6 +1,6 @@
 ;; Invented files, drawn and changed with Penpot's own code, so that what a person would leave in them (ids, links, touched groups) is right.
 ;; A world is {:files {key file} :names {label id}}. A layer is named by its label, or by a path: [label "Child" "Grandchild"].
-;; `make-component` is adapted from common/src/app/common/test_helpers/components.cljc (MPL 2.0, Copyright (c) KALEIDOS SUBSIDIARY SL).
+;; `component` is adapted from common/src/app/common/test_helpers/components.cljc (MPL 2.0, Copyright (c) KALEIDOS SUBSIDIARY SL).
 (ns penpot-oracle.world
   (:require
    [app.common.data :as d]

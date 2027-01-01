@@ -7,6 +7,8 @@
    [cuerdas.core :as str]
    [penpot-oracle.compare :as compare]
    [penpot-oracle.disk :as disk]
+   [penpot-oracle.files :as files]
+   [penpot-oracle.heard :as heard]
    [penpot-oracle.small.all :as small]
    [penpot-oracle.sync :as sync]
    [penpot-oracle.world :as w]))
@@ -31,18 +33,29 @@
     (let [{:keys [redo seconds]} (record! c)] (println c (count redo) "changes, sync" (.toFixed (:sync seconds) 3) "s, apply" (.toFixed (:apply seconds) 3) "s")))
   true)
 
+(defn- say-links! "The other files that the layers of a case name, and how many times each one: a library that the case has to have." [folder]
+  (doseq [c (disk/cases folder)]
+    (let [{:keys [file]} (disk/read-task c) data (:data (get (disk/read-files c) file)) of-library [:component-file :fill-color-ref-file :stroke-color-ref-file :typography-ref-file]
+          refs (for [page (vals (:pages-index data)) s (vals (:objects page)) m (tree-seq coll? seq s) :when (map? m) k of-library :let [v (get m k)] :when (and v (not= v file))] v)]
+      (println c (pr-str (update-keys (frequencies refs) str)))))
+  true)
+
 (defn- compare-all! [expected actual]
   (let [results (doall (for [c (disk/cases expected)] (compare/report! c (path/join actual (path/relative expected c)))))]
     (println (count (filter true? results)) "equal of" (count results))
     (and (seq results) (every? true? results))))
 
-(def ^:private usage "small <folder> [name] | record <folder> | compare <folder of cases> [folder of answers]")
+(def ^:private usage "small <folder> [name] | record <folder> | compare <folder of cases> [folder of answers] | links <folder> | files <before> <expected> <actual> | heard <folder of a page process> | replay <folder of page processes> <before> <out>")
 
 (defn main []
-  (let [[command a b] (drop 2 (.-argv js/process))
+  (let [[command a b c] (drop 2 (.-argv js/process))
         right (case command
                 "small" (write-small! a b)
                 "record" (record-all! a)
                 "compare" (compare-all! a (or b a))
+                "links" (say-links! a)
+                "heard" (heard/report! a)
+                "replay" (heard/replay! a b c)
+                "files" (files/report! a b c)
                 (do (println usage) false))]
     (set! (.-exitCode js/process) (if right 0 1))))

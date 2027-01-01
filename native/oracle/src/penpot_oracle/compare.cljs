@@ -35,7 +35,7 @@
 (defn- rest-of "The file without its layers." [data]
   (-> data (update :pages-index update-vals #(dissoc % :objects)) (cond-> (:components data) (update :components update-vals #(dissoc % :objects)))))
 
-(defn- result-differences [a b names]
+(defn result-differences "Two states of the data of a file, whose layers may have other ids: see `names` in plain.cljs." [a b names]
   (concat (layer-differences a b names)
           (map (fn [d] (-> d (assoc :attr (first (:path d))) (update :path #(vec (rest %))))) (differences (plain (rest-of a) {}) (plain (rest-of b) names)))))
 
@@ -54,7 +54,7 @@
             (map #(assoc (dissoc % :near) :kind :undo) (result-differences (sync/apply-changes a (:undo expected)) (sync/apply-changes b (:undo actual)) names)))))
 
 (defn- short-value [v] (let [s (pr-str v)] (if (> (count s) 160) (str (subs s 0 160) "...") s)))
-(defn- line [{:keys [kind container component layer id attr path expected actual]}]
+(defn line [{:keys [kind container component layer id attr path expected actual]}]
   (str "  " (name kind) ": " (str/join " > " (remove nil? [container component layer])) (when id (str " (" id ")")) " " (pr-str attr) (when (seq path) (str " " (pr-str path)))
        "\n    expected " (short-value expected) "\n    actual   " (short-value actual)))
 

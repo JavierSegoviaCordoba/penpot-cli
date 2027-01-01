@@ -3,6 +3,10 @@
   (:require
    [app.common.types.fills.impl :as fills]
    [app.common.types.path.impl :as path]
+   [app.common.types.tokens-lib :as ctob]
+   [app.common.types.tokens-status :as ctos]
+   [clojure.datafy :refer [datafy]]
+   [linked.map :refer [LinkedMap]]
    [penpot-oracle.ids :as ids]))
 
 (defn plain
@@ -18,6 +22,8 @@
               (fills/fills? x) {:fills (mapv go (seq x))}
               (path/path-data? x) {:path (mapv go (seq x))}
               (inst? x) {:ms (inst-ms x)}
+              (or (instance? ctob/TokensLib x) (instance? ctob/TokenSet x) (ctos/tokens-status? x)) (go (datafy x))
+              (instance? LinkedMap x) {:in-order (mapv go (keys x)) :entries (entries x)}
               (map? x) (entries x)
               (set? x) (into #{} (map go) x)
               (sequential? x) (mapv go x)
