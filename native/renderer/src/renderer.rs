@@ -16,6 +16,15 @@ pub struct Renderer {
     store: Store<Host>,
     memory: Memory,
     functions: HashMap<String, Function>,
+    heard: Option<Vec<Heard>>,
+}
+
+/// A call to the renderer, and what was written in its memory for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Heard {
+    pub call: String,
+    pub numbers: Vec<f64>,
+    pub given: Option<Vec<u8>>,
 }
 
 #[derive(Clone)]
@@ -36,7 +45,12 @@ impl Renderer {
             .context("the renderer gives no memory")?;
         store.data_mut().memory = Some(memory);
         let functions = functions(code, &mut store, instance)?;
-        let mut renderer = Self { store, memory, functions };
+        let mut renderer = Self {
+            store,
+            memory,
+            functions,
+            heard: None,
+        };
         renderer.call("__wasm_call_ctors", &[])?;
         Ok(renderer)
     }
@@ -50,6 +64,16 @@ impl Renderer {
             .clone();
         if takes.len() != numbers.len() {
             bail!("{name} takes {} numbers and not {}", takes.len(), numbers.len());
+        }
+        if let Some(heard) = &mut self.heard {
+            match heard.last_mut().filter(|last| last.call == "alloc_bytes") {
+                Some(given) => (given.call, given.numbers) = (name.to_owned(), numbers.to_owned()),
+                None => heard.push(Heard {
+                    call: name.to_owned(),
+                    numbers: numbers.to_owned(),
+                    given: None,
+                }),
+            }
         }
         let given = takes
             .iter()
@@ -73,6 +97,9 @@ impl Renderer {
     pub fn give(&mut self, bytes: &[u8]) -> Result<()> {
         let at = self.call("alloc_bytes", &[bytes.len() as f64])?;
         self.memory.write(&mut self.store, at as i32 as u32 as usize, bytes)?;
+        if let Some(given) = self.heard.as_mut().and_then(|heard| heard.last_mut()) {
+            given.given = Some(bytes.to_owned());
+        }
         Ok(())
     }
 
@@ -83,6 +110,17 @@ impl Renderer {
             .data(&self.store)
             .get(at..at + size)
             .with_context(|| format!("{size} bytes at {at} are out of the memory of the renderer"))
+    }
+
+    /// How many things there are in a list that a function answered: its first four bytes.
+    pub fn read_count(&self, at: f64) -> Result<usize> {
+        let bytes = self.read(at, 4)?;
+        Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize)
+    }
+
+    /// From now on every call is written down, until they are taken. It is for the tests, that compare them with the ones of Penpot.
+    pub fn hear(&mut self) -> Vec<Heard> {
+        self.heard.replace(Vec::new()).unwrap_or_default()
     }
 
     /// The memory that the renderer has asked for, in bytes. It never gives any back.

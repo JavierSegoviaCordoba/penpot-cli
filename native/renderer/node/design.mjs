@@ -1,11 +1,13 @@
 // Writes a folder that `penpot-cli check --design` reads, with an invented file: the real program then loads it, measures it and lays it out with
 // the code of Penpot, and the recorder writes down what it does.
 //
-//   node node/design.mjs <a file of test/fixtures/design, for its head> <new folder> [<boards>]
+//   node node/design.mjs <a file of test/fixtures/design, for its head> <new folder> [<boards>] [no-booleans]
+//
+// Without booleans the whole check can be compared: out of the page, Penpot works out their lines with another code than its renderer.
 import fs from 'node:fs';
 import path from 'node:path';
 
-const [from, to, boards = '12'] = process.argv.slice(2);
+const [from, to, boards = '12', booleans] = process.argv.slice(2);
 const file = JSON.parse(fs.readFileSync(from, 'utf8'));
 const page = Object.values(file.data.pagesIndex)[0], ROOT = '00000000-0000-0000-0000-000000000000';
 const unit = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
@@ -55,6 +57,14 @@ function grid(parent, x, y) {
   }
 }
 
+/** A circle and a triangle cut out of a rectangle: its box comes from their lines, that a layout makes wider. */
+function boolean(parent, x, y, more) {
+  const lines = (x, y) => `M${x},${y}L${x + 30},${y + 10}L${x + 5},${y + 28}Z`, id = add(parent, 'bool', x, y, 60, 40, { boolType: 'difference', content: lines(x, y), shapes: [], ...more });
+  add(id, 'rect', x, y, 60, 40, { r1: 6, r2: 6, r3: 0, r4: 0 });
+  add(id, 'circle', x + 40, y + 20, 20, 20);
+  add(id, 'path', x, y, 30, 28, { content: lines(x, y), r1: undefined, r2: undefined, r3: undefined, r4: undefined });
+}
+
 for (let i = 0; i < Number(boards); i++) {
   const x = (i % 10) * 1200, y = Math.floor(i / 10) * 1400, board = add(ROOT, 'frame', x, y, 360 + i * 7.3, 800, flex('column', 8 + i % 3, { layoutItemVSizing: i % 2 ? 'auto' : 'fix', layoutItemHSizing: 'fix' }));
   for (let j = 0; j < 6; j++) {
@@ -63,6 +73,11 @@ for (let i = 0; i < Number(boards); i++) {
     text(row, x, y, 120.7, phrases[(i + j) % 6], 13 + j, faces[(i + j) % 3], sizing(j === 5 ? 'fix' : 'fill', 'auto', { look: { letterSpacing: j === 3 ? '0.4' : '0', lineHeight: j === 4 ? '1.5' : '1.2', textAlign: j === 1 ? 'center' : 'left', textTransform: j === 2 ? 'uppercase' : 'none' } }));
     add(row, 'rect', x, y, 16.5, 16.5, sizing('fix', 'fix', j === 0 ? { layoutItemAbsolute: true, constraintsH: 'right', constraintsV: 'top' } : {}));
   }
+  if (!booleans) boolean(board, x, y + 400, sizing(i % 2 ? 'fill' : 'fix', 'fix', { layoutItemMaxW: 200, layoutItemMinW: 20, layoutItemAlignSelf: 'end' }));
+  add(board, 'rect', x, y + 420, 30, 30, sizing('fix', 'fix', { hidden: true, layoutItemZIndex: 2 }));
+  const masked = add(board, 'group', x, y + 440, 80, 30, { maskedGroup: true, ...sizing('fix', 'fix', { layoutItemAlignSelf: 'start' }) });
+  add(masked, 'rect', x - 20, y + 430, 200, 60);
+  add(masked, 'rect', x, y + 440, 80, 30);
   grid(board, x, y + 500);
   grid(ROOT, x + 600, y);
   const group = add(ROOT, 'group', x + 600, y + 400, 200, 100);

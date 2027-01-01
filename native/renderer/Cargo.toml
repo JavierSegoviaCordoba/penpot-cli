@@ -17,6 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+penpot-sync-engine = { path = "../engine" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 wasmtime = { version = "52.0.1", default-features = false, features = ["anyhow", "cranelift", "gc", "gc-drc", "parallel-compilation", "runtime", "std", "threads"] }

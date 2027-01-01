@@ -4,9 +4,11 @@
 
 //! The renderer of Penpot (`render-wasm`), run from Rust without a browser: it lays out boards and measures texts.
 
+pub mod fonts;
 pub mod glue;
 mod host;
 pub mod module;
+pub mod page;
 pub mod renderer;
 pub mod tape;
 pub mod usage;
