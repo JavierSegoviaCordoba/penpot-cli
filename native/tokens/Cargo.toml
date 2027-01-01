@@ -1,0 +1,26 @@
+[package]
+name = "penpot-tokens"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MPL-2.0"
+description = "The values of the design tokens of a Penpot file, and what they change in its layers"
+publish = false
+
+[lib]
+name = "penpot_tokens"
+path = "src/lib.rs"
+
+[[bin]]
+name = "penpot-tokens"
+path = "src/main.rs"
+
+[dependencies]
+libm = "0.2.16"
+penpot-sync-engine = { path = "../engine" }
+serde_json = { version = "1.0.158", features = ["float_roundtrip", "preserve_order"] }
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
+codegen-units = 4

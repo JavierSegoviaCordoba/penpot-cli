@@ -1,0 +1,81 @@
+{
+"numbers": {
+  "plain": ["number", "12"], "decimal": ["number", "1.50"], "negative": ["number", "-3"], "px": ["number", "12px"], "rem": ["number", "1rem"], "spaces": ["number", " 12 "],
+  "dot": ["number", "12."], "word": ["number", "twelve"], "large": ["number", "2147483647"], "almost": ["number", "2147483646"], "low": ["number", "-2147483648"],
+  "maths": ["number", "3 * (2 + 4)"], "real": ["number", 7.5], "percent": ["number", "10%"]
+},
+"references": {
+  "base": ["dimensions", "16"], "small.gap": ["spacing", "{base} / 2"], "deep": ["sizing", "{small.gap} + 1px"], "deeper": ["sizing", "{deep} * 2"],
+  "same": ["border-radius", "{base}"], "spaced": ["border-radius", "{ base }"], "spaced.twice": ["border-radius", "{ same }"], "lost": ["border-radius", "{nothing}"],
+  "half.lost": ["border-radius", "{base} + {nothing}"], "twice": ["dimensions", "{base} + {base}"], "of.lost": ["spacing", "{lost}"], "empty": ["spacing", "{}"],
+  "open": ["spacing", "{base"], "several": ["spacing", "{base} {deep}"]
+},
+"circles": {
+  "a": ["spacing", "{b}"], "b": ["spacing", "{c}"], "c": ["spacing", "{a}"], "self": ["spacing", "{self}"], "into": ["spacing", "{a} + 1"], "fine": ["spacing", "4"], "with.fine": ["spacing", "{fine} + {a}"]
+},
+"kinds of numbers": {
+  "radius": ["border-radius", "8"], "radius.px": ["border-radius", "8px"], "radius.percent": ["border-radius", "50%"], "radius.rem": ["border-radius", "1rem"],
+  "size": ["sizing", "100"], "size.zero": ["sizing", "0"], "size.two": ["sizing", "1 2"], "space": ["spacing", "-4"], "dimension": ["dimensions", "4.25px"],
+  "turn": ["rotation", "45"], "turn.deg": ["rotation", "45deg"], "stroke": ["stroke-width", "2"], "stroke.less": ["stroke-width", "-2"], "stroke.lost": ["stroke-width", "{x}"],
+  "stroke.bad": ["stroke-width", "thin"], "letters": ["letter-spacing", "1.5"], "letters.percent": ["letter-spacing", "2%"], "letters.px": ["letter-spacing", "-1px"],
+  "letters.bad": ["letter-spacing", "wide"], "font.size": ["font-size", "14"], "font.size.px": ["font-size", "14px"], "font.size.bad": ["font-size", "big"]
+},
+"opacities": {
+  "half": ["opacity", "0.5"], "percent": ["opacity", "50%"], "one": ["opacity", "1"], "all": ["opacity", "100%"], "more": ["opacity", "1.5"], "more.percent": ["opacity", "150%"],
+  "less": ["opacity", "-0.1"], "of.half": ["opacity", "{half} / 2"], "of.percent": ["opacity", "{percent}"], "lost": ["opacity", "{x}"], "bad": ["opacity", "some"], "zero": ["opacity", "0"], "px": ["opacity", "0.5px"]
+},
+"colours": {
+  "hex": ["color", "#336699"], "upper": ["color", "#ABCDEF"], "short": ["color", "#f80"], "hex8": ["color", "#33669980"], "hex4": ["color", "#f808"], "hex8.opaque": ["color", "#336699ff"],
+  "no.sign": ["color", "336699"], "name": ["color", "tomato"], "name.upper": ["color", "Tomato"], "rgb": ["color", "rgb(10, 20, 30)"], "rgba": ["color", "rgba(10, 20, 30, 0.25)"],
+  "rgba.one": ["color", "rgba(10, 20, 30, 1)"], "rgb.percent": ["color", "rgb(10%, 20%, 30%)"], "hsl": ["color", "hsl(210, 50%, 40%)"], "hsla": ["color", "hsla(210, 50%, 40%, 0.3)"],
+  "hsv": ["color", "hsv(210, 50%, 40%)"], "hex.rgba": ["color", "rgba(#336699, 0.4)"], "hex.rgba.percent": ["color", "rgba(#336699, 40%)"], "clear": ["color", "transparent"],
+  "bad": ["color", "not a colour"], "number": ["color", "12"], "maths": ["color", "1 + 2"], "of.hex": ["color", "{hex}"], "of.hex8": ["color", "{hex8}"], "of.rgba": ["color", "{rgba}"],
+  "with.alpha": ["color", "rgba({hex}, 0.5)"], "with.alpha.of": ["color", "rgba({name}, {half})"], "half": ["opacity", "50%"], "lost": ["color", "{x}"], "of.lost": ["color", "{lost}"],
+  "tiny": ["color", "#00000014"], "space": ["color", " #336699 "], "digits": ["color", "#123456"], "zeros": ["color", "#000"], "of.clear": ["color", "{clear}"]
+},
+"words": {
+  "case": ["text-case", "uppercase"], "case.upper": ["text-case", " Uppercase "], "case.bad": ["text-case", "title"], "case.lost": ["text-case", "{x}"], "case.of": ["text-case", "{case}"],
+  "line": ["text-decoration", "underline"], "line.through": ["text-decoration", "strike-through"], "line.bad": ["text-decoration", "line-through"], "line.lost": ["text-decoration", "{x}"],
+  "weight": ["font-weight", "700"], "weight.name": ["font-weight", "Semi Bold"], "weight.italic": ["font-weight", "400 italic"], "weight.names": ["font-weight", "Light Italic"],
+  "weight.bad": ["font-weight", "450"], "weight.only": ["font-weight", "italic"], "weight.lost": ["font-weight", "{x}"], "weight.of": ["font-weight", "{weight}"], "weight.number": ["font-weight", 500],
+  "weight.sum": ["font-weight", "300 + 100"], "weight.dashes": ["font-weight", "extra-bold"]
+},
+"families": {
+  "one": ["font-family", ["Inter"]], "two": ["font-family", ["Inter", "Open Sans"]], "text": ["font-family", "Inter"], "of": ["font-family", ["{one}"]], "of.text": ["font-family", "{one}"],
+  "lost": ["font-family", ["{x}"]], "second.lost": ["font-family", ["Inter", "{x}"]], "number": ["font-family", [12]], "none": ["font-family", []], "text.lost": ["font-family", "{x}"], "maths": ["font-family", ["1 + 1"]]
+},
+"text styles": {
+  "size": ["font-size", "20"], "family": ["font-family", ["Inter"]], "weight": ["font-weight", "600"], "spacing": ["letter-spacing", "0.5"],
+  "title": ["typography", {"font-family": ["Inter"], "font-size": "24px", "font-weight": "bold", "line-height": "1.2", "letter-spacing": "0", "text-case": "none", "text-decoration": "none"}],
+  "of.tokens": ["typography", {"font-family": "{family}", "font-size": "{size}", "font-weight": "{weight}", "letter-spacing": "{spacing}", "line-height": "30px"}],
+  "of.list": ["typography", {"font-family": ["{family}"], "font-size": "{size} * 2", "line-height": "150%"}],
+  "of.title": ["typography", "{title}"], "lost": ["typography", "{x}"], "text": ["typography", "big"], "part.lost": ["typography", {"font-size": "{x}", "line-height": "2"}],
+  "no.size": ["typography", {"line-height": "2"}], "size.only": ["typography", {"font-size": "12"}], "height.bad": ["typography", {"font-size": "12", "line-height": "tall"}],
+  "height.lost": ["typography", {"font-size": "12", "line-height": "{x}"}], "weight.bad": ["typography", {"font-weight": "450"}], "nothing": ["typography", {}],
+  "height.maths": ["typography", {"font-size": "12", "line-height": "3 / 2"}], "percent": ["typography", {"font-size": "12", "letter-spacing": "5%"}], "of.of": ["typography", "{of.title}"],
+  "two.bad": ["typography", {"font-size": "big", "text-case": "title"}], "empty.height": ["typography", {"font-size": "12", "line-height": ""}]
+},
+"shadows": {
+  "colour": ["color", "#00000080"], "blur": ["dimensions", "8"],
+  "one": ["shadow", [{"offset-x": "1", "offset-y": "2", "blur": "3", "spread": "4", "color": "#112233", "inset": false}]],
+  "two": ["shadow", [{"offset-x": "0", "offset-y": "2px", "blur": "{blur}", "spread": "0", "color": "{colour}", "inset": true}, {"offset-x": "{blur} / 2", "offset-y": "-2", "blur": "{blur} * 2", "spread": "-1", "color": "rgba(#112233, 0.3)"}]],
+  "of": ["shadow", "{one}"], "lost": ["shadow", "{x}"], "text": ["shadow", "soft"], "parts": ["shadow", [{"offset-x": "1"}]], "part.lost": ["shadow", [{"offset-x": "{x}", "offset-y": "2", "blur": "3", "spread": "4", "color": "red"}]],
+  "blur.less": ["shadow", [{"offset-x": "1", "offset-y": "2", "blur": "-3", "spread": "4", "color": "red"}]], "none": ["shadow", []], "map": ["shadow", {"offset-x": "1"}],
+  "inset.text": ["shadow", [{"offset-x": "1", "offset-y": "2", "blur": "3", "spread": "4", "color": "red", "inset": "true"}]],
+  "more": ["shadow", [{"offset-x": "1", "offset-y": "2", "blur": "3", "spread": "4", "color": "hsl(0, 50%, 50%)", "name": "x", "type": "drop-shadow"}]],
+  "colour.bad": ["shadow", [{"offset-x": "1", "offset-y": "2", "blur": "3", "spread": "4", "color": "no"}]], "of.of": ["shadow", "{of}"]
+},
+"names that hide others": {
+  "a": ["spacing", "1"], "a.b": ["spacing", "2"], "a.b.c": ["spacing", "3"], "d.e": ["spacing", "{a.b}"], "d.f.g": ["spacing", "{a}"], "d.f": ["spacing", "5"]
+},
+"nothing in them": { "a": ["spacing", null], "b": ["spacing", "{a}"], "c": ["typography", null], "d": ["spacing", ""], "e": ["color", ""], "f": ["opacity", ""], "g": ["number", ""], "h": ["text-case", ""] },
+"maths": {
+  "n": ["dimensions", "10"], "px": ["dimensions", "10px"], "rem": ["dimensions", "2rem"],
+  "order": ["dimensions", "{n} + 2 * 3"], "group": ["dimensions", "({n} + 2) * 3"], "mixed": ["dimensions", "{px} + 2"], "product": ["dimensions", "{px} * 2"], "divided": ["dimensions", "{n} / 3"],
+  "less": ["dimensions", "-{n}"], "less.twice": ["dimensions", "--{n}"], "round": ["dimensions", "round({n} / 3)"], "ceil": ["dimensions", "ceil({n} / 3)px"], "max": ["dimensions", "max({n}, 20)"],
+  "min": ["dimensions", "min({px}, 20px)"], "power": ["dimensions", "2 ^ 3"], "rest": ["dimensions", "{n} % 3"], "round.to": ["dimensions", "roundTo({n} / 3, 1)"], "pow": ["dimensions", "pow(2, 5)"],
+  "calc": ["dimensions", "calc(2px * 3)"], "rems": ["dimensions", "{rem} * 2"], "by.zero": ["dimensions", "{n} / 0"], "joined": ["dimensions", "{n}px"], "glued": ["dimensions", "{n}+2"],
+  "percent": ["dimensions", "50% * 2"], "many": ["dimensions", "1.00005"], "half": ["dimensions", "1/32"], "small": ["dimensions", "0.00001 * 1"], "root": ["dimensions", "sqrt(16)"], "choice": ["dimensions", "if({n} > 5, 1, 2)"],
+  "exponent": ["dimensions", "1e2"], "hex": ["dimensions", "0x10"], "e": ["dimensions", "E"], "sign": ["dimensions", "+5"], "two": ["sizing", "1 + 1 2 + 2"], "big": ["dimensions", "99999999999 * 2"]
+}
+}
