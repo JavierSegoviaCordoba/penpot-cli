@@ -7,8 +7,8 @@
    [app.common.uuid :as uuid]
    [clojure.string :as str]
    [penpot-cli.disk :as disk]
+   [penpot-cli.native :as native]
    [penpot-cli.needs :refer [blocked from? gives in-order not-tried uses]]
-   [penpot-cli.pages :as pages]
    [promesa.core :as p]))
 
 ;; --- what each kind of piece is for the page
@@ -106,7 +106,7 @@
   "Puts the answer of a page process in the job."
   [{:keys [look put] :as doors} {:keys [w] :as st} {:keys [file steps]} answer]
   (p/let [f0 (look w file) name' (:name f0)
-          row (fn [{:keys [piece own libs]} m] (merge {:piece (if own (str name' ": update") (:path piece)) :do (if own "update" (:do piece)) :file (str file) :name name' :own own} m))
+          row (fn [{:keys [piece own step]} m] (merge {:piece (if own (str name' ": update") (:path piece)) :do (if own "update" (:do piece)) :file (str file) :name name' :own own} (when-let [by (and step (:by answer))] {:by by}) m))
           rows (if (:failed answer) (repeat {:failed (:failed answer) :stack (:stack answer)}) (:rows answer))]
     (let [st (loop [st st l steps rows rows]
                (if-let [{:keys [piece libs bad nothing waits] :as s} (first l)]
@@ -185,7 +185,7 @@
                 again? (or (boolean (:dry opts)) (not-any? #(= "script" (:do %)) asked))]
           ;; never a binding of `p/let`, that would wait for its end before the next one starts
           (p/recur (-> st (assoc-in [:running file] {:file file :item now :steps steps :paths paths
-                                                     :end (p/fmap (fn [r] [file r]) (if (seq asked) (pages/run! make {:file file :size size :again? again?}) (p/resolved {:rows []})))})
+                                                     :end (p/fmap (fn [r] [file r]) (if (seq asked) (native/run! make {:file (str file) :size size :again? again? :there #(look w (uuid/uuid %))}) (p/resolved {:rows []})))})
                        (update :queue (fn [q] (cond-> (into [] (remove #(identical? % x)) q) later (add-item later)))))))))))
 
 (defn work-out

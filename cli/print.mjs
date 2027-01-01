@@ -62,7 +62,7 @@ export function state(r) {
 
 export function pieces(list) {
   for (const x of list ?? []) {
-    say(`  ${(x.again === false ? 'as before' : x.state).padEnd(9)} ${x.piece} (${x.do}${x.name ? `, ${x.name}` : ''})${x.state === 'good' ? ` ${(x.seconds || 0).toFixed(1)} s` : `: ${x.why}`}${x.stack ? `\n${x.stack}` : ''}`);
+    say(`  ${(x.again === false ? 'as before' : x.state).padEnd(9)} ${x.piece} (${x.do}${x.name ? `, ${x.name}` : ''})${x.state === 'good' ? ` ${(x.seconds || 0).toFixed(1)} s` : `: ${x.why}`}${x.by ? `, by ${x.by}` : ''}${x.stack ? `\n${x.stack}` : ''}`);
     if (x.problems) problems(x.problems);
   }
 }

@@ -17,6 +17,7 @@
 
 (defonce ^:private n (atom 0))
 (defn fresh "A path that nobody has." [word] (.replaceAll (path/join @place (str word "." (swap! n inc) ".transit")) "\\" "/"))
+(defn folder "A folder of this program for files that are not in transit." [word] (let [p (.replaceAll (path/join @place word) "\\" "/")] (fs/mkdirSync p #js {:recursive true}) p))
 (defn drop! [& paths] (doseq [p paths :when p] (try (fs/rmSync p #js {:force true}) (catch :default _ nil))))
 
 (defonce ^:private kept (atom {})) ;; id -> {:data the very same data that is written there :path :bytes}

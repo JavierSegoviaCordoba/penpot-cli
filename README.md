@@ -209,8 +209,19 @@ When the design cannot carry the marks, a JSON file named by `PENPOT_CLI_RULES` 
 | `PENPOT_CLI_CACHE_MB` | how much disk the downloaded files may take, 1000 MB if it is not said; `0` keeps none |
 | `PENPOT_CLI_RULES` | the file of rules above. Each one has a program in memory of its own |
 | `PENPOT_CLI_PAGES` | how many processes (pages, and the analyses of `fixes`) work at once at most, if they fit in the free memory; half of the cores if it is not said |
+| `PENPOT_CLI_NATIVE` | `1`, or the path of the program in Rust that takes the libraries; see [below](#libraries-in-rust) |
 | `PENPOT_CLI_MB` | the size where a big save is cut, in MB; see [jobs](docs/jobs.md#big-files) |
 | `PENPOT_CLI_IDLE` | minutes without work before the program that stays in memory ends, 15 if it is not said; `0`, never. It ends after one when the computer is short of memory or there is a newer build of it. `penpot-cli stop` ends it now |
+
+### Libraries in Rust
+
+`PENPOT_CLI_NATIVE` is an experiment, off by default: with it, a program in Rust (`native/update`) takes the changes of a library in a file, instead of a page of Penpot in a
+process. `1` is the one in `build/native`, where a build of the repository does not leave it yet: `cargo build --release` in `native/update` makes it. Anything else is its path,
+and `0` is off. Each value has a program in memory of its own.
+
+The commands are the same, and so are the guard, the version of before, the save, the look back and `undo`: only the work in the middle is another one. Each file says who did it.
+What the program does not do, a page does, and the reason is said: several libraries at once, only old values of tokens, `keep`, `follow`, fonts of the team, a
+file that is a library too when its faults are looked at, and anything that it refuses or that would not be as in Penpot.
 
 ## Memory
 

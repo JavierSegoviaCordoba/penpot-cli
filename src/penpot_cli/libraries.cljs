@@ -8,7 +8,7 @@
    [penpot-cli.disk :as disk]
    [penpot-cli.files :as files]
    [penpot-cli.history :as history]
-   [penpot-cli.pages :as pages]
+   [penpot-cli.native :as native]
    [penpot-cli.read :as read]
    [penpot-cli.server :as server]
    [penpot-cli.values :as values]
@@ -59,9 +59,9 @@
   "Whether \"Update\" would change the file once the page has laid it out again: what Penpot offers is often something that the layout puts back (a button that
   hugs its text is offered the width of its component). It is tried in a page process of its own, as a dry run."
   [file libs library]
-  (p/let [answer (pages/run! {:file (str (:id file)) :given (into {} (map (fn [f] [(str (:id f)) (disk/path-of f)])) (cons file (vals libs))) :names {} :rules (work/rules) :dry true :was {}
+  (p/let [answer (native/run! {:file (str (:id file)) :given (into {} (map (fn [f] [(str (:id f)) (disk/path-of f)])) (cons file (vals libs))) :names {} :rules (work/rules) :dry true :was {}
                               :steps [{:do "update" :libraries [(str (:id library))]}] :verify nil}
-                             {:size (reduce + (map disk/bytes-of (cons (:id file) (keys libs))))})
+                             {:file (str (:id file)) :there #(get (assoc libs (:id file) file) (uuid/uuid %)) :size (reduce + (map disk/bytes-of (cons (:id file) (keys libs))))})
           {:keys [failed problems redo]} (first (:rows answer))]
     (when (and (empty? problems) (or failed (:failed answer))) (throw (ex-info (str "refused: it could not be tried whether \"" (:name file) "\" is behind \"" (:name library) "\": " (or failed (:failed answer))) {})))
     ;; what the guard would refuse is a change: the update itself says it, with its reasons. What the layout puts back is not one

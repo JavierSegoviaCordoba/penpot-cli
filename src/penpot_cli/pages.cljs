@@ -33,6 +33,9 @@
     {:failed (str "the " (:word (kinds kind)) " process ended in the middle (" (or signal code) ")" (when why (str ": " why)))
      :memory? (or (= "SIGKILL" signal) (and (nil? signal) (or (nil? why) (noMemory text))))}))
 
+(defn full-speed! "Windows leaves a program without a window on its slow cores (cli/full-speed.mjs)." [^js child]
+  (when-let [lines (and (= "win32" (.-platform js/process)) (.-PENPOT_CLI_FULL_SPEED env))]
+    (.unref (.on (cp/spawn "powershell" #js ["-NoProfile" "-NonInteractive" "-Command" (.replace lines "PID" (str (.-pid child)))] #js {:stdio "ignore" :windowsHide true}) "error" (fn [_] nil)))))
 (defn- start! [kind]
   (let [{:keys [code heap flags]} (kinds kind)
         child (cp/fork (code) #js [] #js {:execArgv (into-array (cons (str "--max-old-space-size=" heap) flags)) :windowsHide true :env env
@@ -41,9 +44,7 @@
     (when-let [^js words (.-stderr child)]
       (.setEncoding words "utf8")
       (.on words "data" (fn [text] (swap! wrote update child (fn [was] (let [all (str was text)] (subs all (max 0 (- (count all) 20000)))))))))
-    ;; Windows leaves a program without a window on its slow cores (cli/full-speed.mjs)
-    (when-let [lines (and (= "win32" (.-platform js/process)) (.-PENPOT_CLI_FULL_SPEED env))]
-      (.unref (.on (cp/spawn "powershell" #js ["-NoProfile" "-NonInteractive" "-Command" (.replace lines "PID" (str (.-pid child)))] #js {:stdio "ignore" :windowsHide true}) "error" (fn [_] nil))))
+    (full-speed! child)
     child))
 
 (defonce ^:private spare (atom nil)) ;; one that has its renderer ready, so that a small change does not wait for it

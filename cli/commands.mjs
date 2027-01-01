@@ -78,6 +78,7 @@ async function tidyPiece(piece, folder, names) {
 const written = (r, c) => {
   if (c.json) { c.answer(writeOutcome(r)); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : 0; }
   const code = state(r);
+  for (const x of r.pieces ?? []) if (x.by) say(`  ${x.name}: taken by ${x.by}`);
   if (!r.error) { report(r.report); for (const f of r.files || []) if (f.report) report(f.report); say(seconds(r.seconds)); }
   return code;
 };
