@@ -20,6 +20,7 @@ mod near;
 mod needs;
 pub mod open;
 mod opening;
+mod own_components;
 mod own_places;
 mod page_data;
 mod place;
@@ -31,8 +32,10 @@ mod still;
 pub mod stopped;
 pub mod swapped;
 pub mod sync;
+pub mod team_fonts;
 pub mod text_sizes;
 pub mod tokens;
+mod unknown_fonts;
 pub mod update;
 
 pub use guarded::guarded;

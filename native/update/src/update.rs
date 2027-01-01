@@ -9,7 +9,7 @@ use penpot_checks::design::Design;
 use penpot_checks::keep::aligned::Alignments;
 use penpot_checks::keep::lines::lines;
 use penpot_sync_engine::cljs::Uuid;
-use penpot_sync_engine::model::{Change, Files};
+use penpot_sync_engine::model::Change;
 use penpot_tokens::fonts::Fonts;
 
 use crate::clock::Clock;
@@ -50,10 +50,12 @@ pub struct Alone;
 
 impl Watch for Alone {}
 
-/// `before`: the files before it. `library`: the one that is taken; without it, the file only gets the values of its tokens.
-pub fn update(open: &mut Open, before: &Files, library: Option<Uuid>, fonts: &Fonts, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
-    let before = Design::new(before, open.id)?;
+/// `library`: the one that is taken; without it, the file only gets the values of its tokens.
+pub fn update(open: &mut Open, library: Option<Uuid>, fonts: &Fonts, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
     clock.time("opening pages", || open.show())?;
+    open.take_opened();
+    let opened = open.files.clone();
+    let before = Design::new(&opened, open.id)?;
     watch.after(Step::Opened, open)?;
 
     if let Some(library) = library {

@@ -22,7 +22,7 @@ use crate::faults::Verify;
 use crate::fonts::known_fonts;
 use crate::job::{Job, Wanted};
 use crate::needs::check;
-use crate::{Alone, Open, guarded, update};
+use crate::{Alone, Open, guarded, own_components, team_fonts, unknown_fonts, update};
 
 pub struct Shared {
     job: Job,
@@ -69,11 +69,14 @@ impl Shared {
                     .add(kind)
                     .with_context(|| format!("\"{kind}\" is not something that can be allowed"))?;
             }
+            let team = job.team_fonts.as_deref().unwrap_or_default();
+            let mut known = known_fonts(&google)?;
+            known.0.extend(team_fonts::known(team));
             Ok(Self {
                 library,
                 library_before,
-                catalog: Catalog::read(&google, &[])?,
-                known: known_fonts(&google)?,
+                catalog: Catalog::read(&google, &team_fonts::custom(team)?)?,
+                known,
                 code: Code::open(&job.renderer, &job.renderer.join("compiled"))?,
                 verify: verify.transpose()?,
                 allow,
@@ -98,7 +101,7 @@ impl Shared {
         let mut open = clock.time("starting the renderer", || {
             Open::new(files.clone(), id, Stage::new(&self.code, &self.catalog)?, &self.job.fonts)
         })?;
-        update(&mut open, &files, library, &self.known, &mut clock, &mut Alone)?;
+        update(&mut open, library, &self.known, &mut clock, &mut Alone)?;
         clock.time("guard", || guarded(&open, &files, self.library_before.as_ref(), &self.allow))?;
         let verify = self.verify.as_ref();
         let report = clock.time("faults at the end", || verify.map(|verify| open.faults(verify)).transpose())?;
@@ -107,6 +110,10 @@ impl Shared {
         } else {
             0
         };
+        own_components::check(&open, &files)?;
+        if self.job.team_fonts.is_none() {
+            unknown_fonts::check(&open, &files)?;
+        }
         if let Some(to) = &wanted.to {
             clock.time("writing the file", || write(&open.value()?, to))?;
         }

@@ -39,8 +39,33 @@ struct GoogleFont {
     variants: Vec<String>,
 }
 
-/// The list of Google, as `parse-gfont` of `app.main.fonts` leaves it. The one that Penpot brings is not here, so a token that names it is
-/// not understood as Penpot does.
+/// The variants of the one that Penpot brings: `local-fonts` of common/src/app/common/fonts.cljs.
+const BUILTIN: [(&str, &str); 6] = [
+    ("200", "200"),
+    ("300", "300"),
+    ("regular", "400"),
+    ("600", "600"),
+    ("bold", "700"),
+    ("black", "900"),
+];
+
+fn builtin() -> Font {
+    let variants = BUILTIN.iter().flat_map(|(id, weight)| {
+        let italic = if *id == "regular" { "italic".to_owned() } else { format!("{id}italic") };
+        [((*id).to_owned(), "normal"), (italic, "italic")].map(|(id, style)| Variant {
+            id,
+            weight: (*weight).to_owned(),
+            style: style.to_owned(),
+        })
+    });
+    Font {
+        id: "sourcesanspro".to_owned(),
+        family: "sourcesanspro".to_owned(),
+        variants: variants.collect(),
+    }
+}
+
+/// The one that Penpot brings, and the list of Google as `parse-gfont` of `app.main.fonts` leaves it.
 pub fn known_fonts(google: &str) -> Result<Fonts> {
     let google: Google = serde_json::from_str(google).context("reading the list of fonts of Google")?;
     let fonts = google.items.into_iter().map(|font| Font {
@@ -48,7 +73,7 @@ pub fn known_fonts(google: &str) -> Result<Fonts> {
         variants: font.variants.iter().map(|id| variant(id)).collect(),
         family: font.family,
     });
-    Ok(Fonts(fonts.collect()))
+    Ok(Fonts(std::iter::once(builtin()).chain(fonts).collect()))
 }
 
 /// `regular`, `italic`, `600` or `600italic`.

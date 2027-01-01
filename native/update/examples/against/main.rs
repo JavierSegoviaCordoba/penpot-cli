@@ -57,7 +57,7 @@ fn main() -> Result<()> {
     let fonts = run.join("assets");
     let mut open = Open::new(files.clone(), id, Stage::new(&code, &catalog)?, &fonts)?;
     let mut clock = Clock::default();
-    update(&mut open, &files, Some(library_id), &known, &mut clock, &mut theirs)?;
+    update(&mut open, Some(library_id), &known, &mut clock, &mut theirs)?;
     rest::compare(&open, run)?;
     reports::compare(&open, run)
 }

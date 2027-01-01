@@ -119,6 +119,19 @@ impl<'a> Open<'a> {
         }
     }
 
+    /// What the page mended when it was opened is a part of the file from here on.
+    pub fn take_opened(&mut self) {
+        if !self.pages.iter().any(|page| page.changed) {
+            return;
+        }
+        let mut file = self.file().clone();
+        for page in self.pages.iter_mut().filter(|page| page.changed) {
+            page.objects.settle();
+            file.put_layers(page.id, page.objects.clone());
+        }
+        self.files.insert(self.id, file.into());
+    }
+
     /// The file with its pages as they are now, to look at it.
     pub fn design(&self) -> Result<Design<'_>> {
         let design = Design::new(&self.files, self.id)?;

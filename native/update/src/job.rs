@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
+use crate::team_fonts::TeamFont;
+
 /// Each path starts where the file of the job is.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -29,6 +31,8 @@ pub struct Job {
     pub answer: Option<PathBuf>,
     /// A folder with the files of the fonts.
     pub fonts: PathBuf,
+    /// The ones of the team, also when there are none. Without this, a token with a font that is not known is refused.
+    pub team_fonts: Option<Vec<TeamFont>>,
     /// The folder of the renderer.
     pub renderer: PathBuf,
     /// What the design says of itself, to look for its faults at the end. Without it nobody looks.
