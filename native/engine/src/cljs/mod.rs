@@ -7,7 +7,9 @@
 pub mod hash;
 pub mod js;
 mod keyword;
+mod new_ids;
 mod uuid;
 
 pub use keyword::{Keyword, kw};
+pub use new_ids::{next_id, random_id, use_random_ids};
 pub use uuid::Uuid;

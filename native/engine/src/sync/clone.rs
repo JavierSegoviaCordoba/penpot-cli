@@ -5,11 +5,10 @@
 //! New copies of a layer of a main and of everything inside: `clone-shape` of `app.common.types.shape-tree`.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::layers::Roots;
 use super::place::reposition;
-use crate::cljs::{Uuid, kw};
+use crate::cljs::{Uuid, kw, next_id};
 use crate::component::has_layout;
 use crate::model::Objects;
 use crate::refused::{Refused, Result};
@@ -21,12 +20,6 @@ pub struct Copied<'a> {
     /// Where it goes.
     pub parent: &'a Shape,
     pub roots: Roots<'a>,
-}
-
-static LAST: AtomicU64 = AtomicU64::new(0);
-
-fn next_id() -> Uuid {
-    Uuid::numbered(LAST.fetch_add(1, Ordering::Relaxed) + 1)
 }
 
 /// Each layer before the ones inside of it.
