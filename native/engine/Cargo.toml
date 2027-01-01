@@ -16,6 +16,7 @@ name = "penpot-sync-engine"
 path = "src/main.rs"
 
 [dependencies]
+hashbrown = { version = "0.17.2", default-features = false }
 libm = "0.2.16"
 rayon = "1.12.0"
 rustc-hash = "2.1.5"
