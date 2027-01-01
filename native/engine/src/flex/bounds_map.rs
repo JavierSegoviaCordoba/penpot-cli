@@ -75,27 +75,33 @@ impl<'a> BoundsMap<'a> {
         self.at(&self.top, id)
     }
 
+    /// From the last map where the layer changed. Only that map and the one that is asked keep the answer: with one map for each board that takes
+    /// the size of what it has inside, keeping it in all of them would be most of the memory of an update.
     fn at(&self, level: &Level, id: Uuid) -> Result<Bounds> {
-        let known = level.known.borrow().get(&id).cloned();
-        known.unwrap_or_else(|| {
-            let found = self.find(level, id);
-            level.known.borrow_mut().insert(id, found.clone());
-            found
-        })
+        let mut from = level;
+        let found = loop {
+            if let Some(known) = from.known.borrow().get(&id) {
+                break known.clone();
+            }
+            match &from.below {
+                Some(below) if !from.changed.contains_key(&id) => from = below,
+                _ => break self.find(from, id),
+            }
+        };
+        for keeps in [from, level] {
+            keeps.known.borrow_mut().insert(id, found.clone());
+        }
+        found
     }
 
-    /// From the last map where the layer changed.
+    /// In a map where the layer changed, or in the first one.
     fn find(&self, level: &Level, id: Uuid) -> Result<Bounds> {
-        let Some(below) = level.below.as_deref() else {
-            let shape = self
-                .objects
-                .get(id)
-                .ok_or_else(|| Refused::new("a layer that is not there has no corners"))?;
-            return bounds_of(shape);
-        };
-        match level.changed.get(&id) {
-            Some(modifiers) => self.create(level, self.at(below, id)?, modifiers, id),
-            None => self.at(below, id),
+        match level.below.as_deref().zip(level.changed.get(&id)) {
+            Some((below, modifiers)) => self.create(level, self.at(below, id)?, modifiers, id),
+            None => {
+                let shape = self.objects.get(id);
+                bounds_of(shape.ok_or_else(|| Refused::new("a layer that is not there has no corners"))?)
+            }
         }
     }
 
@@ -122,4 +128,30 @@ impl<'a> BoundsMap<'a> {
 fn is_group_like(shape: &Shape) -> bool {
     let svg = shape.kind().is_some_and(|kind| kind.name() == "svg-raw") && !shape.children().is_empty();
     is_kind(shape, kw::GROUP) || is_kind(shape, kw::BOOL) || svg
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_map_over_many_keeps_nothing_in_the_ones_between() {
+        let (objects, id) = (Objects::default(), Uuid::numbered(1));
+        let one = BoundsMap::new(&objects);
+        let other = one.transform_only(&Tree::default(), []);
+        let last = other.transform_only(&Tree::default(), []);
+        last.top
+            .below
+            .as_ref()
+            .unwrap()
+            .below
+            .as_ref()
+            .unwrap()
+            .known
+            .borrow_mut()
+            .insert(id, Ok(Bounds::default()));
+        assert!(last.get(id).is_ok());
+        assert!(other.top.known.borrow().is_empty());
+        assert_eq!(last.top.known.borrow().len(), 1);
+    }
 }
