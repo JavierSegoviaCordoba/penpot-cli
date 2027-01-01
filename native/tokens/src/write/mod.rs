@@ -11,14 +11,17 @@ mod collect;
 mod colour;
 mod edit;
 mod give;
+mod guides;
 mod layout;
 mod limits;
 mod page;
+mod place;
 mod radius;
 mod shadow;
 mod size;
 mod stroke;
 mod text;
+mod turn;
 
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::Objects;
@@ -42,6 +45,8 @@ pub struct Written {
     pub texts: Vec<Uuid>,
     /// The colour that the page itself gets. It is not in the layers, so who keeps the page writes it.
     pub background: Option<String>,
+    /// The guides that go with their board, and their new place. They are in the page too, and only the page that is open has them.
+    pub guides: Vec<(Uuid, f64)>,
 }
 
 /// Leaves the layers of a page with the values of their tokens, and their groups measured. It lays out only what Penpot does here: what
@@ -50,9 +55,10 @@ pub struct Written {
 /// `current` are the layers of the page that is open in Penpot, which is where it looks for the parent of a layer with a margin, also when it
 /// is in another page. When something is refused, `objects` can have a part of the work.
 pub fn write(active: &Active, page: Uuid, current: &Objects, objects: &mut Objects) -> Result<Written> {
-    let background = active.background_of(page);
+    let (background, guides) = (active.background_of(page), active.guides_of(page));
     let groups = collect(active, objects)?;
     let mut page = Page::new(current, objects);
+    page.follow_guides(guides);
     // A whole text style is written before everything else, whatever its place.
     let (styles, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|group| group.action == Action::Typography);
     for group in styles.iter().chain(&rest) {
@@ -96,6 +102,8 @@ fn run(page: &mut Page, active: &Active, group: &Group, value: usize, ids: &[Uui
         Action::Margin => layout::margin(page, number, ids, attributes),
         Action::Gap => layout::gap(page, number, ids, attributes),
         Action::Limits => limits::write(page, number, ids, attributes),
+        Action::Place => place::write(page, number, ids, attributes),
+        Action::Turn => turn::write(page, number, ids),
     }
 }
 
@@ -104,7 +112,8 @@ fn dimensions(page: &mut Page, number: Option<f64>, ids: &[Uuid], attributes: &c
     size::write(page, number, ids, attributes)?;
     let some = |kind: Action| attributes.split(&kind.attributes()).0;
     for (kind, write) in [
-        (Action::Padding, layout::padding as Writer),
+        (Action::Place, place::write as Writer),
+        (Action::Padding, layout::padding),
         (Action::Margin, layout::margin),
         (Action::Gap, layout::gap),
         (Action::Radius, radius::write),

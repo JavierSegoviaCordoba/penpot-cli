@@ -7,7 +7,6 @@
 //! sets that they turn on.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::Files;
@@ -15,6 +14,7 @@ use penpot_sync_engine::refused::{Refused, Result};
 use penpot_sync_engine::value::Value;
 
 use crate::resolve::Token;
+pub use crate::set_token::set_token;
 
 fn inside(value: &Value, tag: &str) -> Result<Value> {
     match value {
@@ -87,64 +87,4 @@ pub fn active_tokens(files: &Files, file: Uuid) -> Result<Option<Vec<Token>>> {
         }
     }
     Ok(Some(tokens))
-}
-
-/// The change `:set-token` of a library, when it only gives a token another value.
-pub fn set_token(library: &mut Value, change: &Value) -> Result<()> {
-    let get = |name: &str| change.get(Keyword::new(name));
-    let (set, token, attributes) = (get("set-id"), get("token-id"), get("attrs"));
-    if attributes.is_nil() {
-        return Err(Refused::new("a token is deleted, and that is not done yet"));
-    }
-    match replace(library, &set, &token, &attributes)? {
-        true => Ok(()),
-        false => Err(Refused::new("a token that is not in the library changes")),
-    }
-}
-
-/// Goes down to the token through the maps. Says whether it was there.
-fn replace(value: &mut Value, set: &Value, token: &Value, attributes: &Value) -> Result<bool> {
-    match value {
-        Value::Tagged(tagged) if &*tagged.0 == "penpot/token-set" && tagged.1.get(kw::ID) != *set => Ok(false),
-        Value::Tagged(tagged) if &*tagged.0 == "penpot/token" => {
-            if tagged.1.get(kw::ID) != *token {
-                return Ok(false);
-            }
-            if tagged.1.get(kw::NAME) != attributes.get(kw::NAME) {
-                return Err(Refused::new("a token changes its name, and that is not done yet"));
-            }
-            let (tag, inside) = tagged.as_ref().clone();
-            let mut map = inside.as_map().cloned().unwrap_or_default();
-            if let Some(attributes) = attributes.as_map() {
-                attributes.iter().for_each(|(key, value)| map.insert(key.clone(), value.clone()));
-            }
-            *value = Value::Tagged(Arc::new((tag, Value::Map(Arc::new(map)))));
-            Ok(true)
-        }
-        Value::Tagged(tagged) => replace(&mut Arc::make_mut(tagged).1, set, token, attributes),
-        Value::Vector(items) => {
-            let at = items.iter().position(|item| has(item, set, token));
-            at.map_or(Ok(false), |at| replace(&mut Arc::make_mut(items)[at], set, token, attributes))
-        }
-        Value::Map(map) => {
-            let Some((key, mut inside)) = map.iter().find(|(_, inside)| has(inside, set, token)).cloned() else {
-                return Ok(false);
-            };
-            let found = replace(&mut inside, set, token, attributes)?;
-            Arc::make_mut(map).insert(key, inside);
-            Ok(found)
-        }
-        _ => Ok(false),
-    }
-}
-
-fn has(value: &Value, set: &Value, token: &Value) -> bool {
-    match value {
-        Value::Tagged(tagged) if &*tagged.0 == "penpot/token" => tagged.1.get(kw::ID) == *token,
-        Value::Tagged(tagged) if &*tagged.0 == "penpot/token-set" && tagged.1.get(kw::ID) != *set => false,
-        Value::Tagged(tagged) => has(&tagged.1, set, token),
-        Value::Vector(items) => items.iter().any(|item| has(item, set, token)),
-        Value::Map(map) => map.iter().any(|(_, inside)| has(inside, set, token)),
-        _ => false,
-    }
 }

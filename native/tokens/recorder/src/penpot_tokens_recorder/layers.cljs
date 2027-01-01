@@ -15,12 +15,13 @@
    [penpot-cli.page :as page]
    [penpot-oracle.disk :as disk]
    [penpot-tokens-recorder.cases :as cases]
+   [penpot-tokens-recorder.changes :as changes]
    [promesa.core :as p]))
 
 (defn- write! [folder name data] (fs/writeFileSync (path/join folder (str name ".transit")) (t/encode-str data)))
 
 (defn- from-tokens? [{:keys [origin]}]
-  (contains? #{"update-shapes-buffer" "update-canvas-background"} (name origin)))
+  (contains? #{"update-shapes-buffer" "update-canvas-background" "update-guides"} (name origin)))
 
 (defn- record-case! [folder name {:keys [file libs]}]
   (p/let [_       (page/open! {:file file :libs libs :profile {:id (uuid/next)}})
@@ -34,7 +35,7 @@
           after   (ch/process-changes (:data before) redo false)]
     (page/close!)
     (write! folder name {:before before :libs libs :redo redo
-                         :after (update-vals (:pages-index (:data (disk/plain {:data after}))) #(select-keys % [:objects :background]))})))
+                         :after (update-vals (:pages-index (:data (disk/plain {:data after}))) #(select-keys % [:objects :background :guides]))})))
 
 (defn- used-fonts [] (into [] (filter #(contains? cases/families (:family %))) (vals @fonts/fontsdb)))
 
@@ -42,6 +43,7 @@
   (fs/mkdirSync folder #js {:recursive true})
   (p/do (page/start!)
         (write! folder "fonts" (used-fonts))
+        (write! folder "changes" (changes/steps))
         (p/loop [l (cond->> cases/all (seq only) (filter (comp (set only) first)))]
           (when-let [[name make] (first l)]
             (p/do (record-case! folder name (make)) (p/recur (next l)))))))

@@ -5,7 +5,7 @@
 //! The attributes of the parts of a text: `update-typography` and the functions that it calls.
 
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
-use penpot_sync_engine::refused::{Refused, Result};
+use penpot_sync_engine::refused::Result;
 use penpot_sync_engine::text::transform_nodes;
 use penpot_sync_engine::value::{Map, Value};
 
@@ -42,17 +42,15 @@ pub fn has_style(part: &Value) -> bool {
     }
 }
 
-fn family(fonts: &Fonts, value: &Value) -> Result<Change> {
+fn family(fonts: &Fonts, value: &Value) -> Change {
     let name = value.items().and_then(<[Value]>::first).cloned().unwrap_or_default();
     let Some(text) = name.as_text() else {
-        return Ok(Change::Family(None, Value::Nil));
+        return Change::Family(None, Value::Nil);
     };
-    let odd = |c: char| matches!(c, '"' | '\'' | '[' | ']' | '/' | '\\');
-    if text.starts_with(odd) || text.ends_with(odd) {
-        return Err(Refused::new("the name of a font begins or ends with a sign"));
-    }
+    // Penpot means the quotes. It gives a regular expression where the signs go, so the signs that write it are taken off too.
+    let text = text.trim_matches(|sign| matches!(sign, '"' | '\'' | '[' | ']' | '/'));
     let font = fonts.of_family(text).map(|font| (font.id.clone(), font.family.clone()));
-    Ok(Change::Family(font, name))
+    Change::Family(font, text.into())
 }
 
 /// `None` when Penpot writes nothing with this value.
@@ -74,7 +72,7 @@ fn change(fonts: &Fonts, attribute: &str, value: &Value) -> Result<Option<Change
             _ => None,
         }
         .map(Change::Weight),
-        _ => Some(family(fonts, value)?),
+        _ => Some(family(fonts, value)),
     })
 }
 

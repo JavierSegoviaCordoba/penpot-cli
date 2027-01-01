@@ -34,18 +34,13 @@ fn resize(page: &mut Page, ids: &[Uuid], side: Keyword, value: f64) -> Result<()
         add_modifiers(&mut tree, *id, &modifiers(shape, side, value)?);
     }
     let tree = follow(page.objects, tree)?;
-    let moved: Vec<Uuid> = tree.keys().copied().filter(|id| *id != Uuid::ZERO).collect();
-    page.edit(&moved, |shape| {
-        let before = shape.clone();
-        tree[&shape.id()].apply(shape)?;
-        let grows = ids.contains(&shape.id()) && shape.kind() == Some(kw::TEXT);
-        if grows {
-            let grow_type = grow_type(&before, side, value)?;
+    page.apply(&tree, |before, shape| {
+        if ids.contains(&shape.id()) && shape.kind() == Some(kw::TEXT) {
+            let grow_type = grow_type(before, side, value)?;
             put(shape, kw::GROW_TYPE, grow_type.into());
         }
-        Ok(differs(&before, shape))
-    })?;
-    page.measure(&moved)
+        Ok(())
+    })
 }
 
 /// `change-dimensions-modifiers`
@@ -74,8 +69,4 @@ fn grow_type(shape: &Shape, side: Keyword, value: f64) -> Result<Option<Keyword>
         Some("auto-width") if side == kw::WIDTH && !same(size.width) => Some(Keyword::new("auto-height")),
         _ => now,
     })
-}
-
-fn differs(before: &Shape, after: &Shape) -> bool {
-    before.attributes() != after.attributes()
 }

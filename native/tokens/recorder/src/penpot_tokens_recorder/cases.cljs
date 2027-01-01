@@ -5,24 +5,12 @@
    [app.common.types.tokens-status :as ctos]
    [app.common.uuid :as uuid]
    [penpot-oracle.small.base :as base]
-   [penpot-oracle.world :as w]))
+   [penpot-oracle.world :as w]
+   [penpot-tokens-recorder.made :refer [file lib-of rect sides]]
+   [penpot-tokens-recorder.moving :as moving]
+   [penpot-tokens-recorder.old :as old]))
 
 (def families #{"Inter" "Manrope" "Roboto" "Space Grotesk" "sourcesanspro"})
-
-(defn- lib-of "`sets`: [[name on? [[token type value]...]]...]" [sets]
-  (let [sets  (mapv (fn [[name on? tokens]]
-                      [on? (ctob/make-token-set :name name :tokens (into [] (map (fn [[name type value]] [name (ctob/make-token {:name name :type type :value value})])) tokens))]) sets)]
-    {:tokens-lib    (reduce ctob/add-set (ctob/make-tokens-lib) (map second sets))
-     :tokens-status (ctos/make-tokens-status {:active-theme-ids #{} :active-set-ids (into #{} (comp (filter first) (map (comp ctob/get-id second))) sets)})}))
-
-(defn- file "A file with these layers and tokens." [tokens & specs]
-  (let [world (reduce (fn [world spec] (w/draw world :app spec)) (w/world :app) specs)]
-    {:file (update (get-in world [:files :app]) :data merge (lib-of [["base" true tokens]]))}))
-
-(defn- rect [label x applied & {:as more}]
-  [:rect label (merge {:x x :y 0 :width 80 :height 60 :fills (base/fill "#cccccc") :applied-tokens applied} more)])
-
-(defn- sides [token] {:stroke-width-top token :stroke-width-right token :stroke-width-bottom token :stroke-width-left token})
 
 (defn- radius []
   (file [["small" :border-radius "4"] ["big" :border-radius "{small} * 3"] ["less" :border-radius "-4"] ["lost" :border-radius "{x}"]]
@@ -123,9 +111,6 @@
         [:text :wide {:x 0 :y 300 :width 80 :height 20 :words "John Doe" :grow-type :auto-width :applied-tokens {:width "w"}}]
         [:text :tall {:x 200 :y 300 :width 80 :height 20 :words "John Doe" :grow-type :auto-height :applied-tokens {:height "w"}}]))
 
-(defn- moved "Not done yet: it has to be refused." []
-  (file [["turn" :rotation "30"] ["x" :dimensions "15"]] (rect :turned 0 {:rotation "turn"}) (rect :placed 200 {:x "x"})))
-
 (defn- many "More than eight of everything, which changes the order of the maps and sets." []
   (let [sizes (range 1 13)]
     (apply file (into [["brand" :color "#336699"] ["half" :opacity "0.5"] ["three" :stroke-width "3"] ["all" :dimensions "3"]] (map (fn [n] [(str "n" n) :dimensions (str (* 1.5 n))])) sizes)
@@ -176,4 +161,5 @@
       (update-in [:file :data] (fn [data] (assoc-in data [:pages-index (first (:pages data)) :background-token] "paper")))))
 
 (def all
-  [["radius" radius] ["colours" colours] ["numbers" numbers] ["shadows" shadows] ["texts" texts] ["layouts" layouts] ["mixed" mixed] ["grouped" grouped] ["sizes" sizes] ["moved" moved] ["many" many] ["rows" rows] ["styles" styles] ["sets" sets] ["background" background]])
+  [["places" moving/places] ["turns" moving/turns] ["old-texts" old/colours] ["odd-fonts" old/fonts] ["pages" moving/pages] ["guides" moving/guides]
+   ["radius" radius] ["colours" colours] ["numbers" numbers] ["shadows" shadows] ["texts" texts] ["layouts" layouts] ["mixed" mixed] ["grouped" grouped] ["sizes" sizes] ["many" many] ["rows" rows] ["styles" styles] ["sets" sets] ["background" background]])

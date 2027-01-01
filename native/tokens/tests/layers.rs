@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use penpot_sync_engine::cljs::{Keyword, kw};
+use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::{File, Files, Objects};
 use penpot_sync_engine::transit::read_from;
 use penpot_sync_engine::value::{Pool, Value};
@@ -56,10 +56,10 @@ fn check(name: &str) {
 }
 
 macro_rules! cases {
-    ($($name:ident)*) => { $(#[test] fn $name() { check(stringify!($name)); })* };
+    ($($name:ident)*) => { $(#[test] fn $name() { check(&stringify!($name).replace('_', "-")); })* };
 }
 
-cases! { radius colours numbers shadows texts layouts mixed grouped sizes many rows styles sets }
+cases! { radius colours numbers shadows texts layouts mixed grouped sizes many rows styles sets places turns old_texts odd_fonts pages guides }
 
 #[test]
 fn a_page_gets_its_colour() {
@@ -76,8 +76,36 @@ fn a_page_gets_its_colour() {
     }
 }
 
+/// Penpot moves only the guides of the page that is open.
 #[test]
-fn a_place_and_a_turn_are_refused() {
-    let [report, _] = compared("moved");
-    assert_eq!(report.refused.len(), 1);
+fn the_guides_of_a_board_go_with_it() {
+    let case = read("guides");
+    let file = File::new(case.get(Keyword::new("before"))).unwrap();
+    let files = Files::from_iter([(file.id, file.clone().into())]);
+    let active = Active::of(&files, file.id, &Fonts::default()).unwrap().unwrap();
+    let guides = Keyword::new("guides");
+    let places = |page: &Value| -> Vec<(Uuid, f64)> {
+        let guides = page.get(guides);
+        let place = |guide: &Value| Some((guide.get(kw::ID).as_uuid()?, guide.get(Keyword::new("position")).as_number()?));
+        let mut places: Vec<_> = guides.as_map().unwrap().iter().filter_map(|(_, guide)| place(guide)).collect();
+        places.sort_by_key(|(id, _)| id.to_string());
+        places
+    };
+    let before = file.data(kw::PAGES_INDEX);
+    let open = file.data(Keyword::new("pages")).items().unwrap()[0].as_uuid().unwrap();
+    let current = file.page(open).unwrap().objects.clone();
+    let mut moved = 0;
+    for (id, after) in case.get(Keyword::new("after")).as_map().unwrap().iter() {
+        let page = id.as_uuid().unwrap();
+        let mut objects = file.page(page).unwrap().objects.clone();
+        let written = write(&active, page, &current, &mut objects).unwrap();
+        let mut ours = places(before.as_map().unwrap().get(id.clone()));
+        for (id, place) in &written.guides {
+            ours.iter_mut().find(|(known, _)| known == id).unwrap().1 = *place;
+        }
+        assert_eq!(ours, places(after));
+        assert_eq!(written.guides.is_empty(), page != open);
+        moved += written.guides.len();
+    }
+    assert!(moved > 2);
 }

@@ -11,6 +11,7 @@ use penpot_sync_engine::model::Files;
 use penpot_sync_engine::refused::{Refused, Result};
 use penpot_sync_engine::value::{NIL, Value};
 
+use super::guides::{self, Guide};
 use crate::color::Color;
 use crate::fonts::Fonts;
 use crate::library::active_tokens;
@@ -25,6 +26,7 @@ pub struct Active {
     tokens: HashMap<String, Result<usize>>,
     /// The pages whose background changes, and the colour that they get.
     backgrounds: HashMap<Uuid, String>,
+    guides: HashMap<Uuid, Vec<Guide>>,
 }
 
 impl Active {
@@ -36,6 +38,7 @@ impl Active {
             values: vec![(NIL.clone(), 0)],
             tokens: HashMap::new(),
             backgrounds: HashMap::new(),
+            guides: HashMap::new(),
         };
         let mut by_hash: HashMap<i32, Vec<usize>> = HashMap::new();
         let mut names = Vec::new();
@@ -52,7 +55,9 @@ impl Active {
         }
         if let Some(pages) = files[&file].data(kw::PAGES_INDEX).as_map() {
             for (id, page) in pages.iter() {
-                if let (Some(id), Some(color)) = (id.as_uuid(), active.background(page)?) {
+                let Some(id) = id.as_uuid() else { continue };
+                active.guides.insert(id, guides::read(page)?);
+                if let Some(color) = active.background(page)? {
                     active.backgrounds.insert(id, color);
                 }
             }
@@ -95,6 +100,10 @@ impl Active {
         let color = self.value(place).as_text().and_then(Color::read_valid).map(Color::to_hex);
         let now = page.get(Keyword::new("background"));
         Ok(color.filter(|color| now.as_text() != Some(color)))
+    }
+
+    pub(super) fn guides_of(&self, page: Uuid) -> &[Guide] {
+        self.guides.get(&page).map_or(&[], Vec::as_slice)
     }
 
     pub(super) fn background_of(&self, page: Uuid) -> Option<String> {

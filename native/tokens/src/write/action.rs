@@ -26,6 +26,8 @@ pub enum Action {
     Margin,
     Gap,
     Limits,
+    Place,
+    Turn,
 }
 
 const SIZES: [&str; 2] = ["width", "height"];
@@ -62,7 +64,8 @@ impl Action {
                     Self::Limits
                 }
             }
-            "x" | "y" | "rotation" => return Err(Refused::new("a layer has its place or its turn from a token, and that is not done yet")),
+            "x" | "y" => Self::Place,
+            "rotation" => Self::Turn,
             name => {
                 return Err(Refused::new(format!(
                     "a layer has a token in {name}, where Penpot does not know how to write it"
@@ -81,6 +84,7 @@ impl Action {
             Self::Margin => &["m1", "m2", "m3", "m4"],
             Self::Gap => &["row-gap", "column-gap"],
             Self::Limits => &LIMITS,
+            Self::Place => &["x", "y"],
             _ => &[],
         })
     }

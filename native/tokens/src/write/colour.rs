@@ -10,7 +10,7 @@ use std::sync::Arc;
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::refused::{Refused, Result};
 use penpot_sync_engine::text::transform_nodes;
-use penpot_sync_engine::value::{Fills, Value};
+use penpot_sync_engine::value::{Fills, Map, Value};
 
 use super::edit::{from_map, put};
 use super::page::Page;
@@ -42,25 +42,41 @@ fn with_first(fills: &Value, fill: &Value) -> Result<Value> {
     })
 }
 
+/// `migrate-node`: the old colour goes after the fills. The image of a fill is also left where it was.
+fn migrate(part: &mut Map) -> Result<()> {
+    let old: Map = OLD
+        .iter()
+        .map(|key| Value::from(Keyword::new(key)))
+        .filter_map(|key| part.find(&key).cloned().map(|value| (key, value)))
+        .collect();
+    if old.is_empty() {
+        return Ok(());
+    }
+    for (key, _) in old.iter().filter(|(key, _)| *key != Keyword::new("fill-image").into()) {
+        part.remove(key);
+    }
+    let fills = match part.get(kw::FILLS) {
+        Value::Nil => Value::vector(vec![from_map(old)]),
+        Value::Vector(fills) => Value::vector(fills.iter().cloned().chain([from_map(old)]).collect()),
+        _ => return Err(Refused::new("a text has an old colour and fills that are not a vector")),
+    };
+    part.set(kw::FILLS, fills);
+    Ok(())
+}
+
 fn of_part(part: &Value, fill: &Value) -> Result<Option<Value>> {
     let Some(map) = part.as_map().filter(|_| has_style(part)) else {
         return Ok(None);
     };
-    if OLD.iter().any(|key| map.find(&Keyword::new(key).into()).is_some()) {
-        return Err(Refused::new("a text has its colour written as in old files"));
-    }
-    let now = map.get(kw::FILLS);
-    let fills = if now.is_nil() {
-        Value::vector(vec![fill.clone()])
-    } else {
-        with_first(now, fill)?
-    };
-    if fills == *now {
-        return Ok(None);
-    }
     let mut map = map.clone();
+    migrate(&mut map)?;
+    let fills = match map.get(kw::FILLS) {
+        Value::Nil => Value::vector(vec![fill.clone()]),
+        now => with_first(now, fill)?,
+    };
     map.set(kw::FILLS, fills);
-    Ok(Some(from_map(map)))
+    let new = from_map(map);
+    Ok((new != *part).then_some(new))
 }
 
 pub fn fill(page: &mut Page, color: Color, ids: &[Uuid]) -> Result<()> {
