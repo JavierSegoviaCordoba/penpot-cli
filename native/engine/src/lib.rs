@@ -5,5 +5,7 @@
 //! What Penpot changes in a file when it takes the update of a library, worked out without Penpot.
 
 pub mod cljs;
+pub mod model;
+pub mod refused;
 pub mod transit;
 pub mod value;
