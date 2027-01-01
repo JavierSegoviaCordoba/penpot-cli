@@ -6,6 +6,7 @@
 
 mod change;
 mod change_write;
+mod copies;
 mod file;
 mod objects;
 pub mod tree;

@@ -2,13 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! A file with its pages and components found once. It is only read, so many files can use the same library.
+//! A file with its pages and components found once, so many files can use the same library.
 
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 
-use super::{ContainerId, Objects};
+use super::copies::Copies;
+use super::{Change, ContainerId, Objects};
+use crate::apply::apply;
 use crate::cljs::{Keyword, Uuid, kw};
 use crate::refused::{Refused, Result};
 use crate::value::{Map, Value};
@@ -41,6 +43,7 @@ pub struct File {
     components: FxHashMap<Uuid, Component>,
     /// The components that have layers inside, in the order of the `:components` map.
     with_objects: Vec<(Container, bool)>,
+    copies: Copies,
 }
 
 /// The file that takes the update and the libraries, by id.
@@ -102,14 +105,17 @@ impl File {
             }
         }
         let pages_by_id = pages.iter().enumerate().map(|(at, page)| (page_id(page), at)).collect();
-        Ok(Self {
+        let mut file = Self {
             id,
             value,
             pages,
             pages_by_id,
             components,
             with_objects,
-        })
+            copies: Copies::default(),
+        };
+        file.copies = Copies::of(file.every_container());
+        Ok(file)
     }
 
     pub fn data(&self, key: Keyword) -> Value {
@@ -148,6 +154,53 @@ impl File {
     /// The components that are not deleted and have layers inside, as the ones of very old files.
     pub fn old_components(&self) -> impl Iterator<Item = &Container> {
         self.with_objects.iter().filter(|(_, deleted)| !*deleted).map(|(container, _)| container)
+    }
+
+    fn every_container(&self) -> impl Iterator<Item = &Container> {
+        self.pages.iter().chain(self.with_objects.iter().map(|(container, _)| container))
+    }
+
+    /// The layers of a container that can be copies of a component. Some may not be any more.
+    pub fn copies_of(&self, component: Uuid, container: ContainerId) -> &[Uuid] {
+        self.copies.get(component, container)
+    }
+
+    /// Changes the layers of the file. When something cannot be done, nothing is.
+    pub fn apply(&mut self, changes: &[Change]) -> Result<()> {
+        let mut changed: Vec<Container> = Vec::new();
+        for change in changes {
+            let at = changed.iter().position(|container| container.id == change.container);
+            let at = match at {
+                Some(at) => at,
+                None => {
+                    let container = self.every_container().find(|container| container.id == change.container);
+                    let container = container.ok_or_else(|| Refused::new("a change is for a page that is not in the file"))?;
+                    changed.push(container.clone());
+                    changed.len() - 1
+                }
+            };
+            let objects = &mut changed[at].objects;
+            apply(objects, &change.action)?;
+            if !objects.is_hashed() {
+                objects.settle();
+            }
+        }
+        for change in changes {
+            let container = changed.iter().find(|container| container.id == change.container);
+            let shape = container.zip(change.action.layer()).and_then(|(container, id)| container.objects.get(id));
+            if let Some(shape) = shape {
+                self.copies.add(shape, change.container);
+            }
+        }
+        let places = self.pages.iter_mut().chain(self.with_objects.iter_mut().map(|(container, _)| container));
+        for place in places {
+            if let Some(at) = changed.iter().position(|container| container.id == place.id) {
+                // Without the old one, what is settled has one owner and nothing of it is copied.
+                *place = changed.swap_remove(at);
+                place.objects.settle();
+            }
+        }
+        Ok(())
     }
 
     /// The `:data` of the file with the layers of some containers changed, and some components marked as modified now.

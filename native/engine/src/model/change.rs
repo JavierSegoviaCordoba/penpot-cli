@@ -49,6 +49,16 @@ pub enum Action {
     Register { shapes: Vec<Uuid> },
 }
 
+impl Action {
+    /// The layer that is added or changed.
+    pub fn layer(&self) -> Option<Uuid> {
+        match self {
+            Self::Modify { id, .. } | Self::Add { id, .. } => Some(*id),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Operation {
     /// `:set`. A nil takes the attribute away. The two options are `None` when Penpot does not write them, which is the same as no.

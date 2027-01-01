@@ -23,7 +23,7 @@ pub use constraints::{child_modifiers, constraint_or_default};
 pub use group::{update_group, update_mask};
 pub use modifiers::{Modifiers, Resize};
 pub use moving::move_shape;
-pub use path::content_close;
+pub use path::{content_close, move_content};
 pub use point::intersect;
 pub use points::points_center;
 pub use transform::{apply_transform, apply_transform_rotating};

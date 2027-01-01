@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 
-use crate::cljs::Uuid;
+use crate::cljs::{Uuid, hash::walk_order};
 use crate::refused::{Refused, Result};
 use crate::value::{Map, Shape, Value};
 
@@ -20,6 +20,8 @@ const MOST_LEVELS: usize = 2_000;
 #[derive(Clone, Debug, Default)]
 pub struct Objects {
     read: Arc<Map>,
+    /// What changed in the file since then, before whatever is being worked out now.
+    settled: Arc<Changed>,
     /// What had changed when the last snapshot was taken.
     before: Arc<Changed>,
     /// What changed after it.
@@ -56,13 +58,21 @@ impl Objects {
     }
 
     pub fn get(&self, id: Uuid) -> Option<&Arc<Shape>> {
-        if let Some(changed) = self.recent.get(&id).or_else(|| self.before.get(&id)) {
+        if let Some(changed) = self.changed_layer(id) {
             return changed.as_ref();
         }
         match self.read.get(id) {
             Value::Shape(shape) => Some(shape),
             _ => None,
         }
+    }
+
+    fn changed_layer(&self, id: Uuid) -> Option<&Option<Arc<Shape>>> {
+        let changes = [&self.recent, self.before.as_ref(), self.settled.as_ref()];
+        changes
+            .into_iter()
+            .filter(|changes| !changes.is_empty())
+            .find_map(|changes| changes.get(&id))
     }
 
     pub fn contains(&self, id: Uuid) -> bool {
@@ -94,19 +104,51 @@ impl Objects {
         self.clone()
     }
 
-    /// The layers that were read, in the order of `vals` of ClojureScript, as they are now. The ones that were added are not here.
-    pub fn in_order(&self) -> Result<Vec<&Arc<Shape>>> {
-        let entries = self
-            .read
-            .walk()
-            .ok_or_else(|| Refused::new("the order of the layers of a page is not known"))?;
-        Ok(entries.into_iter().filter_map(|(id, _)| self.get(id.as_uuid()?)).collect())
+    /// Makes what changed a part of the file, so that what is worked out from here on does not pay for it. It is called after each change.
+    pub fn settle(&mut self) {
+        let before = std::mem::take(&mut self.before);
+        let settled = Arc::make_mut(&mut self.settled);
+        settled.extend(before.iter().map(|(id, shape)| (*id, shape.clone())));
+        settled.extend(self.recent.drain());
+        // In a small page the order is the one in which the layers came, so they have to be put in it one by one.
+        if !self.read.is_hashed() {
+            *self = Self {
+                read: self.to_map(),
+                ..Self::default()
+            };
+        }
+    }
+
+    /// Whether the order of the layers comes from their ids, and not from when each one was added.
+    pub fn is_hashed(&self) -> bool {
+        self.read.is_hashed()
+    }
+
+    /// Every layer, the ones that were read first.
+    pub fn ids(&self) -> impl Iterator<Item = Uuid> + '_ {
+        let read = self.read.iter().filter_map(|(id, _)| id.as_uuid()).filter(|id| self.contains(*id));
+        read.chain(self.added())
+    }
+
+    fn added(&self) -> impl Iterator<Item = Uuid> + '_ {
+        self.changed().filter(|id| self.contains(*id) && self.read.get(*id).is_nil())
+    }
+
+    /// What puts the layers in the order of `vals` of ClojureScript.
+    pub fn place(&self, id: Uuid) -> u64 {
+        if self.read.is_hashed() {
+            return walk_order(id.hash_code());
+        }
+        let place = self.read.iter().position(|(key, _)| key.as_uuid() == Some(id));
+        place.unwrap_or(self.read.len()) as u64
     }
 
     /// The ids of the layers that are not as they were read.
     pub fn changed(&self) -> impl Iterator<Item = Uuid> + '_ {
         let before = self.before.keys().filter(|id| !self.recent.contains_key(id));
-        before.chain(self.recent.keys()).copied()
+        let newer = |id: &&Uuid| self.recent.contains_key(id) || self.before.contains_key(id);
+        let settled = self.settled.keys().filter(move |id| !newer(id));
+        settled.chain(before).chain(self.recent.keys()).copied()
     }
 
     /// The map of the file, with what changed in it.
@@ -119,7 +161,7 @@ impl Objects {
             .iter()
             .filter_map(|(id, _)| Some((id.clone(), Value::Shape(self.get(id.as_uuid()?)?.clone()))));
         let mut map: Map = kept.collect();
-        let mut added: Vec<Uuid> = self.changed().filter(|id| self.contains(*id) && self.read.get(*id).is_nil()).collect();
+        let mut added: Vec<Uuid> = self.added().collect();
         added.sort_unstable_by_key(|id| id.as_u128());
         for id in added {
             if let Some(shape) = self.get(id) {
@@ -177,7 +219,35 @@ mod tests {
         let map = objects.to_map();
         let ids: Vec<_> = map.iter().map(|(id, _)| id.as_uuid().unwrap()).collect();
         assert_eq!(ids, [1, 3, 9].map(Uuid::numbered));
-        assert_eq!(objects.in_order().unwrap().len(), 2);
+        assert_eq!(objects.ids().collect::<Vec<_>>(), [1, 3, 9].map(Uuid::numbered));
+    }
+
+    #[test]
+    fn a_small_page_remembers_the_order_in_which_its_layers_came() {
+        let mut objects = three();
+        for n in [9, 7] {
+            objects.set(Uuid::numbered(n), layer(n, "added"));
+            objects.settle();
+        }
+        objects.remove(Uuid::numbered(1));
+        objects.settle();
+        let mut ids: Vec<_> = objects.ids().collect();
+        ids.sort_by_key(|id| objects.place(*id));
+        assert_eq!(ids, [2, 3, 9, 7].map(Uuid::numbered));
+    }
+
+    #[test]
+    fn what_is_settled_is_seen_under_what_is_new() {
+        let layers = |n| (Value::from(Uuid::numbered(n)), Value::Shape(Arc::new(layer(n, "read"))));
+        let mut objects = Objects::new(Arc::new((1..=20).map(layers).collect())).unwrap();
+        objects.set(Uuid::numbered(30), layer(30, "added"));
+        objects.remove(Uuid::numbered(1));
+        objects.settle();
+        objects.update(Uuid::numbered(30), |shape| shape.set(kw::NAME, "again"));
+        assert_eq!(name(&objects, 30).as_deref(), Some("again"));
+        assert_eq!(name(&objects, 1), None);
+        assert_eq!(objects.changed().count(), 2);
+        assert_eq!(objects.ids().count(), 20);
     }
 
     #[test]
