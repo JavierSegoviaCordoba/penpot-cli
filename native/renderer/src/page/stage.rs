@@ -32,6 +32,13 @@ pub struct Stage<'a> {
     places: HashMap<Uuid, usize>,
 }
 
+/// Whether the places and sizes of a layout are whole points, as when somebody moves a layer with the grid of points on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rounding {
+    No,
+    WholePoints,
+}
+
 /// What a layer has to do in a layout.
 #[derive(Clone, Copy, Debug)]
 pub enum Ask {
@@ -125,9 +132,9 @@ impl<'a> Stage<'a> {
         Ok(Some(size))
     }
 
-    /// Lays out the page again after some layers change, in whole points as the page of Penpot does, and says how every layer that moves does it, in the
-    /// order of the page. The page that the renderer has stays as it was: that is for `update`.
-    pub fn lay_out(&mut self, asked: &[(Uuid, Ask)]) -> Result<Vec<(Uuid, Matrix)>> {
+    /// Lays out the page again after some layers change, and says how every layer that moves does it, in the order of the page. The page that the renderer
+    /// has stays as it was: that is for `update`.
+    pub fn lay_out(&mut self, asked: &[(Uuid, Ask)], rounding: Rounding) -> Result<Vec<(Uuid, Matrix)>> {
         let mut asked: Vec<_> = asked.iter().filter(|(id, _)| self.places.contains_key(id)).copied().collect();
         if asked.is_empty() {
             return Ok(Vec::new());
@@ -141,9 +148,10 @@ impl<'a> Stage<'a> {
             };
             entries.id(id).matrix(&matrix).u32(is_child);
         }
-        const WHOLE_POINTS: f64 = 1.0;
         self.renderer.give(&entries.0)?;
-        let at = self.renderer.call("propagate_modifiers", &[WHOLE_POINTS])?;
+        let at = self
+            .renderer
+            .call("propagate_modifiers", &[f64::from(rounding == Rounding::WholePoints)])?;
         let count = self.renderer.read_count(at)?;
         let bytes = &self.renderer.read(at, 4 + count * MOVED_SIZE)?[4..];
         let mut moved: Vec<_> = bytes.as_chunks::<MOVED_SIZE>().0.iter().map(|one| read_moved(one)).collect();

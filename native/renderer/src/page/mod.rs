@@ -13,9 +13,10 @@ mod grid;
 mod laying_out;
 mod order;
 mod path;
+mod positions;
 mod stage;
 pub(crate) mod text;
 
 pub use clean::clean_layer;
-pub use laying_out::{Page, lay_out_page};
-pub use stage::{Ask, Stage};
+pub use laying_out::{Page, lay_out_boards, lay_out_page, resize_texts};
+pub use stage::{Ask, Rounding, Stage};

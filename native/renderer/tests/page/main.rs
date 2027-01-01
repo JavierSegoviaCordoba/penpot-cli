@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 
 use penpot_renderer::fonts::{Catalog, Source};
 use penpot_renderer::module::Code;
-use penpot_renderer::page::{Ask, Stage, clean_layer};
+use penpot_renderer::page::{Ask, Rounding, Stage, clean_layer};
 use penpot_renderer::renderer::Heard;
 use penpot_renderer::tape::{self, Answer, Step};
 use penpot_sync_engine::cljs::{Uuid, kw};
@@ -154,7 +154,7 @@ fn texts_and_layouts_are_the_ones_of_penpot() {
         measured += 1;
     }
     let (asked, theirs) = layout(step);
-    let ours = stage.lay_out(&asked).unwrap();
+    let ours = stage.lay_out(&asked, Rounding::WholePoints).unwrap();
     println!("{measured} texts, {} asked, {} moved", asked.len(), ours.len());
     assert_same(&ours, theirs);
 
@@ -179,7 +179,7 @@ fn texts_and_layouts_are_the_ones_of_penpot() {
         assert_given(&stage.renderer().hear(), &given);
         before = at;
         let (asked, theirs) = layout(step);
-        let ours = stage.lay_out(&asked).unwrap();
+        let ours = stage.lay_out(&asked, Rounding::WholePoints).unwrap();
         println!("{} asked, {} moved", asked.len(), ours.len());
         assert_same(&ours, theirs);
     }

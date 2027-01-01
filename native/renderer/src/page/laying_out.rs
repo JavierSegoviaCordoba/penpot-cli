@@ -12,7 +12,7 @@ use penpot_sync_engine::value::{Matrix, Shape};
 
 use super::clean::{clean_layer, is_hair_under};
 use super::order::in_tree_order;
-use super::stage::{Ask, Stage};
+use super::stage::{Ask, Rounding, Stage};
 
 const MOST_TIMES: usize = 4;
 /// A text whose width changes more than this is measured again.
@@ -29,22 +29,16 @@ pub trait Page {
     fn replace(&mut self, layers: Vec<Shape>) -> Result<()>;
 }
 
-/// The fonts of the page have to be in `stage`.
+/// The page has to be in `stage`, as it is.
 pub fn lay_out_page(stage: &mut Stage, page: &mut impl Page) -> Result<()> {
-    stage.load(page.objects())?;
     for time in 1..=MOST_TIMES {
         let ids = in_tree_order(page.objects());
         let texts = texts(page.objects(), &ids);
         let widths: Vec<(Uuid, f64)> = growing_down(page.objects(), &texts).collect();
         clean_hairs(stage, page, &widths)?;
-        let sizes = measure(stage, page, &texts)?;
-        apply(stage, page, &sizes)?;
-        let boards: Vec<_> = ids
-            .into_iter()
-            .filter(|id| has_layout(page.objects(), *id))
-            .map(|id| (id, Ask::LayOut))
-            .collect();
-        apply(stage, page, &boards)?;
+        resize_texts(stage, page, &texts)?;
+        let boards: Vec<Uuid> = ids.into_iter().filter(|id| has_layout(page.objects(), *id)).collect();
+        lay_out_boards(stage, page, &boards)?;
 
         let objects = page.objects();
         let other = |(id, before): &(Uuid, f64)| (before - width(objects, *id)).abs() > OTHER_WIDTH;
@@ -56,11 +50,24 @@ pub fn lay_out_page(stage: &mut Stage, page: &mut impl Page) -> Result<()> {
     Ok(())
 }
 
+/// `resize-wasm-text-all`: these texts get the size that they need, and what depends on them follows.
+pub fn resize_texts(stage: &mut Stage, page: &mut impl Page, texts: &[Uuid]) -> Result<()> {
+    let sizes = measure(stage, page, texts)?;
+    apply(stage, page, &sizes)
+}
+
+/// `:layout/update` in the page that is open.
+pub fn lay_out_boards(stage: &mut Stage, page: &mut impl Page, boards: &[Uuid]) -> Result<()> {
+    let known = boards.iter().filter(|id| page.objects().contains(**id));
+    let boards: Vec<_> = known.map(|id| (*id, Ask::LayOut)).collect();
+    apply(stage, page, &boards)
+}
+
 fn apply(stage: &mut Stage, page: &mut impl Page, asked: &[(Uuid, Ask)]) -> Result<()> {
     if asked.is_empty() {
         return Ok(());
     }
-    let moved = stage.lay_out(asked)?;
+    let moved = stage.lay_out(asked, Rounding::WholePoints)?;
     let asked: Vec<Uuid> = asked.iter().map(|(id, _)| *id).collect();
     page.transform(&asked, &moved)?;
     stage.update(page.objects())
@@ -68,11 +75,14 @@ fn apply(stage: &mut Stage, page: &mut impl Page, asked: &[(Uuid, Ask)]) -> Resu
 
 /// The texts whose box follows what they say.
 fn texts(objects: &Objects, ids: &[Uuid]) -> Vec<Uuid> {
-    let grows = |layer: &Shape| layer.kind() == Some(kw::TEXT) && layer.get(kw::GROW_TYPE).as_keyword() != Some(Keyword::new("fixed"));
     ids.iter()
         .copied()
         .filter(|id| objects.get(*id).is_some_and(|layer| grows(layer)))
         .collect()
+}
+
+fn grows(layer: &Shape) -> bool {
+    layer.kind() == Some(kw::TEXT) && layer.get(kw::GROW_TYPE).as_keyword() != Some(Keyword::new("fixed"))
 }
 
 /// The ones with the width that somebody gave them, and that width.
@@ -116,8 +126,8 @@ fn clean_hairs(stage: &mut Stage, page: &mut impl Page, widths: &[(Uuid, f64)]) 
 fn measure(stage: &mut Stage, page: &impl Page, texts: &[Uuid]) -> Result<Vec<(Uuid, Ask)>> {
     let objects = page.objects();
     let mut asked = Vec::with_capacity(texts.len());
-    for id in texts {
-        let (Some(layer), Some([mut width, mut height])) = (objects.get(*id), stage.measure(*id)?) else {
+    for layer in texts.iter().filter_map(|id| objects.get(*id)).filter(|layer| grows(layer)) {
+        let Some([mut width, mut height]) = stage.measure(layer.id())? else {
             continue;
         };
         let Some(now) = layer.selrect() else { continue };
@@ -129,7 +139,7 @@ fn measure(stage: &mut Stage, page: &impl Page, texts: &[Uuid]) -> Result<Vec<(U
         if fills(kw::LAYOUT_ITEM_V_SIZING) {
             height = now.height;
         }
-        asked.push((*id, resize(layer, width, height)?));
+        asked.push((layer.id(), resize(layer, width, height)?));
     }
     Ok(asked)
 }
