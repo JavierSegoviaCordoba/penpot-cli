@@ -51,7 +51,7 @@ JSON transit, as `app.common.transit/encode-str` writes it, with its cache codes
 
 | Tag | What |
 |---|---|
-| `~#shape`, `~#point`, `~#matrix`, `~#rect` | records, written as a map. A field that is nil is there as nil in some records: nil and absent are the same for the sync |
+| `~#shape`, `~#point`, `~#matrix`, `~#rect` | records, written as a map. A field that is nil may be written as nil or not be there: in a record it is the same |
 | `~#penpot/fills` | the fills of a layer, as a list of maps. In memory it is a binary form: a colour is 8 bits a channel, and a number in it is a float32 |
 | `~#penpot/path-data` | the lines of a path, bytes (base64, `~b`): 28 bytes a segment, little endian, int16 command, float32 at 4, 8, 12, 16, 20 and 24 |
 | `~#penpot/objects-map/v2` | only in files of a server; the recorder turns it into a plain map |
@@ -73,8 +73,8 @@ Two recordings of the same case are the same bytes.
 ## Order
 
 - **Steps:** for components, colors and typographies, in this order: first `generate-sync-library`, which walks every component that is *not* deleted (they
-  have no `:objects`, so it gives nothing unless an old file has them), and then `generate-sync-file` for each of the three: pages in the order of `:pages`,
-  and then the *deleted* components.
+  have no `:objects`, so it gives nothing unless an old file has them), and then `generate-sync-file` for each of the three: the pages in the order of the
+  `:pages-index` map (not the one of `:pages`), and then the *deleted* components. The order of a map is said below.
 - **Each of the six steps and each container starts from the file as it was before the whole sync**, not as the step before left it. Only inside one container
   are the changes seen by the next copy.
 - **In a container** the layers that use the library go deepest first. The sort is stable, and layers of the same depth go in the order of the `objects`
@@ -114,5 +114,7 @@ The comparer says `equal` only if all of this is true. Anything else is a differ
 5. **New ids** are paired by their place: the parent, the layer that they copy (`:shape-ref`) and which one of those it is.
 6. **The undo** is compared as the file that comes back when it is applied after the redo, and reported apart: the program does not use it today.
 
-nil and absent are the same for a key of a layer, and a list and a vector too. A set is not a list. Numbers must be exactly the same; a difference under
-1e-6 is still a difference, of the kind `float`, so that it can be counted apart.
+In a record (a layer, a point, a matrix, a rectangle) nil and absent are the same, as it always has its fields. In a plain map they are **not**: Penpot
+checks the files with closed maps and refuses some keys with nil. A list and a vector are the same.
+What the sync leaves is compared even where Penpot itself would refuse the file: see `assets/colour-to-gradient`, a shadow with a gradient.
+A set is not a list. Numbers must be exactly the same; a difference under 1e-6 is still a difference, of the kind `float`, so that it can be counted apart.
