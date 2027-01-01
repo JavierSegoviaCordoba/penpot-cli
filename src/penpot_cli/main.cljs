@@ -26,7 +26,7 @@
 
 (defn- doing "What the page processes do now, in words." []
   (->> (vals @pages/working)
-       (map (fn [{:keys [file name step at heard]}] (str "\"" (or name (:name (get @files/in-memory (uuid/uuid file))) file) "\"" (when step (str " " step)) ", " (turn/seconds at) (when (> (- (js/Date.now) heard) pages/beats) (str ", it may be stuck: not a word for " (turn/seconds heard))))))
+       (map (fn [{:keys [file name step at heard]}] (str "\"" (or name (:name (get @files/in-memory (uuid/uuid file))) file) "\"" (when step (str " " step)) ", " (turn/seconds at) (when (> (- (js/Date.now) heard) pages/beats) (str ", not a word for " (turn/seconds heard) ": one long step, or stuck; it is ended after " (turn/seconds (- (js/Date.now) pages/silence)))))))
        (str/join "; ")))
 
 (defn- progress "What the one who asked is told while there is no answer." [asked begun?]

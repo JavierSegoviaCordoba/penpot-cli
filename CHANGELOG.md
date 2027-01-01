@@ -62,6 +62,8 @@ Nothing here is a release yet: the repository has no tags.
   sides that it is asked for.
 - A drawing inside of a nested copy came out of its box when something above that copy changed its height in the library: it was moved twice. It goes with its box now, in the
   files that use the library and in the library itself. Before, the write was refused with `comes out of`.
+- A change in a library is twice as fast in the files that use it: they were updated once to see whether they were behind and once more to do it, and each page that was right was
+  opened two times. What the program says meanwhile no longer calls a long step of Penpot stuck: it says how long it is without a word, and when it would be ended.
 - A write in a file whose texts have the token of a typography was refused with `no font` in some cases, although Penpot has that font.
 - `fixes --from` tries only the fixes of that extension, and not the ones of all the rules to say nothing of them.
 - `fixes` tries each proposal over the file as it is, and not over what another proposal of the same fault did: the second one could be said to be impossible, or look right, because of the first.

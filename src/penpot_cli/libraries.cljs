@@ -72,10 +72,10 @@
 
 (defn behind
   "The libraries with changes that `file` has not taken yet, as the page knows it and once laid out: [{:id :name}]. Without `try?` the update is not tried: for
-  who is going to run it anyway, and would do all its work twice."
-  [file w & [{:keys [try?] :or {try? true}}]]
+  who is going to run it anyway, and would do all its work twice. The ones of `but` are not looked at."
+  [file w & [{:keys [try? but] :or {try? true but #{}}}]]
   (p/let [l    (links (:id file))
-          rows (p/all (mapv (fn [l] (when-not (or (:is-indirect l) (contains? (:fresh w) [(:id file) (:id l)]))
+          rows (p/all (mapv (fn [l] (when-not (or (:is-indirect l) (contains? but (:id l)) (contains? (:fresh w) [(:id file) (:id l)]))
                                       (p/let [lib (work/look w (:id l)) libs (when (work/pending? file lib (:synced-at l)) (work/libs-of file w))
                                               libs (when libs (assoc libs (:id l) lib))
                                               new? (when (and libs (seq (first-change file libs lib))) (if try? (changes-anything? file libs lib) true))]

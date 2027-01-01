@@ -54,7 +54,8 @@
 
 (defonce ^:private busy (atom 0))
 (defonce working (atom {})) ; process -> {:file :at :heard :step}: what each one does
-(def beats "While it works, however long that is, a page process says every five seconds that it is there. Without a word for this long, in ms, it may be stuck." 11000)
+(def beats "While it works, however long that is, a page process says every five seconds that it is there. Without a word for this long, in ms, it is
+  in one long step of Penpot, that says nothing until its end, or stuck. `silence` ends it." 11000)
 (defn cancel! "Ends every page process that works: nobody waits for them." [] (doseq [^js c (keys @working)] (.kill c)))
 
 ;; --- a task

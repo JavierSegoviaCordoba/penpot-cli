@@ -24,11 +24,12 @@
 (defn pages-of "The pages that the pieces added to a file." [f] (mapv #(get-in f [:data :pages-index % :name]) (rest (get-in f [:data :pages]))))
 
 (defn- doors
-  "`files`: [{:id :name :mains :libraries [ids]}]. `saved` takes what a save would write: {name of the file: [pieces]}. `ends`: instead of that, how a save ends."
-  [files saved ends]
+  "`files`: [{:id :name :mains :libraries [ids]}]. `saved` takes what a save would write: {name of the file: [pieces]}. `ends`: instead of that, how a save ends.
+  `behind`: what says which libraries a file has not taken yet."
+  [files saved ends behind]
   (let [there (into {} (map (fn [f] [(uuid/uuid (:id f)) (file f)])) files) uses (into {} (map (juxt :id :libraries)) files)
         look  (fn [w id] (or (get-in w [:now id]) (get there id)))
-        tree  {:look look :links (fn [id] (mapv #(hash-map :id (uuid/uuid %)) (get uses (str id)))) :behind (fn [_ _] []) :stale? (fn [_ _] false)
+        tree  {:look look :links (fn [id] (mapv #(hash-map :id (uuid/uuid %)) (get uses (str id)))) :behind (or behind (fn [_ _ _] [])) :stale? (fn [_ _] false)
                :put (fn [w {:keys [id] :as f} data _ _] (-> w (update-in [:first id] #(or % f)) (assoc-in [:now id] (assoc f :data data))))
                :users-of (fn [{:keys [id]}] (into [] (comp (filter #(some #{(str id)} (:libraries %))) (map (comp uuid/uuid :id))) files))
                :changed (fn [_ _] {:tokens? true}) :source-of (fn [f] (some-> (first (get uses (str (:id f)))) uuid/uuid))
@@ -53,13 +54,13 @@
 
 (defn run
   "Resolves to {:answer or :error, its data :states {piece state} :why {piece why} :saved {file [pieces]} or nil :tried [pieces] :records of the history}."
-  [files pieces {:keys [fails? independent dry ends]}]
+  [files pieces {:keys [fails? independent dry ends behind]}]
   (let [saved (atom nil) tried (atom []) records (atom []) before [pages/run! history/put-record! history/put-request! history/request]
         put   (fn [[a b c d]] (set! pages/run! a) (set! history/put-record! b) (set! history/put-request! c) (set! history/request d))
         named (fn [x] (if (:ops x) (update-in x [:ops 0] assoc :named (:piece x)) x))
         end   (fn [m rows] (merge m {:states (mapv (juxt :piece :state) rows) :why (into {} (map (juxt :piece :why)) rows) :saved @saved :tried @tried :records @records}))]
     (put [(page-process fails? tried) (fn [r] (swap! records conj r)) (fn [_ _] nil) (fn [_] nil)])
-    (->> (p/do (jobs/run (doors files saved ends) {:dry dry :independent independent :request {:name "seven" :pieces (mapv (fn [x] (if (:pieces x) (update x :pieces (partial mapv named)) (named x))) pieces)}}))
+    (->> (p/do (jobs/run (doors files saved ends behind) {:dry dry :independent independent :request {:name "seven" :pieces (mapv (fn [x] (if (:pieces x) (update x :pieces (partial mapv named)) (named x))) pieces)}}))
          (p/fmap (fn [r] (end {:answer r} (:pieces r))))
          (p/merr (fn [e] (p/resolved (end {:error (ex-message e) :data (ex-data e)} (:pieces (ex-data e))))))
          (p/fnly (fn [_ _] (put before))))))

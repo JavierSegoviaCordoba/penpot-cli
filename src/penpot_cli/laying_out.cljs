@@ -13,7 +13,7 @@
    [potok.v2.core :as ptk]
    [promesa.core :as p]
    [penpot-cli.numbers :as numbers]
-   [penpot-cli.opened :refer [done take! data-now goto! file-id all-files]]
+   [penpot-cli.opened :refer [beat! done take! data-now goto! file-id all-files]]
    [penpot-cli.own-places :as own-places]
    [penpot-cli.page :as page]
    [penpot-cli.seen :as seen]))
@@ -79,4 +79,4 @@
 (defn lay-out-again! [n drawings?]
   (p/loop [l (into [] (comp (filter #(= (file-id) (:file-id %))) (mapcat :pages) (distinct) (filter (set (:pages (data-now))))) (subvec (:commits @done) n))]
     (when-let [p (first l)]
-      (p/do (goto! p) (lay-out-page! p) (when drawings? (frame-drawings! p)) (p/recur (next l))))))
+      (p/do (beat! "laying out the pages") (goto! p) (lay-out-page! p) (when drawings? (frame-drawings! p)) (p/recur (next l))))))

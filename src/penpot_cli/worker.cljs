@@ -26,7 +26,7 @@
    [penpot-cli.files :as files]
    [penpot-cli.following :refer [faults]]
    [penpot-cli.guard :as guard]
-   [penpot-cli.opened :refer [secs say mem no beat! done names take! data-now goto! file-id set-flags! whole-key all-files the-task]]
+   [penpot-cli.opened :refer [secs say mem no beat! done back-to! names take! data-now goto! opened-right? file-id set-flags! whole-key all-files the-task]]
    [penpot-cli.operations :refer [run-ops! run-script!]]
    [penpot-cli.renderer :as renderer]
    [penpot-cli.page :as page]
@@ -54,8 +54,8 @@
           _ (st/emit! (dwtp/propagate-workspace-tokens)) _ (page/settle!)] {}))
 
 (defn- visit!
-  "Goes to pages as a person does, so that the page mends there what it mends when it is opened."
-  [ids] (p/loop [l ids] (when-let [p (first l)] (say "page" p) (p/do (if (= p (:page-id (page/state))) (->> (page/end!) (p/fmap take!)) (goto! p)) (p/recur (next l))))))
+  "Goes to pages as a person does, so that the page mends there what it mends when it is opened. Not one that was opened already as it is now."
+  [ids] (p/loop [l (remove opened-right? ids)] (when-let [p (first l)] (say "page" p) (p/do (if (= p (:page-id (page/state))) (->> (page/end!) (p/fmap take!)) (goto! p)) (p/recur (next l))))))
 
 (defn- run-step! [{:keys [do] :as step}]
   (beat! (str do))
@@ -115,11 +115,11 @@
                           (cond
                             ;; the renderer does not work any more after one of its own errors: the steps left need another process
                             (:broken r)
-                            (do (reset! broken true) (swap! done update :commits subvec 0 n) (reset! names named)
+                            (do (reset! broken true) (back-to! n) (reset! names named)
                                 (conj rows {:step i :failed (:failed r) :stack (:stack r) :seconds (secs t1)}))
                             (:failed r)
                             ;; the page may be half way: it is opened again as it was before this step, so that the next ones are tried too
-                            (p/do (page/close!) (swap! done update :commits subvec 0 n) (reset! names named) (open! before)
+                            (p/do (page/close!) (back-to! n) (reset! names named) (open! before)
                                   (p/recur (next todo) (conj rows {:step i :failed (:failed r) :problems (:problems r) :stack (:stack r) :seconds (secs t1)}) n before))
                             :else
                             (let [others (into {} (comp (map :file-id) (remove #{id}) (distinct) (map (fn [o] [o (changes-since n o)]))) (subvec (:commits @done) n))]
