@@ -52,6 +52,8 @@ pub struct Wanted {
     pub asked: PathBuf,
     /// Where the updated one goes. Without it, it is not written.
     pub to: Option<PathBuf>,
+    /// Where the changes from one to the other go.
+    pub changes: Option<PathBuf>,
 }
 
 fn one() -> usize {
@@ -95,6 +97,6 @@ impl Wanted {
     fn place(&mut self, folder: &Path) {
         self.asked.clone_from(&self.file);
         self.file = folder.join(&self.file);
-        self.to.iter_mut().for_each(|to| *to = folder.join(&*to));
+        self.to.iter_mut().chain(&mut self.changes).for_each(|to| *to = folder.join(&*to));
     }
 }

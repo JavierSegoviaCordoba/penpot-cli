@@ -5,6 +5,7 @@
 //! The whole update of a library in a Penpot file, as the page of Penpot and the program in ClojureScript do it, without any of them.
 
 pub mod answer;
+mod changes;
 pub mod clock;
 pub mod disk;
 mod drawings;

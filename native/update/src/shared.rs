@@ -101,6 +101,9 @@ impl Shared {
         if let Some(to) = &wanted.to {
             clock.time("writing the file", || write(&open.value()?, to))?;
         }
+        if let Some(to) = &wanted.changes {
+            clock.time("writing the changes", || write(&open.changes(&files)?, to))?;
+        }
         Ok(Done { clock, report, given_back })
     }
 }
