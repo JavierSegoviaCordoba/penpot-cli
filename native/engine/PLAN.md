@@ -3,7 +3,12 @@
 It gives the changes that Penpot 2.20.0 works out when a file takes the update of a library: what `generate-sync-file-changes` of
 `app.common.logic.libraries` returns. Progress is counted here.
 
-**254 functions, 6,095 lines of Clojure. State: 215 proven, 13 ported, 2 refused, 13 to do (flex), 11 later (grids and booleans).**
+**254 functions, 6,095 lines of Clojure. State: 224 proven, 17 ported, 2 refused, 0 to do, 11 later (grids and booleans).**
+
+The flex layout (`src/flex`) gives the same as Penpot in two real files, and none of its functions has been compared with random boards yet:
+`set-flex-layout-modifiers`, `set-modifiers-layout`, `calc-auto-modifiers`, `find-auto-layouts`, `full-tree?`, `sizing-auto-modifiers`,
+`filter-layouts-ids`, `transform-bounds-map`, `merge-modif-tree`, `resolve-tree`, `resolve-subtree`, `child-min-width` and `child-min-height`.
+The four that are only ported run for boards that take the size of what they have inside, and nobody has checked that a case goes through them.
 
 States: **to do**; **ported**, written and with tests of its own; **proven**, a case of the oracle that goes through it gives the same
 answer as Penpot, or the random questions of `native/random` do; **refused**, the engine stops with the reason when it is needed; **later**, it will be written, and until then it is refused.
@@ -449,43 +454,43 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 |---|---:|---:|---|
 | `set-objects-modifiers` | 325 | 73 | proven |
 | `set-children-modifiers` | 36 | 31 | proven |
-| `set-flex-layout-modifiers` | 67 | 39 | to do |
+| `set-flex-layout-modifiers` | 67 | 39 | proven |
 | `set-grid-layout-modifiers` | 106 | 31 | later |
 | `set-modifiers-constraints` | 137 | 16 | proven |
-| `set-modifiers-layout` | 153 | 37 | to do |
-| `calc-auto-modifiers` | 202 | 59 | to do |
-| `find-auto-layouts` | 261 | 14 | to do |
-| `full-tree?` | 275 | 7 | to do |
-| `sizing-auto-modifiers` | 282 | 32 | to do |
-| `filter-layouts-ids` | 314 | 11 | to do |
+| `set-modifiers-layout` | 153 | 37 | proven |
+| `calc-auto-modifiers` | 202 | 59 | ported |
+| `find-auto-layouts` | 261 | 14 | proven |
+| `full-tree?` | 275 | 7 | ported |
+| `sizing-auto-modifiers` | 282 | 32 | ported |
+| `filter-layouts-ids` | 314 | 11 | proven |
 
 ### `geom/bounds_map.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
 | `objects->bounds-map` | 19 | 6 | proven |
-| `transform-bounds-map` | 90 | 31 | to do |
+| `transform-bounds-map` | 90 | 31 | proven |
 
 ### `geom/modif_tree.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
 | `add-modifiers` | 13 | 16 | proven |
-| `merge-modif-tree` | 29 | 9 | to do |
+| `merge-modif-tree` | 29 | 9 | proven |
 
 ### `geom/shapes/tree_seq.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `resolve-tree` | 79 | 13 | to do |
-| `resolve-subtree` | 92 | 12 | to do |
+| `resolve-tree` | 79 | 13 | proven |
+| `resolve-subtree` | 92 | 12 | ported |
 
 ### `geom/shapes/min_size_layout.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `child-min-width` | 19 | 34 | to do |
-| `child-min-height` | 53 | 50 | to do |
+| `child-min-width` | 19 | 34 | proven |
+| `child-min-height` | 53 | 50 | proven |
 
 ### `math.cljc`
 
