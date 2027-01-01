@@ -1,0 +1,27 @@
+[package]
+name = "penpot-update"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MPL-2.0"
+description = "The whole update of a library in a Penpot file, without Penpot"
+publish = false
+
+[lib]
+name = "penpot_update"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = "1"
+penpot-checks = { path = "../checks" }
+penpot-renderer = { path = "../renderer" }
+penpot-sync-engine = { path = "../engine" }
+penpot-tokens = { path = "../tokens" }
+rustc-hash = "2.1.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
+codegen-units = 4

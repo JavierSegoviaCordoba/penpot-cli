@@ -1,0 +1,62 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! The fonts that Penpot knows, and their files from a folder where they are kept with the names of the program: the end of their address with `_` between its parts.
+
+use std::fs::{read, read_dir};
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use penpot_renderer::fonts::Source;
+use penpot_tokens::fonts::{Font, Fonts, Variant};
+use serde::Deserialize;
+
+const GOOGLE: &str = "https://fonts.gstatic.com/s/";
+
+pub fn read_font(folder: &Path, source: &Source) -> Result<Vec<u8>> {
+    let (Source::Builtin(address) | Source::Google(address) | Source::Custom(address)) = source;
+    let end = address.trim_start_matches(GOOGLE).replace('/', "_");
+    let files = read_dir(folder).with_context(|| format!("the folder of the fonts, {}", folder.display()))?;
+    let found = files
+        .flatten()
+        .map(|file| file.path())
+        .find(|path| path.file_name().is_some_and(|name| name.to_string_lossy().ends_with(&end)));
+    let path = found.with_context(|| format!("there is no file for the font {address}"))?;
+    Ok(read(path)?)
+}
+
+#[derive(Deserialize)]
+struct Google {
+    items: Vec<GoogleFont>,
+}
+
+#[derive(Deserialize)]
+struct GoogleFont {
+    family: String,
+    variants: Vec<String>,
+}
+
+/// The list of Google, as `parse-gfont` of `app.main.fonts` leaves it. The one that Penpot brings is not here, so a token that names it is
+/// not understood as Penpot does.
+pub fn known_fonts(google: &str) -> Result<Fonts> {
+    let google: Google = serde_json::from_str(google).context("reading the list of fonts of Google")?;
+    let fonts = google.items.into_iter().map(|font| Font {
+        id: format!("gfont-{}", font.family.to_lowercase().replace(' ', "-")),
+        variants: font.variants.iter().map(|id| variant(id)).collect(),
+        family: font.family,
+    });
+    Ok(Fonts(fonts.collect()))
+}
+
+/// `regular`, `italic`, `600` or `600italic`.
+fn variant(id: &str) -> Variant {
+    let weight = id.trim_end_matches("italic");
+    let weight = if matches!(weight, "" | "regular") { "400" } else { weight };
+    let style = if id.ends_with("italic") { "italic" } else { "normal" };
+    Variant {
+        id: id.to_owned(),
+        weight: weight.to_owned(),
+        style: style.to_owned(),
+    }
+}
