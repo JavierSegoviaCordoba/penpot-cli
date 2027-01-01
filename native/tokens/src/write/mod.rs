@@ -1,0 +1,120 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! Writes the values of the tokens in the layers that have them: `propagate-tokens` of
+//! frontend/src/app/main/data/workspace/tokens/propagation.cljs (Penpot 2.20.0), with everything that it does wrong.
+
+mod action;
+mod active;
+mod collect;
+mod colour;
+mod edit;
+mod layout;
+mod limits;
+mod page;
+mod radius;
+mod shadow;
+mod size;
+mod stroke;
+mod text;
+
+use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
+use penpot_sync_engine::model::Objects;
+use penpot_sync_engine::refused::Result;
+
+pub use active::Active;
+
+use action::Action;
+use collect::{Group, collect};
+use page::Page;
+
+/// What was done in a page, for what Penpot does after it.
+#[derive(Clone, Debug, Default)]
+pub struct Written {
+    /// The layers that are not as they were.
+    pub changed: Vec<Uuid>,
+    /// The layers that are asked to be laid out, also when they did not change.
+    pub boards: Vec<Uuid>,
+    /// The texts that are asked to be measured, also when they did not change.
+    pub texts: Vec<Uuid>,
+    /// The colour that the page itself gets. It is not in the layers, so who keeps the page writes it.
+    pub background: Option<String>,
+}
+
+/// Leaves the layers of a page with the values of their tokens, and their groups measured. It lays out only what Penpot does here: what
+/// follows a width or a height.
+///
+/// `current` are the layers of the page that is open in Penpot, which is where it looks for the parent of a layer with a margin, also when it
+/// is in another page. When something is refused, `objects` can have a part of the work.
+pub fn write(active: &Active, page: Uuid, current: &Objects, objects: &mut Objects) -> Result<Written> {
+    let background = active.background_of(page);
+    let groups = collect(active, objects)?;
+    let mut page = Page::new(current, objects);
+    // A whole text style is written before everything else, whatever its place.
+    let (styles, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|group| group.action == Action::Typography);
+    for group in styles.iter().chain(&rest) {
+        for (value, ids) in &group.values {
+            run(&mut page, active, group, *value, ids)?;
+        }
+    }
+    Ok(Written { background, ..page.finish() })
+}
+
+fn run(page: &mut Page, active: &Active, group: &Group, value: usize, ids: &[Uuid]) -> Result<()> {
+    let attributes = &group.attributes;
+    let value = active.value(value);
+    let number = value.as_number();
+    match group.action {
+        Action::Radius => radius::write(page, number, ids, attributes),
+        Action::Colour => {
+            let color = value.as_text().and_then(crate::color::Color::read_valid);
+            let Some(color) = color else { return Ok(()) };
+            if attributes.has(Keyword::new("fill")) {
+                colour::fill(page, color, ids)?;
+            }
+            if attributes.has(Keyword::new("stroke-color")) {
+                stroke::color(page, color, ids)?;
+            }
+            Ok(())
+        }
+        Action::StrokeWidth => stroke::width(page, number, ids, attributes),
+        Action::Dimensions => dimensions(page, number, ids, attributes),
+        Action::Opacity => {
+            // Nil, from a token with an error, is between 0 and 1 in JavaScript.
+            if number.unwrap_or(0.0) >= 0.0 && number.unwrap_or(0.0) <= 1.0 {
+                page.edit(ids, |shape| Ok(edit::put(shape, kw::OPACITY, value.clone())))?;
+            }
+            Ok(())
+        }
+        Action::Shadow => shadow::write(page, value, ids),
+        Action::Typography => text::typography(page, active, value, ids),
+        Action::Text(attribute) => text::one(page, active, attribute, value, ids),
+        Action::Padding => layout::padding(page, number, ids, attributes),
+        Action::Margin => layout::margin(page, number, ids, attributes),
+        Action::Gap => layout::gap(page, number, ids, attributes),
+        Action::Limits => limits::write(page, number, ids, attributes),
+    }
+}
+
+/// `apply-dimensions-token`: each kind of attribute on its own.
+fn dimensions(page: &mut Page, number: Option<f64>, ids: &[Uuid], attributes: &crate::order::Attributes) -> Result<()> {
+    size::write(page, number, ids, attributes)?;
+    let some = |kind: Action| attributes.split(&kind.attributes()).0;
+    for (kind, write) in [
+        (Action::Padding, layout::padding as Writer),
+        (Action::Margin, layout::margin),
+        (Action::Gap, layout::gap),
+        (Action::Radius, radius::write),
+        (Action::StrokeWidth, stroke::width),
+        (Action::Limits, limits::write),
+    ] {
+        let some = some(kind);
+        if !some.is_empty() {
+            write(page, number, ids, &some)?;
+        }
+    }
+    Ok(())
+}
+
+type Writer = fn(&mut Page, Option<f64>, &[Uuid], &crate::order::Attributes) -> Result<()>;

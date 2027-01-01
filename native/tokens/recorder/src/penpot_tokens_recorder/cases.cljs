@@ -3,10 +3,11 @@
   (:require
    [app.common.types.tokens-lib :as ctob]
    [app.common.types.tokens-status :as ctos]
+   [app.common.uuid :as uuid]
    [penpot-oracle.small.base :as base]
    [penpot-oracle.world :as w]))
 
-(def families #{"Inter" "Roboto" "Source Sans Pro"})
+(def families #{"Inter" "Manrope" "Roboto" "Space Grotesk" "sourcesanspro"})
 
 (defn- lib-of "`sets`: [[name on? [[token type value]...]]...]" [sets]
   (let [sets  (mapv (fn [[name on? tokens]]
@@ -115,13 +116,64 @@
          [:rect :b {:x 50 :y 50 :width 50 :height 50 :strokes (base/stroke "#000000" 1) :applied-tokens (sides "thick")}]]))
 
 (defn- sizes []
-  (file [["w" :sizing "120"] ["same" :sizing "80"] ["turn" :rotation "30"] ["x" :dimensions "15"]]
+  (file [["w" :sizing "120"] ["same" :sizing "80"]]
         (rect :width 0 {:width "w"}) (rect :height 200 {:height "w"}) (rect :both 400 {:width "w" :height "w"}) (rect :same 600 {:width "same"})
-        (rect :turned 800 {:rotation "turn"}) (rect :placed 1000 {:x "x"})))
+        (rect :locked 800 {:width "w"} :proportion-lock true :proportion (/ 4 3))
+        [:group :outer {:x 1000 :y 0 :width 80 :height 60} [:group :inner {:x 1000 :y 0 :width 80 :height 60} (rect :deep 1000 {:height "w"})]]
+        [:text :wide {:x 0 :y 300 :width 80 :height 20 :words "John Doe" :grow-type :auto-width :applied-tokens {:width "w"}}]
+        [:text :tall {:x 200 :y 300 :width 80 :height 20 :words "John Doe" :grow-type :auto-height :applied-tokens {:height "w"}}]))
+
+(defn- moved "Not done yet: it has to be refused." []
+  (file [["turn" :rotation "30"] ["x" :dimensions "15"]] (rect :turned 0 {:rotation "turn"}) (rect :placed 200 {:x "x"})))
+
+(defn- many "More than eight of everything, which changes the order of the maps and sets." []
+  (let [sizes (range 1 13)]
+    (apply file (into [["brand" :color "#336699"] ["half" :opacity "0.5"] ["three" :stroke-width "3"] ["all" :dimensions "3"]] (map (fn [n] [(str "n" n) :dimensions (str (* 1.5 n))])) sizes)
+           (rect :all-nine 0 (merge {:r1 "all" :r2 "all" :r3 "all" :r4 "all" :m1 "all" :m2 "all"} (sides "all")))
+           (rect :no-stroke 100 (merge {:stroke-color "brand" :opacity "half"} {:stroke-width-left "three"}))
+           (rect :one-side 200 (merge {:stroke-width-left "three" :stroke-color "brand"}))
+           (rect :turned-over 300 {:r1 "n2" :r2 "n3"} :flip-x true)
+           (rect :upside-down 400 {:r1 "n2" :r3 "n3"} :flip-y true)
+           (rect :both-ways 500 {:r1 "n2" :r3 "n3"} :flip-x true :flip-y true)
+           (into (map (fn [n] (rect (keyword (str "r" n)) (* 100 n) {:r1 (str "n" n) :width (str "n" n) :opacity "half"} :y 200)) sizes)
+                 (map (fn [n] (rect (keyword (str "s" n)) (* 100 n) {:stroke-width-top "three" :r2 (str "n" n) :fill "brand"} :y 300)) sizes)))))
+
+(defn- rows "Sizes and limits inside of boards that lay out and adapt." []
+  (let [flex  {:layout :flex :layout-flex-dir :row :layout-gap-type :multiple :layout-gap {:row-gap 0 :column-gap 10} :layout-align-items :start :layout-justify-content :start
+               :layout-align-content :stretch :layout-wrap-type :nowrap :layout-padding-type :simple :layout-padding {:p1 0 :p2 0 :p3 0 :p4 0}}
+        board (fn [label y more & children] (into [:frame label (merge {:x 0 :y y :width 300 :height 100} flex more)] children))
+        piece (fn [label x applied & {:as more}] [:rect label (merge {:x x :y 0 :width 20 :height 20 :applied-tokens applied} more)])]
+    (file [["w" :sizing "40"] ["h" :sizing "30"] ["gap" :spacing "16"] ["brand" :color "#336699"]]
+          (board :row 0 {} (piece :b 30 {}) (piece :a 0 {:width "w"}))
+          (board :hug 200 {:layout-item-h-sizing :auto :layout-item-v-sizing :auto} (piece :d 30 {:width "w"}) (piece :c 0 {:height "h" :width "w"}))
+          (board :column 400 {:layout-flex-dir :column :layout-item-h-sizing :auto :applied-tokens {:row-gap "gap" :width "w"}} (piece :f 0 {:height "h"}) (piece :e 0 {}))
+          (board :limits 600 {:layout-item-h-sizing :auto :applied-tokens {:layout-item-min-w "w"}} (piece :h 30 {:layout-item-max-w "w"} :layout-item-h-sizing :fill) (piece :g 0 {}))
+          (board :across 800 {:layout-item-v-sizing :auto :applied-tokens {:layout-item-min-h "h"}} (piece :j 30 {} :layout-item-v-sizing :fill) (piece :i 0 {} :layout-item-v-sizing :fill)))))
+
+(defn- styles "A whole text style with parts of it on their own, and names of fonts that are not written the same." []
+  (let [text (fn [label y applied & {:as more}] [:text label (merge {:x 0 :y y :width 200 :height 20 :words "Hello John Doe" :grow-type :fixed :applied-tokens applied} more)])]
+    (file [["size" :font-size "20.5"] ["family" :font-family ["iNTER" "Roboto"]] ["weight" :font-weight "semi bold italic"] ["upper" :text-case "Uppercase"] ["brand" :color "#336699"]
+           ["title" :typography {:font-family ["Roboto"] :font-size "24" :font-weight "300 italic" :line-height "150%" :letter-spacing "1.25" :text-decoration "strike-through"}]
+           ["lost" :typography {:font-family ["Nothing Sans"] :font-size "10" :line-height "20px"}]]
+          (text :both 0 {:font-size "size" :typography "title"})
+          (text :both-too 50 {:typography "title" :font-family "family" :font-weight "weight"})
+          (text :family-weight 100 {:font-family "family" :font-weight "weight"})
+          (text :lost 150 {:typography "lost" :text-case "upper" :fill "brand"})
+          (text :old 200 {:typography "title"} :words [["John" {:typography-ref-id (uuid/custom 1 1) :typography-ref-file (uuid/custom 1 2)}] ["Doe" {:font-id "gfont-inter" :font-family "Inter"}]])
+          [:frame :not-a-text {:x 0 :y 300 :width 10 :height 10 :applied-tokens {:typography "title"}}])))
+
+(defn- sets "Sets in groups, one that is off, and later ones that win." []
+  (let [world (reduce (fn [world spec] (w/draw world :app spec)) (w/world :app)
+                      [(rect :one 0 {:r1 "a" :fill "b"}) (rect :two 100 {:r1 "c" :opacity "d"}) (rect :three 200 {:r1 "d"})])]
+    {:file (update (get-in world [:files :app]) :data merge
+                   (lib-of [["base/first" true [["a" :border-radius "1"] ["b" :color "#111111"]]]
+                            ["brand" true [["a" :border-radius "{c} * 2"] ["c" :border-radius "5"]]]
+                            ["base/second" true [["a" :border-radius "3"] ["c" :border-radius "7"]]]
+                            ["off" false [["b" :color "#222222"] ["d" :opacity "0.2"]]]]))}))
 
 (defn- background []
   (-> (file [["paper" :color "#fafafa"]] (rect :a 0 {}))
       (update-in [:file :data] (fn [data] (assoc-in data [:pages-index (first (:pages data)) :background-token] "paper")))))
 
 (def all
-  [["radius" radius] ["colours" colours] ["numbers" numbers] ["shadows" shadows] ["texts" texts] ["layouts" layouts] ["mixed" mixed] ["grouped" grouped] ["sizes" sizes] ["background" background]])
+  [["radius" radius] ["colours" colours] ["numbers" numbers] ["shadows" shadows] ["texts" texts] ["layouts" layouts] ["mixed" mixed] ["grouped" grouped] ["sizes" sizes] ["moved" moved] ["many" many] ["rows" rows] ["styles" styles] ["sets" sets] ["background" background]])

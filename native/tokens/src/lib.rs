@@ -7,8 +7,12 @@
 pub mod check;
 pub mod color;
 pub mod dictionary;
+pub mod fonts;
 pub mod js;
+pub mod library;
 pub mod math;
+pub mod order;
 pub mod parse;
 pub mod resolve;
 pub mod unknown;
+pub mod write;
