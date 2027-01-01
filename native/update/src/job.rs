@@ -16,7 +16,11 @@ pub struct Job {
     pub library: PathBuf,
     /// The library before its own changes, when it has any.
     pub library_before: Option<PathBuf>,
+    #[serde(default)]
     pub files: Vec<Wanted>,
+    /// More files come while these are done, as `queue` reads them, and each one is answered when it ends.
+    #[serde(default)]
+    pub more: bool,
     /// Where what was done is written, as `answer` says it.
     pub answer: Option<PathBuf>,
     /// A folder with the files of the fonts.
@@ -34,9 +38,12 @@ pub struct Job {
     /// How many files at once.
     #[serde(default = "one")]
     pub at_once: usize,
+    /// Where the file of the job is.
+    #[serde(skip)]
+    folder: PathBuf,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Wanted {
     pub file: PathBuf,
@@ -54,8 +61,13 @@ fn one() -> usize {
 impl Job {
     pub fn read(path: &Path) -> Result<Self> {
         let written = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
-        let mut job: Self = serde_json::from_str(&written).context("reading the job")?;
-        let folder = path.parent().unwrap_or(Path::new(""));
+        Self::parse(&written, path.parent().unwrap_or(Path::new("")))
+    }
+
+    /// `folder`: where its paths start.
+    pub fn parse(written: &str, folder: &Path) -> Result<Self> {
+        let mut job: Self = serde_json::from_str(written).context("reading the job")?;
+        job.folder = folder.to_owned();
         let whole = |path: &mut PathBuf| *path = folder.join(&*path);
         [&mut job.library, &mut job.fonts, &mut job.renderer].into_iter().for_each(whole);
         job.library_before
@@ -63,11 +75,26 @@ impl Job {
             .chain(&mut job.verify)
             .chain(&mut job.answer)
             .for_each(whole);
-        for wanted in &mut job.files {
-            wanted.asked.clone_from(&wanted.file);
-            whole(&mut wanted.file);
-            wanted.to.iter_mut().for_each(whole);
-        }
+        job.files.iter_mut().for_each(|wanted| wanted.place(folder));
+        anyhow::ensure!(
+            !job.more || job.answer.is_none(),
+            "with \"more\" each answer goes to the output, and \"answer\" cannot be there"
+        );
         Ok(job)
+    }
+
+    /// One more file, as a line of JSON says it.
+    pub fn more(&self, line: &str) -> Result<Wanted> {
+        let mut wanted: Wanted = serde_json::from_str(line).context("reading a file that was asked")?;
+        wanted.place(&self.folder);
+        Ok(wanted)
+    }
+}
+
+impl Wanted {
+    fn place(&mut self, folder: &Path) {
+        self.asked.clone_from(&self.file);
+        self.file = folder.join(&self.file);
+        self.to.iter_mut().for_each(|to| *to = folder.join(&*to));
     }
 }

@@ -21,6 +21,7 @@ mod opening;
 mod own_places;
 mod place;
 mod positions;
+pub mod queue;
 mod relayout;
 pub mod shared;
 mod still;

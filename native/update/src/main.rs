@@ -5,6 +5,7 @@
 //! `penpot-update <job.json>`: takes the changes of a library in some files, without Penpot, and says how long each part took. What a job has is
 //! in `penpot_update::job`.
 
+use std::io::{BufReader, Write as _};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::process::ExitCode;
@@ -18,6 +19,7 @@ use penpot_sync_engine::value::Value;
 use penpot_update::answer;
 use penpot_update::clock::Clock;
 use penpot_update::job::{Job, Wanted};
+use penpot_update::queue::Queue;
 use penpot_update::shared::{Done, Shared};
 use penpot_update::stopped::{Kind, Stopped};
 
@@ -31,8 +33,8 @@ fn print_clock(clock: &Clock) {
     }
 }
 
-fn say(wanted: &Wanted, done: &Result<Done>, took: Duration) {
-    let name = wanted.file.display();
+fn say(name: &Path, done: &Result<Done>, took: Duration) {
+    let name = name.display();
     match done {
         Ok(done) => {
             let faults = done
@@ -61,35 +63,55 @@ fn update(shared: &Shared, wanted: &Wanted) -> Result<Done> {
     })
 }
 
+/// What is done with each file as soon as it ends: a line for a person, or one for the program that sends more files.
+fn answer_line(name: &Path, done: &Result<Done>) -> Result<()> {
+    let line = answer::line(name, done, usage().peak_resident)?;
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{line}")?;
+    Ok(out.flush()?)
+}
+
 /// How many files were refused.
 fn run(path: &str) -> Result<usize> {
     let start = Instant::now();
     let mut clock = Clock::default();
     let shared = Shared::new(Job::read(Path::new(path))?, &mut clock)?;
-    print_clock(&clock);
+    let job = shared.job();
+    if !job.more {
+        print_clock(&clock);
+    }
 
-    let files = &shared.job().files;
-    let (next, refused) = (AtomicUsize::new(0), AtomicUsize::new(0));
-    let answers = Mutex::new(vec![Value::Nil; files.len()]);
-    let work = || {
-        loop {
-            let place = next.fetch_add(1, Ordering::Relaxed);
-            let Some(wanted) = files.get(place) else { break };
+    let queue = Queue::new(job, BufReader::new(std::io::stdin()));
+    let refused = AtomicUsize::new(0);
+    let answers = Mutex::new(vec![Value::Nil; job.files.len()]);
+    let work = || -> Result<()> {
+        while let Some(next) = queue.next() {
             let start = Instant::now();
-            let done = update(&shared, wanted);
-            say(wanted, &done, start.elapsed());
+            let (name, done) = match next.wanted {
+                Ok(wanted) => (wanted.asked.clone(), update(&shared, &wanted)),
+                Err(why) => (next.line.into(), Err(why)),
+            };
             refused.fetch_add(usize::from(done.is_err()), Ordering::Relaxed);
-            answers.lock().expect("the answers")[place] = answer::of_file(&wanted.asked, &done);
+            if job.more {
+                answer_line(&name, &done)?;
+            } else {
+                say(&name, &done, start.elapsed());
+                answers.lock().expect("the answers")[next.place] = answer::of_file(&name, &done);
+            }
         }
+        Ok(())
     };
     std::thread::scope(|scope| {
-        for _ in 0..shared.job().at_once.max(1) {
-            scope.spawn(work);
-        }
-    });
+        let workers: Vec<_> = (0..job.at_once.max(1)).map(|_| scope.spawn(work)).collect();
+        workers.into_iter().try_for_each(|worker| worker.join().expect("a worker"))
+    })?;
+    if job.more {
+        // Each one was answered on its own.
+        return Ok(0);
+    }
     let refused = refused.into_inner();
     let peak = usage().peak_resident;
-    if let Some(path) = &shared.job().answer {
+    if let Some(path) = &job.answer {
         answer::write(path, &clock, answers.into_inner().expect("the answers"), peak)?;
     }
     println!("{:>10.1} ms  in all, {refused} refused", millis(start.elapsed()));
@@ -97,7 +119,7 @@ fn run(path: &str) -> Result<usize> {
     Ok(refused)
 }
 
-/// 0: everything was done. 1: some file was refused. 2: the job could not be done, and the reason is in the errors.
+/// 0: everything was done, or each file was answered in its line. 1: some file was refused. 2: the job could not be done, and the reason is in the errors.
 fn main() -> ExitCode {
     let path = std::env::args().nth(1).context("say the file of the job");
     match path.and_then(|path| run(&path)) {

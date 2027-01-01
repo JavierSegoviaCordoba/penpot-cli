@@ -5,9 +5,11 @@
 //! What the program says to the one that started it: what was done with each file, also with the ones that were refused, in transit.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use penpot_sync_engine::cljs::Keyword;
+use penpot_sync_engine::transit;
 use penpot_sync_engine::value::Value;
 
 use crate::clock::Clock;
@@ -46,12 +48,37 @@ pub fn of_file(file: &Path, done: &Result<Done>) -> Value {
     Value::map(entries)
 }
 
+/// The line of a file in a job that gets more of them: what was done, and the most memory that the program had until then, in bytes.
+pub fn line(file: &Path, done: &Result<Done>, peak: usize) -> Result<String> {
+    let mut answer = of_file(file, done);
+    if let Value::Map(answer) = &mut answer {
+        let (key, peak) = peak_mb(peak);
+        Arc::make_mut(answer).set(key, peak);
+    }
+    transit::write(&answer).map_err(|why| anyhow!("writing an answer: {why}"))
+}
+
+fn peak_mb(peak: usize) -> (Keyword, Value) {
+    entry("peak-mb", (peak / 1_000_000) as f64)
+}
+
 /// `peak`: in bytes.
 pub fn write(path: &Path, shared: &Clock, files: Vec<Value>, peak: usize) -> Result<()> {
-    let answer = Value::map([
-        entry("parts", parts(shared)),
-        entry("peak-mb", (peak / 1_000_000) as f64),
-        entry("files", Value::vector(files)),
-    ]);
+    let answer = Value::map([entry("parts", parts(shared)), peak_mb(peak), entry("files", Value::vector(files))]);
     disk::write(&answer, path).context("writing the answer")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_is_refused_is_one_line_with_its_reason() {
+        let done = Err(Stopped::unsupported("two\nlines"));
+        let line = line(Path::new("a/file.transit"), &done, 12_345_678).unwrap();
+        assert!(!line.contains('\n'));
+        for part in ["a/file.transit", "two\\nlines", "unsupported", r#""~:peak-mb",12"#] {
+            assert!(line.contains(part), "{line}");
+        }
+    }
 }
