@@ -49,7 +49,7 @@ async function set(s, e) {
   if (e.dropTokens) ctx.dropTokens(s.id, e.dropTokens);
   for (const [name, attrs] of Object.entries(e.tokens || {})) { await ctx.token(s.id, name, list(attrs)); await ctx.settle() }
   if (e.layout) { ctx.layout(s.id, e.layout); await ctx.settle() }
-  if (e.width !== undefined || e.height !== undefined) { await ctx.settle(); s.resize(e.width ?? s.width, e.height ?? s.height) }
+  if (e.width !== undefined || e.height !== undefined) { await ctx.settle(); ctx.resize(s.id, e) }
   if (e.rotation !== undefined) s.rotation = e.rotation;
   if (e.flipX !== undefined) s.flipX = e.flipX;
   if (e.flipY !== undefined) s.flipY = e.flipY;

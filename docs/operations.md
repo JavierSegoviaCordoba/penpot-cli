@@ -46,7 +46,7 @@ The file is a list of operations. They run one after the other, each sees what t
 Values of `set`:
 
 - any layer: `name`, `hidden`, `blocked`, `opacity`, `blendMode`, `x`, `y`, `parentX`, `parentY`, `width`, `height`, `rotation`, `flipX`, `flipY`,
-  `proportionLock`, `constraints` `{h, v}`, `fixedWhenScrolling`, `corners` (one or four), `clip`
+  `proportionLock`, `constraints` `{h, v}`, `fixedWhenScrolling`, `corners` (one or four), `clip`. With only `width` or only `height`, the other side stays as it is, also if it hugs
 - paint: `fills` and `strokes` as Penpot keeps them; a fill can be also `"#rrggbb"`, `{"image": "file.png"}` or `{"libraryColor": "Name"}`; `shadows`, `blur`,
   `backgroundBlur`
 - text: `text`, `runs` `[{"text": "Total", "fontWeight": "700"}]`, `growType`, `fontFamily`, `fontWeight`, `fontStyle`, `fontSize`, `lineHeight`,

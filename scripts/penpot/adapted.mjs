@@ -91,6 +91,10 @@ export const adapted = [
     from: [[`${workspace}/pages.cljs`, ['duplicate-page']]],
   },
   {
+    file: src('copies.cljs'), names: ['resize!'],
+    from: [['frontend/src/app/plugins/shape.cljs', ['shape-proxy']]],
+  },
+  {
     file: src('page_screen.cljs'), names: ['replace!'],
     from: [[renderer, ['request-render', 'listen-tiles-render-complete-once!', 'set-structure-modifiers', 'clean-modifiers']], [`${workspace}/thumbnails_wasm.cljs`, ['render-thumbnail']]],
   },

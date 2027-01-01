@@ -58,6 +58,8 @@ Nothing here is a release yet: the repository has no tags.
   and the size of a piece inside. Penpot only takes what is different to the new one. Several values in one `switch` go straight to their variant, and the words are not lost in
   another one in the middle; and the pieces stay in the order of the component, also in a grid. A swapped piece took the name
   of its new component; it has the one of its place, when that is another one.
+- `set` with only a `width` also fixed a `height` that hugs what is inside, and took its token off, without saying it: what grew later came out of the board. It writes only the
+  sides that it is asked for.
 - A write in a file whose texts have the token of a typography was refused with `no font` in some cases, although Penpot has that font.
 - `fixes --from` tries only the fixes of that extension, and not the ones of all the rules to say nothing of them.
 - `fixes` tries each proposal over the file as it is, and not over what another proposal of the same fault did: the second one could be said to be impossible, or look right, because of the first.

@@ -11,6 +11,7 @@
    [app.main.data.workspace.libraries :as dwl]
    [app.main.data.workspace.shape-layout :as dwsl]
    [app.main.data.workspace.tokens.application :as dwta]
+   [app.main.data.workspace.transforms :as dwt]
    [app.main.store :as st]
    [app.plugins.shape :as shape]
    [app.plugins.tokens :as tokens]
@@ -28,6 +29,15 @@
     (when-let [odd (seq (remove #(str/starts-with? (name %) "layout") (keys values)))] (no "layout not supported: " (str/join ", " (map name odd))))
     (when (seq own) (st/emit! (dwsl/update-layout [id] own)))
     (when (seq item) (st/emit! (dwsl/update-layout-child [id] item)))))
+
+;; `resize` of the plugins writes both sides, so a board whose height is the one of what it has inside had it fixed, and lost its token, when only its width
+;; was asked: what grew later came out of it, and nothing said it.
+(defn resize! "Only the sides of `size`, {:width :height}. A side that hugs what is inside, or fills its place, is fixed first, or the layout would put it back." [id size]
+  (let [objects (:objects (get-in (data-now) [:pages-index (page-with id)])) s (get objects id)
+        fixed   (when (or (ctl/any-layout? s) (ctl/any-layout-immediate-child? objects s))
+                  (into {} (comp (map {:width :layout-item-h-sizing :height :layout-item-v-sizing}) (remove #(= :fix (get s %))) (map (fn [sizing] [sizing :fix]))) (keys size)))]
+    (when (seq fixed) (st/emit! (dwsl/update-layout #{id} fixed)))
+    (doseq [side [:width :height] :when (get size side)] (st/emit! (dwt/update-dimensions [id] side (get size side))))))
 
 ;; Penpot gives a cell to what comes into a grid only when somebody says which, and the rest wait without a place until something else changes there.
 (defn assign-cells! "Every piece of the grid `id` has a cell, the new ones the first that are free; nothing if it is not a grid or they all have one." [id]

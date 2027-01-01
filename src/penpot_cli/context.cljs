@@ -18,7 +18,7 @@
    [promesa.core :as p]
    [penpot-cli.another-page :refer [duplicate!]]
    [penpot-cli.asked :as asked]
-   [penpot-cli.copies :refer [keywords layout! assign-cells! token! linked? reset-copies!]]
+   [penpot-cli.copies :refer [keywords layout! resize! assign-cells! token! linked? reset-copies!]]
    [penpot-cli.finding :refer [find-component find-asset component-at props-of]]
    [penpot-cli.fixes :as fixes]
    [penpot-cli.following :refer [redraw! thin-inside!]]
@@ -50,6 +50,7 @@
          :typography (fn [v lib] (let [[f id] (find-asset :typographies v lib "typography")] (library/lib-typography-proxy me (:id f) id)))
          :renameAsset (fn [x n] (let [id (unchecked-get x "$id")] (st/emit! (if (library/lib-color-proxy? x) (dwl/rename-color (file-id) id n) (dwl/rename-typography (file-id) id n)))))
          :token token!
+         :resize (fn [id size] (resize! (id-of id) (select-keys (clj size) [:width :height])))
          :dropTokens (fn [id attrs] (let [l (tokens/expand-token-attrs attrs)] (st/emit! (dwsh/update-shapes [(id-of id)] (fn [s] (update s :applied-tokens #(apply dissoc % l)))))))
          :ignored (fn [id asked layout] ; the tokens and the values of the layout that Penpot has not put where they were asked; the last one of a place wins
                     (let [now (layer (id-of id)) has (:applied-tokens now) values (keywords (update-keys (or (clj layout) {}) asked/kebab)) same? (fn [a b] (or (= a b) (and (number? a) (number? b) (< (abs (- a b)) 0.02)))) want (reduce (fn [m [n attrs]] (reduce #(assoc %1 %2 n) m (tokens/expand-token-attrs (js->clj (if (array? attrs) attrs #js [attrs]))))) {} (map vec (js/Object.entries asked)))]

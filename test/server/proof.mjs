@@ -15,6 +15,7 @@ import { keptOnSwitch } from './kept-on-switch.mjs';
 import { oneSideMargin } from './one-side-margin.mjs';
 import { placeCorners } from './place-corners.mjs';
 import { pluginData } from './plugin-data.mjs';
+import { oneSide, sizeAndTokens } from './size-and-tokens.mjs';
 import { swapSize } from './swap-size.mjs';
 import { finish, near, NotTried, proof } from './proofs.mjs';
 import { deleteProject, download, ids, layer, layers, library, more, project, revisions, saved, screens, server, who } from './server.mjs';
@@ -251,6 +252,10 @@ try {
   await keptOnSwitch();
 
   await duplicatePage();
+
+  await sizeAndTokens();
+
+  await oneSide();
 
   await pluginData();
 
