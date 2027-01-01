@@ -46,7 +46,7 @@
   (set! laying-out/lay-out-page! (inside "laying out a page again" laying-out/lay-out-page!))
   (set! laying-out/frame-drawings! (parts/inside-any "drawings in their frame" laying-out/frame-drawings!))
   (set! laying-out/keep-own-places! (inside "own places" laying-out/keep-own-places!))
-  (let [problems guard/problems] (set! guard/problems (fn [before after libs asked & more] (parts/call-inside "guard" problems (list* before after libs asked more)))))
+  (let [problems guard/problems] (set! guard/problems (fn [before after libs asked & more] (heard/refused! (parts/call-inside "guard" problems (list* before after libs asked more))))))
   (let [ops! operations/run-ops! update! updating/run-update! n (volatile! -1) next! (fn [f] (fn [x] (reset! heard/step (vswap! n inc)) (f x)))]
     (set! operations/run-ops! (next! (inside "operations" ops!)))
     (set! updating/run-update! (next! (inside "update" update!))))

@@ -38,6 +38,11 @@
     ([changes group asset-type file-id asset-id library-id libraries current early-return?]
      (f changes group asset-type file-id asset-id library-id libraries current early-return?))))
 
+(defonce ^:private refusals (atom []))
+(defn refused! "What the guard found in a step, before what the task allows is taken out." [found]
+  (swap! refusals conj {:step @step :found (mapv (fn [m] (-> (select-keys m [:kind :id :page :name :what]) (update-vals #(if (keyword? %) (name %) (str %))))) found)})
+  (json! "guard.json" @refusals) found)
+
 (defn commits! "One line for each commit to read it, and all of them whole." []
   (transit! "commits.transit" @commits)
   (transit! "syncs.transit" @syncs)
