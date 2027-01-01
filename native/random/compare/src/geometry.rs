@@ -19,6 +19,11 @@ pub fn ask(function: &str, args: &[Value]) -> super::Answer {
         ("transform-shape", [Value::Shape(shape), steps]) => transform(shape, steps),
         ("calc-child-modifiers", [Value::Shape(parent), Value::Shape(child), steps, after]) => constraints(parent, child, steps, after),
         ("set-objects-modifiers", [shapes, steps]) => follow(shapes.items().expect("layers"), steps),
+        ("turn", [angle, x, y]) => turn(number(angle), Point::new(number(x), number(y))),
+        ("angle-with-other", [ax, ay, bx, by]) => {
+            let (one, other) = (Point::new(number(ax), number(ay)), Point::new(number(bx), number(by)));
+            Ok(one.angle_with(other).into())
+        }
         _ => return None,
     })
 }
@@ -90,6 +95,10 @@ pub fn of_rect(rect: &Rect) -> Value {
 
 pub fn of_points(points: &[Point]) -> Value {
     Value::vector(points.iter().map(|point| numbers([point.x, point.y])).collect())
+}
+
+fn turn(angle: f64, center: Point) -> Result<Value> {
+    Ok(of_matrix(Some(Modifiers::default().with_turn(center, angle)?.matrix())))
 }
 
 fn transform(shape: &Shape, steps: &Value) -> Result<Value> {

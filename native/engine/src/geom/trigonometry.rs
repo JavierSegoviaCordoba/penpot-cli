@@ -51,7 +51,12 @@ pub fn direction(y: f64, x: f64) -> f64 {
     } else {
         libm::atan2(y, x)
     };
-    angle * 180.0 / std::f64::consts::PI
+    degrees(angle)
+}
+
+/// `degrees`, as `goog.math` works it out.
+pub fn degrees(radians: f64) -> f64 {
+    radians * 180.0 / std::f64::consts::PI
 }
 
 /// `radians`, as `goog.math` works it out.

@@ -31,8 +31,12 @@
   (let [tree (gm/set-objects-modifiers {(:id (first shapes)) {:modifiers (modifiers steps)}} (into {} (map (juxt :id identity)) shapes))]
     (mapv (fn [s] (some-> (get-in tree [(:id s) :modifiers]) ctm/modifiers->transform of-matrix)) shapes)))
 
+(defn- turn [angle x y] (of-matrix (ctm/modifiers->transform (ctm/rotation (ctm/empty) (gpt/point x y) angle))))
+(defn- angle [ax ay bx by] (gpt/angle-with-other (gpt/point ax ay) (gpt/point bx by)))
+
 (def functions
-  {"modifiers" (fn [a b] (of-modifiers (ctm/add-modifiers (modifiers a) (modifiers b))))
+  {"turn" turn "angle-with-other" angle
+   "modifiers" (fn [a b] (of-modifiers (ctm/add-modifiers (modifiers a) (modifiers b))))
    "parent-coords-bounds" (fn [child parent] (of-points (gpo/parent-coords-bounds child parent)))
    "transform-shape" (fn [s steps] (of-shape (gsh/transform-shape s (modifiers steps))))
    "calc-child-modifiers" (fn [parent child steps after] (of-modifiers (gsh/calc-child-modifiers parent child (modifiers steps) false (:points child) (:points parent) (delay after))))
@@ -66,7 +70,8 @@
   (let [parent (cond-> (layer 1 uuid/zero uuid/zero :frame) (chance 15) (assoc :layout (one-of [:flex :grid])))
         child (layer 2 (id 1) (one-of [(id 1) (id 3)]) :rect) after (one-of [(turned parent) (layer 1 uuid/zero uuid/zero :frame) (gsh/transform-shape parent (modifiers (steps parent 1)))])
         shapes (page)]
-    [["modifiers" [(steps parent 3) (steps child 3)]]
+    [["turn" [(number) (number) (number)]] ["angle-with-other" [(number) (number) (number) (number)]]
+     ["modifiers" [(steps parent 3) (steps child 3)]]
      ["parent-coords-bounds" [(:points child) (:points parent)]]
      ["transform-shape" [child (steps child 3)]]
      ["calc-child-modifiers" [parent child (steps parent 2) (:points after)]]

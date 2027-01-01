@@ -5,6 +5,7 @@
 //! `app.common.geom.point`.
 
 use super::number::{almost_zero, close, hypot};
+use super::trigonometry::degrees;
 use crate::value::{Matrix, Point};
 
 impl Point {
@@ -68,7 +69,7 @@ impl Point {
             return 0.0;
         }
         let cosine = (self.x * other.x + self.y * other.y) / (one * two);
-        let angle = libm::acos(cosine.clamp(-1.0, 1.0)).to_degrees();
+        let angle = degrees(libm::acos(cosine.clamp(-1.0, 1.0)));
         if angle.is_nan() { 0.0 } else { angle }
     }
 

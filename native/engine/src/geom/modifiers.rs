@@ -6,6 +6,7 @@
 
 use super::number::{almost_zero, at_least, close, modulo};
 use super::transform::apply_transform;
+use super::trigonometry::{radians, sine_cosine};
 use crate::cljs::kw;
 use crate::model::tree::is_root;
 use crate::refused::{Refused, Result};
@@ -76,8 +77,7 @@ impl Resize {
 
 /// `transform-rotate!`. The sine and the cosine are the ones of V8, which are not the ones of every system.
 fn turned(center: Point, angle: f64) -> Matrix {
-    let radians = angle * std::f64::consts::PI / 180.0;
-    let (sine, cosine) = (libm::sin(radians), libm::cos(radians));
+    let (sine, cosine) = sine_cosine(radians(angle));
     Matrix::UNIT
         .times(&Matrix::translation(center))
         .times(&Matrix::new(cosine, sine, -sine, cosine, 0.0, 0.0))
