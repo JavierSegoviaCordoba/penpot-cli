@@ -100,7 +100,7 @@ fn adjust_flips(shape: &mut Shape, before: &[Point], after: &[Point]) {
 }
 
 /// `calculate-selrect`.
-fn selrect_of(points: &[Point], center: Point) -> Option<Rect> {
+pub fn selrect_of(points: &[Point], center: Point) -> Option<Rect> {
     let [one, two, _, four] = points else { return None };
     let width = hypot(two.x - one.x, two.y - one.y);
     let height = hypot(one.x - four.x, one.y - four.y);
@@ -108,7 +108,7 @@ fn selrect_of(points: &[Point], center: Point) -> Option<Rect> {
 }
 
 /// `calculate-transform`.
-fn transform_of(points: &[Point], center: Point, selrect: &Rect) -> Option<Matrix> {
+pub fn transform_of(points: &[Point], center: Point, selrect: &Rect) -> Option<Matrix> {
     let transform = points_matrix(selrect, points)?;
     let transform = Matrix::translation(center.negate()).times(&transform).times(&Matrix::translation(center));
     Some(if transform.is_unit() { Matrix::UNIT } else { transform })

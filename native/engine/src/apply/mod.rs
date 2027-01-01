@@ -5,9 +5,12 @@
 //! Applies a change to the layers of a container, as `process-change` of `app.common.files.changes` does.
 
 mod attribute;
+mod boolean;
 mod groups;
 mod moving;
 mod places;
+
+pub use attribute::close;
 
 use crate::model::{Action, Objects, Operation};
 use crate::refused::Result;

@@ -124,9 +124,16 @@ impl Value {
         match self {
             Self::Map(map) => map.get(key).clone(),
             Self::Shape(shape) => shape.get(key),
+            Self::Point(point) => field(Point::KEYS, point.numbers(), key),
+            Self::Matrix(matrix) => field(Matrix::KEYS, matrix.numbers(), key),
+            Self::Rect(rect) => field(Rect::KEYS, rect.numbers(), key),
             _ => Self::Nil,
         }
     }
+}
+
+fn field<const N: usize>(keys: [Keyword; N], numbers: [f64; N], key: Keyword) -> Value {
+    keys.iter().position(|known| *known == key).map(|at| numbers[at]).into()
 }
 
 impl From<f64> for Value {

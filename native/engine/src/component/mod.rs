@@ -57,3 +57,13 @@ pub fn file_of(shape: &Shape) -> Option<Uuid> {
 pub fn has_layout(shape: &Shape, layout: crate::cljs::Keyword) -> bool {
     shape.kind() == Some(kw::FRAME) && shape.get(kw::LAYOUT).as_keyword() == Some(layout)
 }
+
+/// `any-layout?`.
+pub fn has_any_layout(shape: &Shape) -> bool {
+    has_layout(shape, kw::FLEX) || has_layout(shape, kw::GRID)
+}
+
+/// `position-absolute?`: it is not in the layout of its parent.
+pub fn is_absolute(shape: &Shape) -> bool {
+    shape.has(kw::LAYOUT_ITEM_ABSOLUTE) || shape.has(kw::HIDDEN)
+}

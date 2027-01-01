@@ -4,6 +4,7 @@
 
 //! Measures again the groups above the layers that changed: `:reg-objects`.
 
+use super::boolean;
 use crate::cljs::{Uuid, kw};
 use crate::geom::{update_group, update_mask};
 use crate::model::Objects;
@@ -34,7 +35,7 @@ fn measure_one(objects: &mut Objects, id: Uuid) -> Result<()> {
     let children: Vec<_> = group.children().iter().filter_map(|child| objects.get(*child).cloned()).collect();
     let mut measured = group.as_ref().clone();
     if is_kind(group, kw::BOOL) {
-        return Err(Refused::new("a boolean has to be drawn again because something inside changed"));
+        boolean::draw(&mut measured, &children)?;
     } else if group.has(kw::MASKED_GROUP) {
         let mask = group.children().first().and_then(|first| objects.get(*first));
         let mask = mask.ok_or_else(|| Refused::new("the first layer of a mask is not in the page"))?;

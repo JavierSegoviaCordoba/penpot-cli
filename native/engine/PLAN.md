@@ -3,10 +3,30 @@
 It gives the changes that Penpot 2.20.0 works out when a file takes the update of a library: what `generate-sync-file-changes` of
 `app.common.logic.libraries` returns. Progress is counted here.
 
-**254 functions, 6,095 lines of Clojure. State: 254 to do.**
+**254 functions, 6,095 lines of Clojure. State: 211 proven, 17 ported, 2 refused, 13 to do (flex), 11 later (grids and booleans).**
 
 States: **to do**; **ported**, written and with tests of its own; **proven**, a case of the oracle that goes through it gives the same
-answer as Penpot; **refused**, the engine stops with the reason when it is needed.
+answer as Penpot; **refused**, the engine stops with the reason when it is needed; **later**, it will be written, and until then it is refused.
+
+## Against Penpot
+
+| Cases | Equal | Different | Refused |
+|---|---:|---:|---:|
+| Small ones, invented | 97 | 0 | 7 |
+| A whole library that takes its own update | 1 | 0 | 0 |
+| A file that takes the update of that library | 0 | 0 | 1, it needs the flex |
+
+Of the small ones, five are refused because of a grid and two because of a boolean. No other real file is compared until these two are equal.
+
+## Where the parts that are missing go
+
+Each one is a function that refuses today, in a file of its own. Nothing else has to change to add it.
+
+| Part | Where |
+|---|---|
+| Flex, for a swapped piece that follows its parent | `flex::lay_out` in `src/flex/mod.rs` |
+| The cells of a grid in a copy | `grid::update_cells` in `src/sync/grid.rs` |
+| The outline of a boolean | `boolean::draw` in `src/apply/boolean.rs` |
 
 ## What it depends on
 
@@ -45,122 +65,122 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `position-data-close?` | 73 | 9 | to do |
-| `with-own-text-size` | 82 | 18 | to do |
-| `attr-equal?` | 100 | 36 | to do |
-| `generate-sync-file` | 572 | 41 | to do |
-| `generate-sync-library` | 613 | 42 | to do |
-| `generate-sync-container` | 655 | 37 | to do |
-| `uses-assets?` | 692 | 22 | to do |
-| `generate-sync-shape` | 714 | 36 | to do |
-| `generate-sync-text-shape` | 750 | 139 | to do |
-| `generate-sync-shape-direct` | 889 | 42 | to do |
-| `find-main-container` | 931 | 27 | to do |
-| `geometry-sync-delta` | 958 | 7 | to do |
-| `follow-parent-modifiers` | 965 | 22 | to do |
-| `follow-parent-modif-tree` | 987 | 11 | to do |
-| `update-geometry-untouched` | 1009 | 10 | to do |
-| `generate-follow-parent` | 1019 | 16 | to do |
-| `generate-sync-shape-direct-recursive` | 1035 | 174 | to do |
-| `compare-children` | 1432 | 74 | to do |
-| `add-shape-to-instance` | 1506 | 83 | to do |
-| `remove-shape` | 1700 | 60 | to do |
-| `move-shape` | 1760 | 38 | to do |
-| `update-tokens` | 1873 | 39 | to do |
-| `generate-update-tokens` | 1912 | 23 | to do |
-| `add-update-attr-changes` | 1935 | 30 | to do |
-| `text-change-value` | 1965 | 56 | to do |
-| `add-update-attr-operations` | 2021 | 13 | to do |
-| `reset-stale-position-data` | 2034 | 14 | to do |
-| `check-detached-main` | 2048 | 11 | to do |
-| `check-swapped-main` | 2059 | 17 | to do |
-| `update-attrs` | 2076 | 153 | to do |
-| `propagate-attrs` | 2675 | 17 | to do |
-| `get-flex-child-main` | 2692 | 9 | to do |
-| `update-flex-child-copy-attrs` | 2701 | 31 | to do |
-| `update-grid-copy-attrs` | 2762 | 47 | to do |
-| `reposition-shape` | 2835 | 45 | to do |
-| `make-change` | 2880 | 6 | to do |
-| `generate-sync-file-changes` | 3111 | 19 | to do |
+| `position-data-close?` | 73 | 9 | proven |
+| `with-own-text-size` | 82 | 18 | proven |
+| `attr-equal?` | 100 | 36 | proven |
+| `generate-sync-file` | 572 | 41 | proven |
+| `generate-sync-library` | 613 | 42 | proven |
+| `generate-sync-container` | 655 | 37 | proven |
+| `uses-assets?` | 692 | 22 | proven |
+| `generate-sync-shape` | 714 | 36 | proven |
+| `generate-sync-text-shape` | 750 | 139 | proven |
+| `generate-sync-shape-direct` | 889 | 42 | proven |
+| `find-main-container` | 931 | 27 | proven |
+| `geometry-sync-delta` | 958 | 7 | proven |
+| `follow-parent-modifiers` | 965 | 22 | proven |
+| `follow-parent-modif-tree` | 987 | 11 | proven |
+| `update-geometry-untouched` | 1009 | 10 | proven |
+| `generate-follow-parent` | 1019 | 16 | proven |
+| `generate-sync-shape-direct-recursive` | 1035 | 174 | proven |
+| `compare-children` | 1432 | 74 | proven |
+| `add-shape-to-instance` | 1506 | 83 | proven |
+| `remove-shape` | 1700 | 60 | proven |
+| `move-shape` | 1760 | 38 | proven |
+| `update-tokens` | 1873 | 39 | proven |
+| `generate-update-tokens` | 1912 | 23 | proven |
+| `add-update-attr-changes` | 1935 | 30 | proven |
+| `text-change-value` | 1965 | 56 | proven |
+| `add-update-attr-operations` | 2021 | 13 | proven |
+| `reset-stale-position-data` | 2034 | 14 | proven |
+| `check-detached-main` | 2048 | 11 | proven |
+| `check-swapped-main` | 2059 | 17 | proven |
+| `update-attrs` | 2076 | 153 | proven |
+| `propagate-attrs` | 2675 | 17 | proven |
+| `get-flex-child-main` | 2692 | 9 | proven |
+| `update-flex-child-copy-attrs` | 2701 | 31 | proven |
+| `update-grid-copy-attrs` | 2762 | 47 | later |
+| `reposition-shape` | 2835 | 45 | proven |
+| `make-change` | 2880 | 6 | proven |
+| `generate-sync-file-changes` | 3111 | 19 | proven |
 
 ### `files/changes_builder.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `with-objects` | 102 | 8 | to do |
-| `concat-changes` | 136 | 7 | to do |
-| `apply-changes-local` | 185 | 25 | to do |
-| `update-shapes` | 573 | 70 | to do |
+| `with-objects` | 102 | 8 | proven |
+| `concat-changes` | 136 | 7 | proven |
+| `apply-changes-local` | 185 | 25 | proven |
+| `update-shapes` | 573 | 70 | proven |
 
 ### `files/changes.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `process-changes` | 513 | 14 | to do |
-| `process-operations` | 678 | 21 | to do |
-| `process-operation` | 484 | 58 | to do |
-| `process-change` | 483 | 532 | to do |
-| `set-mask-selrect` | 773 | 38 | to do |
+| `process-changes` | 513 | 14 | proven |
+| `process-operations` | 678 | 21 | proven |
+| `process-operation` | 484 | 58 | proven |
+| `process-change` | 483 | 532 | proven |
+| `set-mask-selrect` | 773 | 38 | proven |
 
 ### `files/helpers.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `get-children-ids` | 156 | 19 | to do |
-| `get-children-ids-with-self` | 175 | 4 | to do |
-| `get-child` | 187 | 9 | to do |
-| `get-parent-ids` | 208 | 10 | to do |
-| `get-parents-with-self` | 250 | 5 | to do |
-| `get-position-on-parent` | 345 | 7 | to do |
-| `components-nesting-loop?` | 433 | 16 | to do |
-| `append-at-the-end` | 523 | 9 | to do |
+| `get-children-ids` | 156 | 19 | proven |
+| `get-children-ids-with-self` | 175 | 4 | proven |
+| `get-child` | 187 | 9 | proven |
+| `get-parent-ids` | 208 | 10 | proven |
+| `get-parents-with-self` | 250 | 5 | proven |
+| `get-position-on-parent` | 345 | 7 | proven |
+| `components-nesting-loop?` | 433 | 16 | proven |
+| `append-at-the-end` | 523 | 9 | proven |
 
 ### `types/component.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `sync-attrs` | 48 | 88 | to do |
-| `swap-keep-attrs` | 136 | 14 | to do |
-| `resolve-sync-group` | 150 | 12 | to do |
-| `get-swap-slot` | 309 | 7 | to do |
-| `unhead-shape` | 361 | 9 | to do |
-| `uses-library-components?` | 343 | 6 | to do |
-| `set-touched-group` | 272 | 5 | to do |
+| `sync-attrs` | 48 | 88 | proven |
+| `swap-keep-attrs` | 136 | 14 | proven |
+| `resolve-sync-group` | 150 | 12 | proven |
+| `get-swap-slot` | 309 | 7 | proven |
+| `unhead-shape` | 361 | 9 | proven |
+| `uses-library-components?` | 343 | 6 | proven |
+| `set-touched-group` | 272 | 5 | proven |
 
 ### `types/container.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `get-component-shape` | 118 | 24 | to do |
-| `get-head-shape` | 142 | 20 | to do |
-| `get-parent-heads` | 173 | 8 | to do |
-| `get-parent-copy-heads` | 181 | 8 | to do |
-| `get-token-groups` | 611 | 28 | to do |
-| `set-shape-attr` | 639 | 80 | to do |
-| `get-direct-children` | 101 | 4 | to do |
+| `get-component-shape` | 118 | 24 | proven |
+| `get-head-shape` | 142 | 20 | ported |
+| `get-parent-heads` | 173 | 8 | proven |
+| `get-parent-copy-heads` | 181 | 8 | proven |
+| `get-token-groups` | 611 | 28 | refused |
+| `set-shape-attr` | 639 | 80 | proven |
+| `get-direct-children` | 101 | 4 | proven |
 
 ### `types/file.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `object-containers-seq` | 230 | 6 | to do |
-| `find-component-file` | 324 | 6 | to do |
-| `get-component-container` | 352 | 9 | to do |
-| `get-component-shape` | 379 | 23 | to do |
-| `get-ref-shape` | 402 | 6 | to do |
-| `find-ref-shape` | 415 | 13 | to do |
-| `find-ref-component` | 469 | 17 | to do |
-| `direct-copy?` | 515 | 7 | to do |
-| `find-swap-slot` | 522 | 25 | to do |
-| `match-swap-slot?` | 547 | 8 | to do |
+| `object-containers-seq` | 230 | 6 | proven |
+| `find-component-file` | 324 | 6 | proven |
+| `get-component-container` | 352 | 9 | proven |
+| `get-component-shape` | 379 | 23 | proven |
+| `get-ref-shape` | 402 | 6 | proven |
+| `find-ref-shape` | 415 | 13 | proven |
+| `find-ref-component` | 469 | 17 | proven |
+| `direct-copy?` | 515 | 7 | proven |
+| `find-swap-slot` | 522 | 25 | proven |
+| `match-swap-slot?` | 547 | 8 | proven |
 
 ### `types/shape_tree.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `add-shape` | 19 | 46 | to do |
-| `delete-shape` | 79 | 26 | to do |
-| `clone-shape` | 392 | 96 | to do |
+| `add-shape` | 19 | 46 | proven |
+| `delete-shape` | 79 | 26 | proven |
+| `clone-shape` | 392 | 96 | proven |
 
 ### `types/shape.cljc`
 
@@ -208,26 +228,26 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `hex->rgb` | 46 | 7 | to do |
-| `rgb->rgba` | 53 | 9 | to do |
-| `encode-mtype` | 62 | 11 | to do |
-| `decode-mtype` | 73 | 10 | to do |
-| `get-color-hex` | 83 | 7 | to do |
-| `get-color-alpha` | 90 | 6 | to do |
-| `write-solid-fill` | 96 | 8 | to do |
-| `write-gradient-fill` | 104 | 37 | to do |
-| `write-image-fill` | 141 | 32 | to do |
-| `write-metadata` | 173 | 18 | to do |
-| `read-stop` | 191 | 8 | to do |
-| `read-fill` | 199 | 75 | to do |
-| `from-plain` | 447 | 40 | to do |
+| `hex->rgb` | 46 | 7 | ported |
+| `rgb->rgba` | 53 | 9 | ported |
+| `encode-mtype` | 62 | 11 | ported |
+| `decode-mtype` | 73 | 10 | ported |
+| `get-color-hex` | 83 | 7 | ported |
+| `get-color-alpha` | 90 | 6 | ported |
+| `write-solid-fill` | 96 | 8 | ported |
+| `write-gradient-fill` | 104 | 37 | ported |
+| `write-image-fill` | 141 | 32 | ported |
+| `write-metadata` | 173 | 18 | ported |
+| `read-stop` | 191 | 8 | proven |
+| `read-fill` | 199 | 75 | proven |
+| `from-plain` | 447 | 40 | ported |
 
 ### `types/token.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `shape-attr->token-attrs*` | 441 | 48 | to do |
-| `token-attr->shape-attr` | 427 | 14 | to do |
+| `shape-attr->token-attrs*` | 441 | 48 | proven |
+| `token-attr->shape-attr` | 427 | 14 | proven |
 
 ### `types/text.cljc`
 
@@ -247,191 +267,191 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `move-vec?` | 112 | 5 | to do |
-| `resize-vec?` | 117 | 5 | to do |
-| `safe-size-rect` | 134 | 15 | to do |
-| `mergeable-resize?` | 155 | 22 | to do |
-| `merge-move` | 177 | 7 | to do |
-| `merge-resize` | 184 | 14 | to do |
-| `maybe-add-move` | 198 | 13 | to do |
-| `maybe-add-resize` | 211 | 16 | to do |
-| `move` | 270 | 16 | to do |
-| `resize` | 286 | 23 | to do |
-| `concat-geometry` | 346 | 29 | to do |
-| `increase-order` | 375 | 5 | to do |
-| `add-modifiers` | 380 | 30 | to do |
-| `change-size` | 444 | 10 | to do |
-| `empty?` | 516 | 7 | to do |
-| `only-move?` | 542 | 10 | to do |
-| `select-child` | 552 | 4 | to do |
-| `transform-move!` | 591 | 8 | to do |
-| `transform-resize!` | 599 | 22 | to do |
-| `modifiers->transform` | 646 | 8 | to do |
+| `move-vec?` | 112 | 5 | proven |
+| `resize-vec?` | 117 | 5 | proven |
+| `safe-size-rect` | 134 | 15 | proven |
+| `mergeable-resize?` | 155 | 22 | proven |
+| `merge-move` | 177 | 7 | proven |
+| `merge-resize` | 184 | 14 | proven |
+| `maybe-add-move` | 198 | 13 | proven |
+| `maybe-add-resize` | 211 | 16 | proven |
+| `move` | 270 | 16 | proven |
+| `resize` | 286 | 23 | proven |
+| `concat-geometry` | 346 | 29 | proven |
+| `increase-order` | 375 | 5 | proven |
+| `add-modifiers` | 380 | 30 | proven |
+| `change-size` | 444 | 10 | proven |
+| `empty?` | 516 | 7 | proven |
+| `only-move?` | 542 | 10 | proven |
+| `select-child` | 552 | 4 | proven |
+| `transform-move!` | 591 | 8 | proven |
+| `transform-resize!` | 599 | 22 | proven |
+| `modifiers->transform` | 646 | 8 | proven |
 
 ### `types/path/impl.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `impl-transform-segment` | 78 | 37 | to do |
-| `impl-transform` | 115 | 14 | to do |
-| `read-segment` | 260 | 44 | to do |
-| `from-plain` | 678 | 48 | to do |
+| `impl-transform-segment` | 78 | 37 | proven |
+| `impl-transform` | 115 | 14 | proven |
+| `read-segment` | 260 | 44 | proven |
+| `from-plain` | 678 | 48 | refused |
 
 ### `types/path/segment.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `transform-content` | 1276 | 8 | to do |
-| `move-content` | 1284 | 7 | to do |
-| `content-close?` | 1363 | 9 | to do |
+| `transform-content` | 1276 | 8 | proven |
+| `move-content` | 1284 | 7 | proven |
+| `content-close?` | 1363 | 9 | proven |
 
 ### `types/path.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `update-geometry` | 146 | 60 | to do |
-| `calc-bool-content` | 558 | 7 | to do |
-| `update-bool-shape` | 565 | 9 | to do |
+| `update-geometry` | 146 | 60 | proven |
+| `calc-bool-content` | 558 | 7 | later |
+| `update-bool-shape` | 565 | 9 | later |
 
 ### `types/shape/layout.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `any-layout?` | 200 | 10 | to do |
-| `flex-layout?` | 186 | 7 | to do |
-| `grid-layout?` | 193 | 7 | to do |
-| `position-absolute?` | 538 | 7 | to do |
-| `remap-grid-cells` | 1720 | 16 | to do |
-| `merge-cells` | 1736 | 27 | to do |
-| `check-deassigned-cells` | 1100 | 21 | to do |
-| `reassign-positions` | 1150 | 34 | to do |
-| `position-auto-shapes` | 1184 | 26 | to do |
-| `assign-cells` | 1226 | 58 | to do |
-| `add-grid-column` | 820 | 6 | to do |
-| `add-grid-row` | 826 | 6 | to do |
+| `any-layout?` | 200 | 10 | proven |
+| `flex-layout?` | 186 | 7 | proven |
+| `grid-layout?` | 193 | 7 | proven |
+| `position-absolute?` | 538 | 7 | proven |
+| `remap-grid-cells` | 1720 | 16 | ported |
+| `merge-cells` | 1736 | 27 | later |
+| `check-deassigned-cells` | 1100 | 21 | later |
+| `reassign-positions` | 1150 | 34 | later |
+| `position-auto-shapes` | 1184 | 26 | later |
+| `assign-cells` | 1226 | 58 | later |
+| `add-grid-column` | 820 | 6 | later |
+| `add-grid-row` | 826 | 6 | later |
 
 ### `geom/shapes/transforms.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `move-selrect` | 30 | 18 | to do |
-| `move-points` | 48 | 7 | to do |
-| `move-position-data` | 55 | 12 | to do |
-| `transform-position-data` | 67 | 17 | to do |
-| `move` | 84 | 22 | to do |
-| `transform-points-matrix` | 188 | 50 | to do |
-| `calculate-selrect` | 238 | 21 | to do |
-| `calculate-transform` | 259 | 19 | to do |
-| `adjust-shape-flips` | 285 | 30 | to do |
-| `apply-transform-move` | 315 | 23 | to do |
-| `apply-transform-generic` | 338 | 46 | to do |
-| `apply-transform` | 384 | 14 | to do |
-| `update-group-viewbox` | 398 | 18 | to do |
-| `update-group-selrect` | 416 | 38 | to do |
-| `transform-shape` | 491 | 19 | to do |
-| `transform-bounds` | 524 | 10 | to do |
+| `move-selrect` | 30 | 18 | proven |
+| `move-points` | 48 | 7 | proven |
+| `move-position-data` | 55 | 12 | proven |
+| `transform-position-data` | 67 | 17 | proven |
+| `move` | 84 | 22 | proven |
+| `transform-points-matrix` | 188 | 50 | proven |
+| `calculate-selrect` | 238 | 21 | proven |
+| `calculate-transform` | 259 | 19 | proven |
+| `adjust-shape-flips` | 285 | 30 | proven |
+| `apply-transform-move` | 315 | 23 | proven |
+| `apply-transform-generic` | 338 | 46 | proven |
+| `apply-transform` | 384 | 14 | proven |
+| `update-group-viewbox` | 398 | 18 | proven |
+| `update-group-selrect` | 416 | 38 | proven |
+| `transform-shape` | 491 | 19 | proven |
+| `transform-bounds` | 524 | 10 | proven |
 
 ### `geom/shapes/common.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `points->center` | 30 | 11 | to do |
-| `transform-points` | 46 | 15 | to do |
-| `transform-selrect` | 61 | 18 | to do |
-| `flat-points?` | 91 | 12 | to do |
-| `get-points-with-area` | 108 | 14 | to do |
+| `points->center` | 30 | 11 | proven |
+| `transform-points` | 46 | 15 | proven |
+| `transform-selrect` | 61 | 18 | proven |
+| `flat-points?` | 91 | 12 | proven |
+| `get-points-with-area` | 108 | 14 | proven |
 
 ### `geom/shapes/constraints.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `right-vector` | 68 | 8 | to do |
-| `left-vector` | 76 | 9 | to do |
-| `top-vector` | 85 | 9 | to do |
-| `bottom-vector` | 94 | 9 | to do |
-| `center-horizontal-vector` | 103 | 15 | to do |
-| `center-vertical-vector` | 118 | 14 | to do |
-| `displacement` | 150 | 12 | to do |
-| `side-vector` | 162 | 6 | to do |
-| `side-vector-resize` | 168 | 8 | to do |
-| `constraint-modifier` | 176 | 64 | to do |
-| `default-constraints-h` | 250 | 8 | to do |
-| `default-constraints-v` | 258 | 8 | to do |
-| `normalize-modifiers` | 266 | 26 | to do |
-| `calc-child-modifiers` | 292 | 71 | to do |
+| `right-vector` | 68 | 8 | proven |
+| `left-vector` | 76 | 9 | proven |
+| `top-vector` | 85 | 9 | proven |
+| `bottom-vector` | 94 | 9 | proven |
+| `center-horizontal-vector` | 103 | 15 | proven |
+| `center-vertical-vector` | 118 | 14 | proven |
+| `displacement` | 150 | 12 | proven |
+| `side-vector` | 162 | 6 | proven |
+| `side-vector-resize` | 168 | 8 | proven |
+| `constraint-modifier` | 176 | 64 | proven |
+| `default-constraints-h` | 250 | 8 | proven |
+| `default-constraints-v` | 258 | 8 | proven |
+| `normalize-modifiers` | 266 | 26 | proven |
+| `calc-child-modifiers` | 292 | 71 | proven |
 
 ### `geom/shapes/points.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `width-points` | 54 | 5 | to do |
-| `height-points` | 59 | 5 | to do |
-| `project-t` | 77 | 17 | to do |
-| `axis-aligned?` | 103 | 11 | to do |
-| `parent-coords-bounds` | 114 | 47 | to do |
+| `width-points` | 54 | 5 | proven |
+| `height-points` | 59 | 5 | ported |
+| `project-t` | 77 | 17 | ported |
+| `axis-aligned?` | 103 | 11 | proven |
+| `parent-coords-bounds` | 114 | 47 | ported |
 
 ### `geom/shapes/intersect.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `line-line-intersect` | 375 | 22 | to do |
+| `line-line-intersect` | 375 | 22 | proven |
 
 ### `geom/shapes/text.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `grows-width?` | 16 | 7 | to do |
-| `grows-height?` | 23 | 7 | to do |
+| `grows-width?` | 16 | 7 | proven |
+| `grows-height?` | 23 | 7 | proven |
 
 ### `geom/shapes.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `close-attrs?` | 119 | 33 | to do |
+| `close-attrs?` | 119 | 33 | proven |
 
 ### `geom/matrix.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `close?` | 150 | 9 | to do |
-| `unit?` | 159 | 9 | to do |
-| `multiply!` | 168 | 31 | to do |
-| `translate-matrix` | 262 | 11 | to do |
-| `scale-matrix` | 283 | 11 | to do |
-| `transform-in` | 375 | 9 | to do |
-| `inverse` | 389 | 13 | to do |
-| `move?` | 423 | 8 | to do |
-| `valid-matrix?` | 85 | 4 | to do |
+| `close?` | 150 | 9 | proven |
+| `unit?` | 159 | 9 | proven |
+| `multiply!` | 168 | 31 | proven |
+| `translate-matrix` | 262 | 11 | proven |
+| `scale-matrix` | 283 | 11 | proven |
+| `transform-in` | 375 | 9 | proven |
+| `inverse` | 389 | 13 | proven |
+| `move?` | 423 | 8 | proven |
+| `valid-matrix?` | 85 | 4 | proven |
 
 ### `geom/point.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `length` | 234 | 7 | to do |
-| `angle-with-other` | 261 | 21 | to do |
-| `unit` | 396 | 8 | to do |
-| `transform` | 330 | 18 | to do |
+| `length` | 234 | 7 | proven |
+| `angle-with-other` | 261 | 21 | proven |
+| `unit` | 396 | 8 | proven |
+| `transform` | 330 | 18 | proven |
 
 ### `geom/rect.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `make-rect` | 38 | 34 | to do |
-| `rect->points` | 186 | 18 | to do |
-| `rect->center` | 210 | 11 | to do |
-| `points->rect` | 237 | 20 | to do |
-| `center->rect` | 301 | 13 | to do |
-| `corners->rect` | 369 | 9 | to do |
+| `make-rect` | 38 | 34 | proven |
+| `rect->points` | 186 | 18 | proven |
+| `rect->center` | 210 | 11 | proven |
+| `points->rect` | 237 | 20 | proven |
+| `center->rect` | 301 | 13 | proven |
+| `corners->rect` | 369 | 9 | proven |
 
 ### `geom/modifiers.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `set-objects-modifiers` | 325 | 73 | to do |
-| `set-children-modifiers` | 36 | 31 | to do |
+| `set-objects-modifiers` | 325 | 73 | ported |
+| `set-children-modifiers` | 36 | 31 | proven |
 | `set-flex-layout-modifiers` | 67 | 39 | to do |
-| `set-grid-layout-modifiers` | 106 | 31 | to do |
-| `set-modifiers-constraints` | 137 | 16 | to do |
+| `set-grid-layout-modifiers` | 106 | 31 | later |
+| `set-modifiers-constraints` | 137 | 16 | proven |
 | `set-modifiers-layout` | 153 | 37 | to do |
 | `calc-auto-modifiers` | 202 | 59 | to do |
 | `find-auto-layouts` | 261 | 14 | to do |
@@ -443,14 +463,14 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `objects->bounds-map` | 19 | 6 | to do |
+| `objects->bounds-map` | 19 | 6 | proven |
 | `transform-bounds-map` | 90 | 31 | to do |
 
 ### `geom/modif_tree.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `add-modifiers` | 13 | 16 | to do |
+| `add-modifiers` | 13 | 16 | proven |
 | `merge-modif-tree` | 29 | 9 | to do |
 
 ### `geom/shapes/tree_seq.cljc`
@@ -471,16 +491,16 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `close?` | 204 | 7 | to do |
-| `close-map?` | 211 | 13 | to do |
-| `almost-zero?` | 192 | 3 | to do |
-| `round-to-zero` | 195 | 7 | to do |
-| `hypot` | 167 | 6 | to do |
+| `close?` | 204 | 7 | proven |
+| `close-map?` | 211 | 13 | proven |
+| `almost-zero?` | 192 | 3 | proven |
+| `round-to-zero` | 195 | 7 | proven |
+| `hypot` | 167 | 6 | proven |
 
 ### `data.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `insert-at-index` | 654 | 11 | to do |
-| `without-obj` | 404 | 5 | to do |
-| `patch-object` | 360 | 33 | to do |
+| `insert-at-index` | 654 | 11 | proven |
+| `without-obj` | 404 | 5 | proven |
+| `patch-object` | 360 | 33 | proven |

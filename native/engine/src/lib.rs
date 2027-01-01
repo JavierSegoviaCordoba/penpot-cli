@@ -5,10 +5,15 @@
 //! What Penpot changes in a file when it takes the update of a library, worked out without Penpot.
 
 pub mod apply;
+pub mod assets;
+pub mod case;
 pub mod cljs;
 pub mod component;
+pub mod flex;
 pub mod geom;
 pub mod model;
 pub mod refused;
+pub mod sync;
+pub mod text;
 pub mod transit;
 pub mod value;

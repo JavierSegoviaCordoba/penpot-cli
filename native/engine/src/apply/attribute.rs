@@ -7,6 +7,7 @@
 use crate::cljs::{Keyword, kw};
 use crate::component::{in_copy, sync_group, touch};
 use crate::refused::{Refused, Result};
+use crate::text::get_diff_type;
 use crate::value::{Rect, Shape, Value};
 
 /// How near two numbers are the same one.
@@ -32,7 +33,7 @@ pub fn set(shape: &mut Shape, attribute: Keyword, value: &Value, ignore_touched:
         if let Some(group) = changed {
             touch(shape, group);
             if kind == Some(kw::TEXT) && attribute == kw::CONTENT {
-                for group in text_groups(&before, value)? {
+                for group in get_diff_type(&before, value)? {
                     touch(shape, group);
                 }
             }
@@ -44,11 +45,6 @@ pub fn set(shape: &mut Shape, attribute: Keyword, value: &Value, ignore_touched:
         value => shape.set(attribute, value.clone()),
     }
     Ok(changed.is_some() && counts)
-}
-
-/// `get-diff-type`.
-fn text_groups(_before: &Value, _after: &Value) -> Result<Vec<Keyword>> {
-    Err(Refused::new("a text of a copy takes a new typography"))
 }
 
 /// `:set-touched`.

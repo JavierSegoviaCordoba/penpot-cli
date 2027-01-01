@@ -4,6 +4,8 @@
 
 //! The geometry of Penpot, with its numbers to the last bit: the same operations in the same order, also where they look redundant.
 
+mod bounds;
+mod constraints;
 mod group;
 mod matrix;
 mod modifiers;
@@ -14,10 +16,15 @@ mod point;
 mod points;
 mod rect;
 mod transform;
+mod tree;
 
+pub use bounds::{Bounds, axis_aligned, bounds_of, height, in_parent, transform_bounds, width};
+pub use constraints::{child_modifiers, constraint_or_default};
 pub use group::{update_group, update_mask};
-pub use modifiers::Modifiers;
+pub use modifiers::{Modifiers, Resize};
 pub use moving::move_shape;
 pub use path::content_close;
+pub use point::intersect;
 pub use points::points_center;
 pub use transform::{apply_transform, apply_transform_rotating};
+pub use tree::{Tree, add_modifiers, follow_tree, set_children_modifiers};
