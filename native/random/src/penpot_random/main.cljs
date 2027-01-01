@@ -6,9 +6,10 @@
    [clojure.walk :as walk]
    [cuerdas.core :as str]
    [penpot-random.assets :as assets]
-   [penpot-random.choose :as r]))
+   [penpot-random.choose :as r]
+   [penpot-random.geometry :as geometry]))
 
-(def groups "{name [functions round]}" {"assets" [assets/functions assets/ask]})
+(def groups "{name [functions round]}" {"assets" [assets/functions assets/ask] "geometry" [geometry/functions geometry/ask]})
 
 (defn- shrink "Without the keys that begin with zz-, which leaves small maps of the type of the big ones." [v]
   (walk/postwalk (fn [v] (if (and (map? v) (not (record? v))) (reduce (fn [m k] (if (and (keyword? k) (str/starts-with? (name k) "zz-")) (dissoc m k) m)) v (keys v)) v)) v))

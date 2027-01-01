@@ -5,7 +5,7 @@ import path from 'node:path';
 
 const here = import.meta.dirname, cases = path.join(here, 'build', 'cases');
 const [group, rounds = '1000', ...rest] = process.argv.slice(2), seeds = rest.length ? rest : ['1', '2', '3', '4'];
-if (!group) { console.error('Say the group: assets'); process.exit(2); }
+if (!group) { console.error('Say the group: assets, geometry'); process.exit(2); }
 
 const record = (seed) => new Promise((resolve, reject) => {
   const file = path.join(cases, `${group}-${seed}.txt`);

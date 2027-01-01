@@ -7,6 +7,7 @@
 
 mod assets;
 mod counts;
+mod geometry;
 mod same;
 mod shrink;
 mod texts;
@@ -23,7 +24,9 @@ use rayon::prelude::*;
 type Answer = Option<Result<Value>>;
 
 fn ask(function: &str, args: &[Value]) -> Result<Value> {
-    let answer = texts::ask(function, args).or_else(|| assets::ask(function, args));
+    let answer = texts::ask(function, args)
+        .or_else(|| assets::ask(function, args))
+        .or_else(|| geometry::ask(function, args));
     answer.unwrap_or_else(|| panic!("nobody answers to {function}"))
 }
 

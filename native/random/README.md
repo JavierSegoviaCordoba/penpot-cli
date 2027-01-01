@@ -9,6 +9,7 @@ It needs `npm install` and `npm run build` in the repository, that bring the sou
 node build.mjs                      # compiles the functions of Penpot into build/program
 node run.mjs assets                 # 1,000 rounds with each of the seeds 1 to 4
 node run.mjs assets 2500 5 6 7 8    # other rounds and seeds; a seed always gives the same things
+node run.mjs geometry               # moving and resizing layers, and the constraints of what is inside
 ```
 
 It ends with an error if an answer is different, and shows the first one of each function.

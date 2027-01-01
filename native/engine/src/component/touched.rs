@@ -8,6 +8,7 @@ use crate::cljs::{Keyword, Uuid, hash, kw};
 use crate::value::{Shape, Value};
 
 const SWAP_SLOT: &str = "swap-slot-";
+const SMALL_SET_MAX: usize = 8;
 
 fn groups(shape: &Shape) -> Value {
     shape.get(kw::TOUCHED)
@@ -39,10 +40,14 @@ pub fn touch(shape: &mut Shape, group: Keyword) {
 /// `get-swap-slot`.
 pub fn swap_slot(shape: &Shape) -> Option<Uuid> {
     let touched = groups(shape);
-    let slots = touched.items()?.iter().filter_map(Value::as_keyword);
-    let slot = slots
-        .filter(|group| group.name().starts_with(SWAP_SLOT))
-        .min_by_key(|group| hash::walk_order(group.hash_code()))?;
+    let groups: Vec<_> = touched.items()?.iter().filter_map(Value::as_keyword).collect();
+    // A small set is walked as it came, and a bigger one by hash.
+    let hashed = groups.len() > SMALL_SET_MAX;
+    let mut slots = groups.into_iter().filter(|group| group.name().starts_with(SWAP_SLOT));
+    let slot = match hashed {
+        true => slots.min_by_key(|group| hash::walk_order(group.hash_code()))?,
+        false => slots.next()?,
+    };
     Uuid::parse(&slot.name()[SWAP_SLOT.len()..])
 }
 
@@ -69,5 +74,9 @@ mod tests {
         assert!(touched_group(&shape, kw::FILL_GROUP));
         assert_eq!(swap_slot(&shape), Uuid::parse("00000000-0000-8000-8000-000000000007"));
         assert_eq!(normal_touched_groups(&shape), [kw::FILL_GROUP]);
+        for other in 1..=6 {
+            touch(&mut shape, Keyword::new(&format!("swap-slot-00000000-0000-8000-8000-00000000001{other}")));
+            assert_eq!(swap_slot(&shape), Uuid::parse("00000000-0000-8000-8000-000000000007"));
+        }
     }
 }

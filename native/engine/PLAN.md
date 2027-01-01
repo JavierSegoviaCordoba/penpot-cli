@@ -3,10 +3,10 @@
 It gives the changes that Penpot 2.20.0 works out when a file takes the update of a library: what `generate-sync-file-changes` of
 `app.common.logic.libraries` returns. Progress is counted here.
 
-**254 functions, 6,095 lines of Clojure. State: 211 proven, 17 ported, 2 refused, 13 to do (flex), 11 later (grids and booleans).**
+**254 functions, 6,095 lines of Clojure. State: 215 proven, 13 ported, 2 refused, 13 to do (flex), 11 later (grids and booleans).**
 
 States: **to do**; **ported**, written and with tests of its own; **proven**, a case of the oracle that goes through it gives the same
-answer as Penpot; **refused**, the engine stops with the reason when it is needed; **later**, it will be written, and until then it is refused.
+answer as Penpot, or the random questions of `native/random` do; **refused**, the engine stops with the reason when it is needed; **later**, it will be written, and until then it is refused.
 
 ## Against Penpot
 
@@ -385,10 +385,10 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 | Function | Line | Lines | State |
 |---|---:|---:|---|
 | `width-points` | 54 | 5 | proven |
-| `height-points` | 59 | 5 | ported |
-| `project-t` | 77 | 17 | ported |
+| `height-points` | 59 | 5 | proven |
+| `project-t` | 77 | 17 | proven |
 | `axis-aligned?` | 103 | 11 | proven |
-| `parent-coords-bounds` | 114 | 47 | ported |
+| `parent-coords-bounds` | 114 | 47 | proven |
 
 ### `geom/shapes/intersect.cljc`
 
@@ -447,7 +447,7 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `set-objects-modifiers` | 325 | 73 | ported |
+| `set-objects-modifiers` | 325 | 73 | proven |
 | `set-children-modifiers` | 36 | 31 | proven |
 | `set-flex-layout-modifiers` | 67 | 39 | to do |
 | `set-grid-layout-modifiers` | 106 | 31 | later |
