@@ -1,6 +1,7 @@
 ;; The page process of the program as it is (penpot-cli.worker), heard: what it is asked, every commit, its answer, and the time and the memory of each part.
 ;; It decides nothing and changes nothing: each function that is a part is called as it was. The program uses it with PENPOT_CLI_WORKER=<this file>.
 ;;   PENPOT_ORACLE_RECORD=<folder>   each process leaves a folder in it
+;;   PENPOT_ORACLE_ALONE=1           for an invented file that no server has: it has no libraries and no fonts of its own
 ;;   PENPOT_ORACLE_PROFILE=1         and a profile of the processor, that makes it slower
 (ns penpot-oracle-page.main
   (:require
@@ -50,6 +51,7 @@
   (let [ops! operations/run-ops! update! updating/run-update! n (volatile! -1) next! (fn [f] (fn [x] (reset! heard/step (vswap! n inc)) (f x)))]
     (set! operations/run-ops! (next! (inside "operations" ops!)))
     (set! updating/run-update! (next! (inside "update" update!))))
+  (when (.. js/process -env -PENPOT_ORACLE_ALONE) (set! server/rpc (fn [_ _] (p/resolved []))))
   (set! server/rpc (heard/keeping server/rpc "server" (fn [cmd {:keys [file-id id]}] (str cmd "-" (or file-id id)))))
   (set! server/asset (heard/keeping server/asset "assets" (fn [address _] address))))
 

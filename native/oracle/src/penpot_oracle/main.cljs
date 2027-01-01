@@ -11,6 +11,7 @@
    [penpot-oracle.heard :as heard]
    [penpot-oracle.small.all :as small]
    [penpot-oracle.sync :as sync]
+   [penpot-oracle.tokens-file :as tokens-file]
    [penpot-oracle.world :as w]))
 
 (defn- record! "The answer of Penpot to a case that is on the disk." [folder]
@@ -45,7 +46,7 @@
     (println (count (filter true? results)) "equal of" (count results))
     (and (seq results) (every? true? results))))
 
-(def ^:private usage "small <folder> [name] | record <folder> | compare <folder of cases> [folder of answers] | links <folder> | files <before> <expected> <actual> | heard <folder of a page process> | replay <folder of page processes> <before> <out>")
+(def ^:private usage "small <folder> [name] | record <folder> | compare <folder of cases> [folder of answers] | tokens-file <folder> | links <folder> | files <before> <expected> <actual> | heard <folder of a page process> | replay <folder of page processes> <before> <out>")
 
 (defn main []
   (let [[command a b c] (drop 2 (.-argv js/process))
@@ -53,6 +54,7 @@
                 "small" (write-small! a b)
                 "record" (record-all! a)
                 "compare" (compare-all! a (or b a))
+                "tokens-file" (tokens-file/write! a)
                 "links" (say-links! a)
                 "heard" (heard/report! a)
                 "replay" (heard/replay! a b c)

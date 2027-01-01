@@ -12,6 +12,7 @@ node build/program/oracle.js small build/cases              # writes the small i
 node build/program/oracle.js record <folder>                # the answer of Penpot to the cases of a folder, and how long it took
 node build/program/oracle.js compare <cases> [answers]      # `actual.transit` of each case against its `expected.transit`; 0 if all are equal
 node build/program/oracle.js files <before> <expected> <actual>   # whole files `*.transit` as the server gives them, after a job; 0 if all are equal
+node build/program/oracle.js tokens-file <folder>          # an invented file whose layers do not have the values of its tokens, with guides; for the page process
 node build/program/oracle.js links <folder>                # the other files that the layers of a case name
 node build/program/oracle.js heard <one page process>      # is the sync that the real page sent the same as the pure one over the same files?
 node build/program/oracle.js replay <page processes> <before> <out>   # the files that the page ended with
