@@ -1,0 +1,29 @@
+[package]
+name = "penpot-sync-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MPL-2.0"
+description = "What Penpot changes in a file when it takes the update of a library"
+publish = false
+
+[lib]
+name = "penpot_sync_engine"
+path = "src/lib.rs"
+
+[[bin]]
+name = "penpot-sync-engine"
+path = "src/main.rs"
+
+[dependencies]
+libm = "0.2.16"
+rayon = "1.12.0"
+rustc-hash = "2.1.5"
+ryu-js = "1.0.4"
+serde = "1"
+serde_json = { version = "1.0.158", features = ["float_roundtrip"] }
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
+codegen-units = 4
