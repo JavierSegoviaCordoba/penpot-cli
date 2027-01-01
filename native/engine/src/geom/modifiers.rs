@@ -2,9 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! `app.common.types.modifiers`: a list of moves and resizes, in order. The ones of the parent do not go to the layers inside.
+//! `app.common.types.modifiers`: a list of moves, resizes and turns, in order. The ones of the parent do not go to the layers inside.
 
-use super::number::{almost_zero, at_least};
+use super::number::{almost_zero, at_least, close, modulo};
 use super::transform::apply_transform;
 use crate::cljs::kw;
 use crate::model::tree::is_root;
@@ -23,6 +23,11 @@ pub struct Resize {
 enum Operation {
     Move(Point),
     Resize(Resize),
+    Turn {
+        center: Point,
+        /// In degrees.
+        angle: f64,
+    },
 }
 
 /// With its place among all of them.
@@ -67,6 +72,16 @@ impl Resize {
             .times(&Matrix::translation(origin.negate()));
         self.inverse.map_or(resized, |inverse| resized.times(&inverse))
     }
+}
+
+/// `transform-rotate!`. The sine and the cosine are the ones of V8, which are not the ones of every system.
+fn turned(center: Point, angle: f64) -> Matrix {
+    let radians = angle * std::f64::consts::PI / 180.0;
+    let (sine, cosine) = (libm::sin(radians), libm::cos(radians));
+    Matrix::UNIT
+        .times(&Matrix::translation(center))
+        .times(&Matrix::new(cosine, sine, -sine, cosine, 0.0, 0.0))
+        .times(&Matrix::translation(center.negate()))
 }
 
 /// `maybe-add-move` and `maybe-add-resize`: two of the same in a row are one, and nothing when it takes the other back.
@@ -121,6 +136,24 @@ impl Modifiers {
         self.last += 1;
         if resizes(checked(resize.by)?) {
             add_merging(&mut self.child, (self.last, Operation::Resize(resize)));
+        }
+        Ok(self)
+    }
+
+    /// `rotation`.
+    pub fn with_turn(mut self, center: Point, angle: f64) -> Result<Self> {
+        if !angle.is_finite() {
+            return Err(Refused::new("a layer would turn by something that is not a number"));
+        }
+        self.last += 1;
+        if !close(angle, 0.0) {
+            self.child.push((
+                self.last,
+                Operation::Turn {
+                    center: checked(center)?,
+                    angle,
+                },
+            ));
         }
         Ok(self)
     }
@@ -210,17 +243,25 @@ impl Modifiers {
             let next = match operation {
                 Operation::Move(by) => Matrix::translation(by),
                 Operation::Resize(resize) => resize.matrix(),
+                Operation::Turn { center, angle } => turned(center, angle),
             };
             next.times(&matrix)
         })
     }
 
-    /// `transform-shape`.
+    /// `transform-shape`, with the `:rotation` of `apply-modifier`.
     pub fn apply(&self, shape: &mut Shape) -> Result<()> {
         if self.is_empty() || is_root(shape) {
             return Ok(());
         }
-        apply_transform(shape, &self.matrix())
+        apply_transform(shape, &self.matrix())?;
+        for (_, operation) in &self.child {
+            if let Operation::Turn { angle, .. } = operation {
+                let now = shape.get(kw::ROTATION).as_number().unwrap_or(0.0);
+                shape.set(kw::ROTATION, modulo(now + angle, 360.0));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -265,6 +306,17 @@ mod tests {
         let grown = moved.with_resize(resize(2.0)).unwrap();
         assert!(!grown.only_moves());
         assert!(grown.with_resize(resize(0.5)).unwrap().only_moves());
+    }
+
+    #[test]
+    fn a_turn_goes_around_its_center_and_is_never_merged() {
+        let once = Modifiers::default().with_turn(Point::new(10.0, 10.0), 90.0).unwrap();
+        let back = once.clone().with_turn(Point::new(10.0, 10.0), -90.0).unwrap();
+        let moved = Point::new(20.0, 10.0).transform(&once.matrix());
+        assert!(moved.close(Point::new(10.0, 20.0)));
+        assert!(!once.only_moves() && once.reach_children());
+        assert!(!back.is_empty());
+        assert!(Modifiers::default().with_turn(Point::new(0.0, 0.0), 0.0).unwrap().is_empty());
     }
 
     #[test]
