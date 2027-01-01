@@ -8,6 +8,7 @@
 mod commit;
 mod components;
 mod following;
+mod giving;
 mod history;
 pub mod operation;
 mod session;

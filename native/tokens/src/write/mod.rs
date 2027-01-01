@@ -10,6 +10,7 @@ mod active;
 mod collect;
 mod colour;
 mod edit;
+mod give;
 mod layout;
 mod limits;
 mod page;
@@ -24,6 +25,7 @@ use penpot_sync_engine::model::Objects;
 use penpot_sync_engine::refused::Result;
 
 pub use active::Active;
+pub use give::Given;
 
 use action::Action;
 use collect::{Group, collect};
