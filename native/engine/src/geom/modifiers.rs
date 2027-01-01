@@ -4,7 +4,7 @@
 
 //! `app.common.types.modifiers`: a list of moves and resizes, in order. The ones of the parent do not go to the layers inside.
 
-use super::number::almost_zero;
+use super::number::{almost_zero, at_least};
 use super::transform::apply_transform;
 use crate::cljs::kw;
 use crate::model::tree::is_root;
@@ -181,7 +181,7 @@ impl Modifiers {
         let (Some(old), Some(new)) = (before.selrect(), after.selrect()) else {
             return Err(Refused::new("a layer has no size"));
         };
-        let by = Point::new(new.width / f64::max(0.01, old.width), new.height / f64::max(0.01, old.height));
+        let by = Point::new(new.width / at_least(0.01, old.width), new.height / at_least(0.01, old.height));
         Self::default()
             .with_resize(resize_of(before, by)?)?
             .with_move(first_corner(after)?.minus(first_corner(before)?))

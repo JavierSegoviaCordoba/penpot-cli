@@ -4,7 +4,7 @@
 
 //! `app.common.geom.shapes.points`: the four corners of a layer seen from its parent, that can be turned.
 
-use super::number::{almost_zero, max, min};
+use super::number::{almost_zero, at_least, max, min};
 use super::points::{points_with_area, transform_points};
 use super::{Modifiers, intersect};
 use crate::cljs::kw;
@@ -33,24 +33,33 @@ pub fn transform_bounds(bounds: &Bounds, modifiers: &Modifiers) -> Bounds {
 
 /// `width-points`.
 pub fn width(bounds: &Bounds) -> f64 {
-    f64::max(0.01, bounds[1].minus(bounds[0]).length())
+    at_least(0.01, bounds[1].minus(bounds[0]).length())
 }
 
 /// `height-points`.
 pub fn height(bounds: &Bounds) -> f64 {
-    f64::max(0.01, bounds[3].minus(bounds[0]).length())
+    at_least(0.01, bounds[3].minus(bounds[0]).length())
 }
 
 /// `axis-aligned?`.
-pub fn axis_aligned(bounds: &Bounds) -> bool {
+pub fn axis_aligned(bounds: &[Point]) -> bool {
+    if bounds.len() != 4 {
+        return false;
+    }
     let (across, down) = (bounds[1].minus(bounds[0]), bounds[3].minus(bounds[0]));
     almost_zero(across.y) && almost_zero(down.x) && across.x > 0.0 && down.y > 0.0
 }
 
-/// `parent-coords-bounds`: the smallest box around a layer with the sides of its parent.
-pub fn in_parent(child: &Bounds, parent: &Bounds) -> Bounds {
-    if axis_aligned(child) && axis_aligned(parent) {
-        return *child;
+/// `parent-coords-bounds`: the smallest box around the points of one layer, or of several, with the sides of their parent.
+pub fn in_parent(child: &[Point], parent: &Bounds) -> Bounds {
+    if child.is_empty() {
+        return *parent;
+    }
+    if let Ok(child) = Bounds::try_from(child)
+        && axis_aligned(&child)
+        && axis_aligned(parent)
+    {
+        return child;
     }
     let origin = parent[0];
     let (across, down) = (parent[1].minus(origin), parent[3].minus(origin));

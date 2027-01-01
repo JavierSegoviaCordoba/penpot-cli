@@ -114,7 +114,7 @@ known! {
     SHAPES_GROUP "shapes-group" TEXT_CONTENT_TEXT "text-content-text" TEXT_CONTENT_ATTRIBUTE "text-content-attribute"
     TEXT_CONTENT_STRUCTURE "text-content-structure"
 
-    FRAME "frame" GROUP "group" BOOL "bool" PATH "path" TEXT "text" FLEX "flex" GRID "grid" AUTO "auto" FIX "fix" FILL "fill"
+    FRAME "frame" GROUP "group" BOOL "bool" SVG_RAW "svg-raw" PATH "path" TEXT "text" FLEX "flex" GRID "grid" AUTO "auto" FIX "fix" FILL "fill"
     AUTO_WIDTH "auto-width" AUTO_HEIGHT "auto-height" LEFT "left" RIGHT "right" TOP "top" BOTTOM "bottom" LEFTRIGHT "leftright"
     TOPBOTTOM "topbottom" CENTER "center" SCALE "scale" SVG_VIEWBOX "svg-viewbox" ROW "row" COLUMN "column" ROW_SPAN "row-span"
     COLUMN_SPAN "column-span" POSITION "position" MANUAL "manual"

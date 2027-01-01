@@ -41,6 +41,11 @@ pub fn max(a: f64, b: f64) -> f64 {
     -min(-a, -b)
 }
 
+/// `max` of ClojureScript with a floor: what is not a number goes on, to be refused later.
+pub fn at_least(floor: f64, value: f64) -> f64 {
+    if value.is_nan() { value } else { f64::max(floor, value) }
+}
+
 /// `almost-zero?`.
 pub fn almost_zero(value: f64) -> bool {
     value.abs() < 1e-4

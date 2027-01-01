@@ -65,7 +65,8 @@ pub fn set_children_modifiers(
     children: &[Uuid],
     bounds: &impl Fn(&Shape) -> Result<Bounds>,
 ) -> Result<()> {
-    let holds_layers = [kw::FRAME, kw::GROUP, kw::BOOL].into_iter().any(|kind| is_kind(parent, kind));
+    let holds_layers = [kw::FRAME, kw::GROUP, kw::BOOL].into_iter().any(|kind| is_kind(parent, kind))
+        || (is_kind(parent, kw::SVG_RAW) && !parent.children().is_empty());
     let modifiers = tree.get(&parent.id()).filter(|modifiers| modifiers.reach_children()).cloned();
     let Some(modifiers) = modifiers.filter(|_| holds_layers && !is_root(parent)) else {
         return Ok(());

@@ -26,5 +26,5 @@ pub use moving::move_shape;
 pub use path::{content_close, move_content};
 pub use point::intersect;
 pub use points::points_center;
-pub use transform::{apply_transform, apply_transform_rotating};
+pub use transform::{apply_transform, apply_transform_rotating, selrect_of, transform_of};
 pub use tree::{Tree, add_modifiers, follow_tree, set_children_modifiers};

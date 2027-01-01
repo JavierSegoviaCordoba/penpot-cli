@@ -5,7 +5,7 @@
 //! `app.common.geom.shapes.constraints`: how a layer follows its parent when this one changes its size.
 
 use super::bounds::{Bounds, axis_aligned, height, in_parent, transform_bounds, width};
-use super::number::{almost_zero, close, max};
+use super::number::{almost_zero, at_least, close, max};
 use super::points::points_center;
 use super::transform::{selrect_of, transform_of};
 use super::{Modifiers, Resize, intersect};
@@ -67,7 +67,7 @@ pub fn child_modifiers(
     if across == scale && down == scale {
         return Ok(modifiers);
     }
-    let straight = [parent_bounds, child_bounds, parent_after].into_iter().all(axis_aligned);
+    let straight = [parent_bounds, child_bounds, parent_after].into_iter().all(|bounds| axis_aligned(bounds));
     let modifiers = if straight && across != scale && down != scale {
         Modifiers::default()
     } else {
@@ -112,7 +112,7 @@ fn normalize(
     parent_after: &Bounds,
 ) -> Result<Modifiers> {
     let (before, after) = (in_parent(child, parent), in_parent(child_after, parent_after));
-    let ratio = |scales: bool, side: fn(&Bounds) -> f64| if scales { 1.0 } else { side(&before) / f64::max(0.01, side(&after)) };
+    let ratio = |scales: bool, side: fn(&Bounds) -> f64| if scales { 1.0 } else { side(&before) / at_least(0.01, side(&after)) };
     let by = Point::new(ratio(scale_across, width), ratio(scale_down, height));
     modifiers.with_resize(resize_in(&after, by, after[0])?)
 }
