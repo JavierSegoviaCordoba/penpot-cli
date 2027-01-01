@@ -12,6 +12,7 @@
    [penpot-cli.context :refer [ctx]]
    [penpot-cli.copies :refer [token!]]
    [penpot-cli.kept :as kept]
+   [penpot-cli.laying-out :refer [keep-own-places!]]
    [penpot-cli.opened :refer [no beat! done names drain! data-now goto! file-id the-api whole-key id-of page-with layer the-page]]
    [penpot-cli.page :as page]
    [penpot-cli.page-server :as server]
@@ -64,8 +65,9 @@
         (no "the token " token " does not stay in the " (name attr) " of " (:name (layer id)) ": another operation takes it off")))))
 
 (defn run-ops! [ops]
-  (p/loop [acc {:asked {} :declared {}} i 1 l (seq ops) wanted {}]
-    (if-not l (p/do (keep-tokens! wanted) (drain!) acc)
+  (p/loop [acc {:asked {} :declared {} :before (data-now)} i 1 l (seq ops) wanted {}]
+    ;; the copies of the file have followed their components while these changed
+    (if-not l (p/do (keep-tokens! wanted) (keep-own-places! (:before acc) (:asked acc)) (page/settle!) (drain!) (dissoc acc :before))
             (p/let [_ (beat! (str "operation " i " of " (count ops) " (" (:op (first l)) ")"))
                     acc (p/catch (p/do (run-op! acc (first l))) (fn [e] (throw (ex-info (str "operation " i " (" (:op (first l)) "): " (or (ex-message e) e)) {} e))))] (p/recur acc (inc i) (next l) (still-asked wanted (first l)))))))
 

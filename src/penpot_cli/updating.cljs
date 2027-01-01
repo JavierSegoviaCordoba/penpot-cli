@@ -7,7 +7,7 @@
    [promesa.core :as p]
    [penpot-cli.carrying :refer [carry! carry-align!]]
    [penpot-cli.following :refer [follow! in-their-place! thin-new!]]
-   [penpot-cli.laying-out :refer [lay-out-again!]]
+   [penpot-cli.laying-out :refer [keep-own-places! lay-out-again!]]
    [penpot-cli.opened :refer [done take! data-now file-id]]
    [penpot-cli.page :as page]))
 
@@ -24,5 +24,5 @@
                             (p/let [now (when (and follow (pos? left)) (follow!))]
                               (if (empty? now) got
                                 (p/do (->> (page/end!) (p/fmap take!)) (lay-out-again! n true) (p/recur (if (= now got) 0 (dec left)) (merge got now))))))
-                    _     (thin-new! before) _ (->> (page/end!) (p/fmap take!))]
+                    _     (keep-own-places! before #{}) _ (thin-new! before) _ (->> (page/end!) (p/fmap take!))]
               {:asked (merge-with into {} asked lined followed more) :carried (count asked) :followed (count followed)})))))

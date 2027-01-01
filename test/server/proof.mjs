@@ -12,7 +12,9 @@ import { cutWrites } from './cut-writes.mjs';
 import { drawingLines } from './drawing-lines.mjs';
 import { duplicatePage } from './duplicate-page.mjs';
 import { keptOnSwitch } from './kept-on-switch.mjs';
+import { newFirstLayer } from './new-first-layer.mjs';
 import { oneSideMargin } from './one-side-margin.mjs';
+import { ownPlaces } from './own-places.mjs';
 import { placeCorners } from './place-corners.mjs';
 import { pluginData } from './plugin-data.mjs';
 import { oneSide, sizeAndTokens } from './size-and-tokens.mjs';
@@ -256,6 +258,10 @@ try {
   await sizeAndTokens();
 
   await oneSide();
+
+  await ownPlaces();
+
+  await newFirstLayer();
 
   await pluginData();
 

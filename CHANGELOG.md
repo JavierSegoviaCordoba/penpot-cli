@@ -60,6 +60,8 @@ Nothing here is a release yet: the repository has no tags.
   of its new component; it has the one of its place, when that is another one.
 - `set` with only a `width` also fixed a `height` that hugs what is inside, and took its token off, without saying it: what grew later came out of the board. It writes only the
   sides that it is asked for.
+- A drawing inside of a nested copy came out of its box when something above that copy changed its height in the library: it was moved twice. It goes with its box now, in the
+  files that use the library and in the library itself. Before, the write was refused with `comes out of`.
 - A write in a file whose texts have the token of a typography was refused with `no font` in some cases, although Penpot has that font.
 - `fixes --from` tries only the fixes of that extension, and not the ones of all the rules to say nothing of them.
 - `fixes` tries each proposal over the file as it is, and not over what another proposal of the same fault did: the second one could be said to be impossible, or look right, because of the first.

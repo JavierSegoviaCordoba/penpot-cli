@@ -14,6 +14,7 @@
    [promesa.core :as p]
    [penpot-cli.numbers :as numbers]
    [penpot-cli.opened :refer [done take! data-now goto! file-id all-files]]
+   [penpot-cli.own-places :as own-places]
    [penpot-cli.page :as page]
    [penpot-cli.seen :as seen]))
 
@@ -44,6 +45,15 @@
                  (fn [objects]
                    (let [follows (main-of page-id objects)]
                      (into {} (keep (fn [s] (when-let [to (seen/out-of-scale objects s follows)] [(:id s) to]))) (if ids (keep #(get objects %) ids) (vals objects)))))))
+
+(defn keep-own-places!
+  "The pieces that following a component moved in their frames are where they go. `before`: the data of the file before it. `asked`: the layers whose place somebody
+  chose since then."
+  [before asked]
+  (let [odd (fn [id was] (fn [objects] (own-places/moved was objects (main-of id objects) asked)))]
+    (p/loop [l (for [[id {:keys [objects]}] (:pages-index (data-now)) :let [was (get-in before [:pages-index id :objects])] :when (and was (not (identical? was objects)) (seq ((odd id was) objects)))] [id was])]
+      (when-let [[id was] (first l)]
+        (p/do (goto! id) (put-in-place! id (odd id was)) (p/recur (next l)))))))
 
 ;; An update lays out the page that is open with the renderer, and every other page of the file with the old engine of the browser, that knows less
 ;; of texts and of boxes that hug: its heights are not the ones that a person sees when that page is touched. So each one is opened and laid out again.
