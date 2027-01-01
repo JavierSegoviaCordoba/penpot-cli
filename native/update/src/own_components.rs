@@ -44,8 +44,13 @@ fn changed_main(before: &Objects, after: &Objects) -> Option<Uuid> {
 fn is_other(old: &Shape, new: &Shape) -> bool {
     let kind = new.kind();
     let keys = old.attributes().into_iter().chain(new.attributes()).map(|(key, _)| key);
-    keys.filter(|key| *key == kw::SHAPES || sync_group(kind, *key).is_some())
-        .any(|key| old.get(key) != new.get(key))
+    keys.filter(|key| {
+        matches!(
+            *key,
+            kw::SHAPES | kw::SHAPE_REF | kw::APPLIED_TOKENS | kw::COMPONENT_ID | kw::COMPONENT_FILE | kw::COMPONENT_ROOT
+        ) || sync_group(kind, *key).is_some()
+    })
+    .any(|key| old.get(key) != new.get(key))
 }
 
 fn main_of(objects: &Objects, id: Uuid) -> Option<Uuid> {
@@ -61,7 +66,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_change_inside_of_a_main_counts_and_one_outside_or_of_its_lines_does_not() {
+    fn a_change_inside_of_a_main_counts_and_one_outside_or_of_a_plugin_does_not() {
         let [main, inside, outside] = [1, 2, 3].map(Uuid::numbered);
         let layer = |id: Uuid, parent: Uuid| -> Shape {
             let attributes = [
@@ -83,7 +88,7 @@ mod tests {
         };
         assert_eq!(with(inside, kw::FILLS, 1.0.into()), Some(main));
         assert_eq!(with(outside, kw::FILLS, 1.0.into()), None);
-        assert_eq!(with(inside, kw::POSITION_DATA, 1.0.into()), None);
+        assert_eq!(with(inside, Keyword::new("plugin-data"), 1.0.into()), None);
         let mut after = before.clone();
         after.remove(inside);
         assert_eq!(changed_main(&before, &after), Some(main));
