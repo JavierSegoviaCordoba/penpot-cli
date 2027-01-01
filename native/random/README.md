@@ -1,0 +1,30 @@
+# The same invented things for Penpot and for the engine
+
+Calls the functions of Penpot in Node with random invented arguments, calls the ones of [`native/engine`](../engine) with the same arguments, and compares the
+answers: types, values and order of the keys. The [oracle](../oracle) compares whole syncs; this compares one function at a time, with many more odd values.
+
+It needs `npm install` and `npm run build` in the repository, that bring the source of Penpot, Java 21 and Rust.
+
+```sh
+node build.mjs                      # compiles the functions of Penpot into build/program
+node run.mjs assets                 # 1,000 rounds with each of the seeds 1 to 4
+node run.mjs assets 2500 5 6 7 8    # other rounds and seeds; a seed always gives the same things
+```
+
+It ends with an error if an answer is different, and shows the first one of each function.
+
+| Column | |
+|---|---|
+| equal | The same answer |
+| both fail | Penpot throws and the engine refuses |
+| refused | Penpot answers and the engine refuses, with the reasons below the table |
+| not seen | Penpot throws and the engine answers: a fault |
+| different | Another answer: a fault |
+
+## Another group
+
+- `src/penpot_random/<group>.cljs`: the functions by name, and `ask`, that gives `[name arguments]` of one round. It is added to `groups` in `main.cljs`.
+- `compare/src/<group>.rs`: the same names with the functions of the engine. It is added to `ask` in `main.rs`.
+
+Half of the questions lose the keys that begin with `zz-` after they are read: that leaves small maps of the type of the big ones, which
+ClojureScript walks and compares in another way.

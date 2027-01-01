@@ -1,0 +1,13 @@
+[package]
+name = "penpot-random-compare"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+description = "Compares the engine with the answers of Penpot to invented things"
+publish = false
+
+[workspace]
+
+[dependencies]
+penpot-sync-engine = { path = "../../engine" }
+rayon = "1.12.0"
