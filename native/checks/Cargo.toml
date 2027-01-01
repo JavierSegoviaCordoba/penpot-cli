@@ -1,0 +1,22 @@
+[package]
+name = "penpot-checks"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MPL-2.0"
+description = "What an update of a library may not do to a Penpot file, and what it has to keep of it"
+publish = false
+
+[lib]
+name = "penpot_checks"
+path = "src/lib.rs"
+
+[dependencies]
+penpot-sync-engine = { path = "../engine" }
+regex = "1.13.2"
+rustc-hash = "2.1.5"
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
+codegen-units = 4
