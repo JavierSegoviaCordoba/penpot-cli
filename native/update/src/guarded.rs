@@ -4,15 +4,13 @@
 
 //! Stops an update that would do something that nobody asked for, as the program does before it sends anything.
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use penpot_checks::design::Design;
-use penpot_checks::guard::{Allow, Asked, Reading, Write, refusal};
+use penpot_checks::guard::{Allow, Asked, Reading, Write, problems};
 use penpot_sync_engine::model::{File, Files};
 
 use crate::open::Open;
-
-/// How many things the message has.
-const SAID: usize = 5;
+use crate::stopped::{Kind, Stopped};
 
 /// `library_before`: the library before its own changes, when it had any, to know which sizes come from them.
 pub fn guarded(open: &Open, before: &Files, library_before: Option<&File>, allow: &Allow) -> Result<()> {
@@ -21,16 +19,17 @@ pub fn guarded(open: &Open, before: &Files, library_before: Option<&File>, allow
     let mut sizes = Reading::new(&now);
     library_before.into_iter().for_each(|library| sizes.add(library));
     sizes.add(&before[&open.id]);
-    let write = Write {
+    let found = problems(&Write {
         before: &Design::new(before, open.id)?,
         after: &open.design()?,
         asked: &Asked::default(),
         sizes_before: &sizes.end(),
-    };
-    if let Some(refusal) = refusal(&write, allow) {
-        let first = refusal.problems.iter().take(SAID);
-        let first: Vec<String> = first.map(|problem| format!("{problem:?}")).collect();
-        bail!("{}:\n{}", refusal.why, first.join("\n"));
+    });
+    let problems: Vec<_> = found.into_iter().filter(|problem| !allow.allows(problem)).collect();
+    if problems.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    let why = format!("it would do {} things that nobody asked for", problems.len());
+    let kind = Kind::Guard;
+    Err(Stopped { kind, why, problems }.into())
 }

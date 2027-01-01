@@ -17,8 +17,8 @@ use crate::text_sizes::to_measure;
 /// What has to be laid out after a sync.
 pub struct Synced {
     /// A page and a board of it.
-    boards: Vec<(Uuid, Uuid)>,
-    texts: Vec<Uuid>,
+    pub boards: Vec<(Uuid, Uuid)>,
+    pub texts: Vec<Uuid>,
 }
 
 impl Open<'_> {
@@ -50,6 +50,7 @@ impl Open<'_> {
         let is_text = |id: &Uuid| objects.get(*id).is_some_and(|layer| layer.kind() == Some(kw::TEXT));
         self.texts.extend(layers.filter(is_text));
         self.stage.load(objects)?;
+        self.bring_fonts()?;
         Ok(Synced { boards, texts })
     }
 

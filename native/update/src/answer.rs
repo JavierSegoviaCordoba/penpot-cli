@@ -1,0 +1,57 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! What the program says to the one that started it: what was done with each file, also with the ones that were refused, in transit.
+
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use penpot_sync_engine::cljs::Keyword;
+use penpot_sync_engine::value::Value;
+
+use crate::clock::Clock;
+use crate::disk;
+use crate::shared::Done;
+use crate::stopped::{Kind, Stopped};
+
+fn entry(name: &str, value: impl Into<Value>) -> (Keyword, Value) {
+    (Keyword::new(name), value.into())
+}
+
+/// `[name milliseconds]` of each part.
+fn parts(clock: &Clock) -> Value {
+    let one = |(part, took): &(&'static str, std::time::Duration)| Value::vector(vec![(*part).into(), (took.as_secs_f64() * 1000.0).into()]);
+    Value::vector(clock.parts.iter().map(one).collect())
+}
+
+/// `file`: as the job says it.
+pub fn of_file(file: &Path, done: &Result<Done>) -> Value {
+    let mut entries = vec![entry("file", file.to_string_lossy().as_ref())];
+    match done {
+        Ok(done) => {
+            entries.push(entry("parts", parts(&done.clock)));
+            entries.push(entry("given-back", done.given_back as f64));
+            entries.extend(done.report.as_ref().map(|report| entry("report", report.to_value())));
+        }
+        Err(error) => {
+            let stopped = error.chain().find_map(|cause| cause.downcast_ref::<Stopped>());
+            let problems = stopped.map_or(&[][..], |stopped| &stopped.problems);
+            let problems = problems.iter().map(|problem| problem.to_value()).collect();
+            entries.push(entry("refused", format!("{error:#}").as_str()));
+            entries.push(entry("kind", Keyword::new(Kind::of(error).name())));
+            entries.push(entry("problems", Value::vector(problems)));
+        }
+    }
+    Value::map(entries)
+}
+
+/// `peak`: in bytes.
+pub fn write(path: &Path, shared: &Clock, files: Vec<Value>, peak: usize) -> Result<()> {
+    let answer = Value::map([
+        entry("parts", parts(shared)),
+        entry("peak-mb", (peak / 1_000_000) as f64),
+        entry("files", Value::vector(files)),
+    ]);
+    disk::write(&answer, path).context("writing the answer")
+}

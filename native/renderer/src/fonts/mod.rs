@@ -12,6 +12,22 @@ pub use catalog::{Catalog, CustomFont};
 pub use family::Source;
 
 /// The letters of a font that the renderer is given at once: a file.
+/// A font that is not in the list of Google nor in the team.
+#[derive(Debug)]
+pub struct UnknownFont(pub Box<str>);
+
+impl std::fmt::Display for UnknownFont {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "the font \"{}\" is not known: it is not of Google, or it is one that a team uploaded",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for UnknownFont {}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Face {
     /// As in the text: `gfont-work-sans`, `custom-<id>` or `sourcesanspro`.

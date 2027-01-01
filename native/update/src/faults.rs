@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use penpot_checks::marks::Rules;
 use penpot_checks::verify::{Declared, Look, Paint, Report, Tokens, faults};
 use penpot_sync_engine::cljs::{Keyword, Uuid};
@@ -18,6 +18,7 @@ use penpot_tokens::resolve::{Outcome, resolve};
 use serde::Deserialize;
 
 use crate::open::Open;
+use crate::stopped::Stopped;
 
 /// What a design says of itself, in a file of its own: its rules, and the attributes that somebody gave to some layers on purpose.
 #[derive(Default, Deserialize)]
@@ -71,7 +72,7 @@ fn values_of_tokens(files: &Files, file: Uuid) -> Result<Value> {
                 all.insert(name.as_str().into(), token);
             }
             Outcome::Errors(_) => {}
-            Outcome::Refused(why) => bail!("the token \"{name}\": {why}"),
+            Outcome::Refused(why) => return Err(Stopped::unsupported(format!("the token \"{name}\": {why}"))),
         }
     }
     Ok(Value::Map(all.into()))

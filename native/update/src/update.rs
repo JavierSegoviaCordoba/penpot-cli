@@ -4,7 +4,7 @@
 
 //! Everything that an update does, in its order: `run-update!` of `penpot-cli.updating`.
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use penpot_checks::design::Design;
 use penpot_checks::keep::aligned::Alignments;
 use penpot_checks::keep::lines::lines;
@@ -14,6 +14,7 @@ use penpot_tokens::fonts::Fonts;
 
 use crate::clock::Clock;
 use crate::open::Open;
+use crate::stopped::Stopped;
 
 /// What has just ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,11 +101,9 @@ fn keep_alignments(open: &Open, before: &Design) -> Result<()> {
     let all = Alignments::of(before);
     for page in &open.pages {
         let lost = before.page(open.id, page.id).map(|old| all.lost(old, &page.objects)).unwrap_or_default();
-        ensure!(
-            lost.is_empty(),
-            "{} texts lose the alignment that they had, which is not mended here",
-            lost.len()
-        );
+        if !lost.is_empty() {
+            return Err(Stopped::unsupported(format!("{} texts lose the alignment that they had", lost.len())));
+        }
     }
     Ok(())
 }

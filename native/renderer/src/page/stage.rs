@@ -15,7 +15,7 @@ use penpot_sync_engine::value::{Matrix, Shape, ordered};
 use super::bytes::{Bytes, read_f32, read_id, word_numbers};
 use super::order::in_tree_order;
 use super::{batch, grid, path, text};
-use crate::fonts::{Catalog, Face, Source};
+use crate::fonts::{Catalog, Face, Source, UnknownFont};
 use crate::module::Code;
 use crate::renderer::Renderer;
 
@@ -70,10 +70,7 @@ impl<'a> Stage<'a> {
             if self.fonts.contains(&face) {
                 continue;
             }
-            let source = self
-                .catalog
-                .source(&face)
-                .with_context(|| format!("there is no file for the font {face:?}"))?;
+            let source = self.catalog.source(&face).ok_or_else(|| UnknownFont(face.font.clone()))?;
             self.renderer.give(&read(&face, source)?)?;
             let [a, b, c, d] = word_numbers(self.catalog.number(&face.font));
             let flags = [

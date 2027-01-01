@@ -4,6 +4,8 @@
 
 //! A file with one of its pages open in the renderer, as in the program of Penpot.
 
+use std::path::Path;
+
 use anyhow::{Context, Result};
 use penpot_checks::design::Design;
 use penpot_renderer::page::{First, Stage};
@@ -12,6 +14,7 @@ use penpot_sync_engine::model::{Container, ContainerId, File, Files, Objects};
 use penpot_sync_engine::value::Value;
 use rustc_hash::FxHashSet;
 
+use crate::fonts::read_font;
 use crate::layers::Layers;
 
 pub struct Leaf {
@@ -34,6 +37,7 @@ pub struct Open<'a> {
     pub texts: FxHashSet<Uuid>,
     /// What goes first in each round when the page is laid out again.
     pub first: Vec<First>,
+    fonts: &'a Path,
 }
 
 fn leaves(file: &File) -> Result<Vec<Leaf>> {
@@ -51,11 +55,11 @@ fn leaves(file: &File) -> Result<Vec<Leaf>> {
 }
 
 impl<'a> Open<'a> {
-    /// The fonts of the file are already in `stage`.
-    pub fn new(files: Files, id: Uuid, stage: Stage<'a>) -> Result<Self> {
+    /// `fonts`: the folder with their files.
+    pub fn new(files: Files, id: Uuid, stage: Stage<'a>, fonts: &'a Path) -> Result<Self> {
         let pages = leaves(files.get(&id).context("the file is not there")?)?;
         anyhow::ensure!(!pages.is_empty(), "the file has no pages");
-        Ok(Self {
+        let mut open = Self {
             files,
             id,
             pages,
@@ -63,7 +67,16 @@ impl<'a> Open<'a> {
             page: 0,
             texts: FxHashSet::default(),
             first: Vec::new(),
-        })
+            fonts,
+        };
+        open.bring_fonts()?;
+        Ok(open)
+    }
+
+    /// The ones that the texts have now and the renderer does not. Without one of them it would measure with another.
+    pub fn bring_fonts(&mut self) -> Result<()> {
+        let pages: Vec<&Objects> = self.pages.iter().map(|page| &page.objects).collect();
+        self.stage.add_fonts(&pages, |_, source| read_font(self.fonts, source))
     }
 
     pub fn file(&self) -> &File {

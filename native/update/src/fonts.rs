@@ -12,6 +12,8 @@ use penpot_renderer::fonts::Source;
 use penpot_tokens::fonts::{Font, Fonts, Variant};
 use serde::Deserialize;
 
+use crate::stopped::{Kind, Stopped};
+
 const GOOGLE: &str = "https://fonts.gstatic.com/s/";
 
 pub fn read_font(folder: &Path, source: &Source) -> Result<Vec<u8>> {
@@ -22,7 +24,7 @@ pub fn read_font(folder: &Path, source: &Source) -> Result<Vec<u8>> {
         .flatten()
         .map(|file| file.path())
         .find(|path| path.file_name().is_some_and(|name| name.to_string_lossy().ends_with(&end)));
-    let path = found.with_context(|| format!("there is no file for the font {address}"))?;
+    let path = found.ok_or_else(|| Stopped::error(Kind::Missing, format!("there is no file for the font {address}")))?;
     Ok(read(path)?)
 }
 

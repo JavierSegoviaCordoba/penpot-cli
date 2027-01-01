@@ -4,16 +4,18 @@
 
 //! The whole update of a library in a Penpot file, as the page of Penpot and the program in ClojureScript do it, without any of them.
 
+pub mod answer;
 pub mod clock;
 pub mod disk;
 mod drawings;
 pub mod faults;
 pub mod fonts;
-mod frames;
+pub mod frames;
 mod guarded;
 pub mod job;
-mod layers;
+pub mod layers;
 mod near;
+mod needs;
 pub mod open;
 mod opening;
 mod own_places;
@@ -22,10 +24,11 @@ mod positions;
 mod relayout;
 pub mod shared;
 mod still;
-mod swapped;
-mod sync;
-mod text_sizes;
-mod tokens;
+pub mod stopped;
+pub mod swapped;
+pub mod sync;
+pub mod text_sizes;
+pub mod tokens;
 pub mod update;
 
 pub use guarded::guarded;

@@ -12,6 +12,7 @@ use penpot_checks::verify::Report;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
+use penpot_sync_engine::cljs::use_random_ids;
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::value::Pool;
 use penpot_tokens::fonts::Fonts;
@@ -19,8 +20,9 @@ use penpot_tokens::fonts::Fonts;
 use crate::clock::Clock;
 use crate::disk::{read, write};
 use crate::faults::Verify;
-use crate::fonts::{known_fonts, read_font};
+use crate::fonts::known_fonts;
 use crate::job::{Job, Wanted};
+use crate::needs::check;
 use crate::{Alone, Open, guarded, update};
 
 pub struct Shared {
@@ -43,6 +45,7 @@ pub struct Done {
 
 impl Shared {
     pub fn new(job: Job, clock: &mut Clock) -> Result<Self> {
+        use_random_ids();
         let (library, library_before) = clock.time("reading the library", || {
             let mut pool = Pool::default();
             let before = job.library_before.as_deref();
@@ -84,13 +87,10 @@ impl Shared {
         let (id, library) = (file.id, self.library.id);
         let files: Files = [(library, self.library.clone()), (id, Arc::new(file))].into_iter().collect();
 
-        let stage = clock.time("starting the renderer", || {
-            let mut stage = Stage::new(&self.code, &self.catalog)?;
-            let pages: Vec<_> = files[&id].containers().map(|page| &page.objects).collect();
-            stage.add_fonts(&pages, |_, source| read_font(&self.job.fonts, source))?;
-            anyhow::Ok(stage)
+        check(&files[&id], &files)?;
+        let mut open = clock.time("starting the renderer", || {
+            Open::new(files.clone(), id, Stage::new(&self.code, &self.catalog)?, &self.job.fonts)
         })?;
-        let mut open = Open::new(files.clone(), id, stage)?;
         update(&mut open, &files, library, &self.known, &mut clock, &mut Alone)?;
         clock.time("guard", || guarded(&open, &files, self.library_before.as_ref(), &self.allow))?;
         let verify = self.verify.as_ref();

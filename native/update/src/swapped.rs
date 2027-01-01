@@ -4,7 +4,7 @@
 
 //! The pieces that somebody swapped, and that the sync took out of their place, have again what the layer of that place says.
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use penpot_checks::design::Design;
 use penpot_checks::keep::out_of_place::{OutOfPlace, out_of_place};
 use penpot_renderer::page::{Stage, lay_out_boards};
@@ -15,6 +15,7 @@ use penpot_sync_engine::value::{Shape, ordered};
 use crate::frames::modify;
 use crate::layers::Layers;
 use crate::open::Open;
+use crate::stopped::Stopped;
 
 /// A map with no more than these is walked as it was written.
 const SMALL_MAP: usize = 8;
@@ -64,16 +65,17 @@ impl Open<'_> {
 }
 
 /// `update-dimensions`, a side after the other.
-fn resize(stage: &mut Stage, layers: &mut Layers, piece: &OutOfPlace) -> Result<()> {
+pub fn resize(stage: &mut Stage, layers: &mut Layers, piece: &OutOfPlace) -> Result<()> {
     for (side, length) in piece.size.iter() {
         let (Some(layer), Some(length)) = (layers.objects.get(piece.layer), length.as_number()) else {
             continue;
         };
-        ensure!(
-            layer.kind() != Some(kw::TEXT),
-            "the swapped piece {} is a text and gets another size, which is not done here",
-            piece.layer
-        );
+        if layer.kind() == Some(kw::TEXT) {
+            return Err(Stopped::unsupported(format!(
+                "the swapped piece {} is a text and gets another size",
+                piece.layer
+            )));
+        }
         let (width, height) = sides(layer, side.as_keyword() == Some(kw::WIDTH), length.max(LEAST));
         let modifiers = Modifiers::change_size(layer, width, height)?;
         modify(stage, layers, &[(piece.layer, modifiers)])?;

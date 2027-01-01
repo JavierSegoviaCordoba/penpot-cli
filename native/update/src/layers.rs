@@ -38,7 +38,7 @@ impl Layers<'_> {
     }
 
     /// Each layer with its transform, and then the groups of all of them.
-    fn move_each(&mut self, moved: impl IntoIterator<Item = (Uuid, Matrix)>, ids: &[Uuid]) -> Result<()> {
+    pub fn move_each(&mut self, moved: impl IntoIterator<Item = (Uuid, Matrix)>, ids: &[Uuid]) -> Result<()> {
         for (id, matrix) in moved {
             let Some(layer) = self.objects.get(id) else {
                 continue;

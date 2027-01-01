@@ -5,7 +5,7 @@
 //! Writes the values of the tokens in all the pages, and lays out the open one after it: `propagate-workspace-tokens` of
 //! `app.main.data.workspace.tokens.propagation`.
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use penpot_renderer::page::{lay_out_boards, resize_texts};
 use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::model::Objects;
@@ -13,12 +13,13 @@ use penpot_tokens::fonts::Fonts;
 use penpot_tokens::write::{Active, write};
 
 use crate::open::Open;
+use crate::stopped::Stopped;
 
 /// What the page lays out after the tokens, in the open page only, whatever the page that it comes from.
 #[derive(Default)]
 pub struct Asked {
-    boards: Vec<Uuid>,
-    texts: Vec<Uuid>,
+    pub boards: Vec<Uuid>,
+    pub texts: Vec<Uuid>,
 }
 
 impl Open<'_> {
@@ -35,10 +36,9 @@ impl Open<'_> {
         for place in std::iter::once(self.page).chain(others) {
             let page = &mut self.pages[place];
             let written = write(&active, page.id, &current, &mut page.objects)?;
-            ensure!(
-                written.background.is_none(),
-                "a token gives its colour to a page, which is not written here"
-            );
+            if written.background.is_some() {
+                return Err(Stopped::unsupported("a token gives its colour to a page"));
+            }
             page.changed |= !written.changed.is_empty();
             if place == self.page {
                 let is_text = |id: &Uuid| {
@@ -52,6 +52,7 @@ impl Open<'_> {
             asked.boards.extend(written.boards);
             asked.texts.extend(written.texts);
         }
+        self.bring_fonts()?;
         self.stage.update(&self.pages[self.page].objects)?;
         Ok(asked)
     }

@@ -26,7 +26,7 @@ use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::transit::read_from;
 use penpot_sync_engine::value::{Pool, Value};
 use penpot_update::clock::Clock;
-use penpot_update::fonts::{known_fonts, read_font};
+use penpot_update::fonts::known_fonts;
 use penpot_update::{Open, update};
 
 fn read(path: &Path, pool: &mut Pool) -> Result<Value> {
@@ -51,11 +51,8 @@ fn main() -> Result<()> {
     let catalog = Catalog::read(&std::fs::read_to_string(renderer.join("google-fonts.json"))?, &[])?;
     let code = Code::open(renderer, &renderer.join("compiled"))?;
     let known = known_fonts(&std::fs::read_to_string(renderer.join("google-fonts.json"))?)?;
-    let mut stage = Stage::new(&code, &catalog)?;
-    let pages: Vec<_> = files[&id].containers().map(|page| &page.objects).collect();
-    stage.add_fonts(&pages, |_, source| read_font(&run.join("assets"), source))?;
-
-    let mut open = Open::new(files.clone(), id, stage)?;
+    let fonts = run.join("assets");
+    let mut open = Open::new(files.clone(), id, Stage::new(&code, &catalog)?, &fonts)?;
     let mut clock = Clock::default();
     update(&mut open, &files, library_id, &known, &mut clock, &mut theirs)?;
     reports::compare(&open, run)
