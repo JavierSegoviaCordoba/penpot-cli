@@ -166,43 +166,43 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `process-shape-colors` | 1100 | 54 | to do |
-| `get-all-colors` | 1160 | 15 | to do |
-| `uses-library-colors?` | 1183 | 8 | to do |
-| `set-fill-color` | 1009 | 11 | to do |
-| `detach-fill-color` | 1028 | 5 | to do |
-| `set-stroke-color` | 1033 | 11 | to do |
-| `detach-stroke-color` | 1052 | 4 | to do |
-| `set-shadow-color` | 1056 | 10 | to do |
-| `detach-shadow-color` | 1074 | 4 | to do |
-| `set-grid-color` | 1078 | 10 | to do |
-| `detach-grid-color` | 1096 | 4 | to do |
+| `process-shape-colors` | 1100 | 54 | proven |
+| `get-all-colors` | 1160 | 15 | proven |
+| `uses-library-colors?` | 1183 | 8 | proven |
+| `set-fill-color` | 1009 | 11 | proven |
+| `detach-fill-color` | 1028 | 5 | proven |
+| `set-stroke-color` | 1033 | 11 | proven |
+| `detach-stroke-color` | 1052 | 4 | proven |
+| `set-shadow-color` | 1056 | 10 | proven |
+| `detach-shadow-color` | 1074 | 4 | proven |
+| `set-grid-color` | 1078 | 10 | proven |
+| `detach-grid-color` | 1096 | 4 | proven |
 
 ### `types/library.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `sync-colors` | 69 | 20 | to do |
+| `sync-colors` | 69 | 20 | proven |
 
 ### `types/typography.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `uses-library-typographies?` | 63 | 12 | to do |
+| `uses-library-typographies?` | 63 | 12 | proven |
 
 ### `types/color.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `stroke->color` | 371 | 10 | to do |
-| `shadow->color` | 381 | 5 | to do |
-| `grid->color` | 386 | 14 | to do |
+| `stroke->color` | 371 | 10 | proven |
+| `shadow->color` | 381 | 5 | proven |
+| `grid->color` | 386 | 14 | proven |
 
 ### `types/fills.cljc`
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `fill->color` | 156 | 10 | to do |
+| `fill->color` | 156 | 10 | proven |
 
 ### `types/fills/impl.cljc`
 
@@ -233,15 +233,15 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 
 | Function | Line | Lines | State |
 |---|---:|---:|---|
-| `node-seq` | 188 | 7 | to do |
-| `transform-nodes` | 226 | 11 | to do |
-| `compare-text-attr` | 248 | 33 | to do |
-| `compare-text-content` | 281 | 57 | to do |
-| `equal-attrs?` | 338 | 14 | to do |
-| `get-first-paragraph-text-attrs` | 352 | 8 | to do |
-| `get-diff-type` | 360 | 12 | to do |
-| `copy-text-keys` | 422 | 16 | to do |
-| `copy-attrs-keys` | 438 | 11 | to do |
+| `node-seq` | 188 | 7 | proven |
+| `transform-nodes` | 226 | 11 | proven |
+| `compare-text-attr` | 248 | 33 | proven |
+| `compare-text-content` | 281 | 57 | proven |
+| `equal-attrs?` | 338 | 14 | proven |
+| `get-first-paragraph-text-attrs` | 352 | 8 | proven |
+| `get-diff-type` | 360 | 12 | proven |
+| `copy-text-keys` | 422 | 16 | proven |
+| `copy-attrs-keys` | 438 | 11 | proven |
 
 ### `types/modifiers.cljc`
 
