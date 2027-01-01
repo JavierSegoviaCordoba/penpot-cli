@@ -12,7 +12,6 @@ use penpot_checks::verify::Report;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
-use penpot_sync_engine::cljs::use_random_ids;
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::value::Pool;
 use penpot_tokens::fonts::Fonts;
@@ -45,7 +44,6 @@ pub struct Done {
 
 impl Shared {
     pub fn new(job: Job, clock: &mut Clock) -> Result<Self> {
-        use_random_ids();
         let (library, library_before) = clock.time("reading the library", || {
             let mut pool = Pool::default();
             let before = job.library_before.as_deref();

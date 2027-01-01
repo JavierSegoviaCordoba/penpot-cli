@@ -9,10 +9,12 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use penpot_sync_engine::case::{read_case, write_answer};
+use penpot_sync_engine::cljs::use_numbered_ids;
 use penpot_sync_engine::refused::{Refused, Result};
 use penpot_sync_engine::sync::{outcome, sync};
 
 fn main() -> ExitCode {
+    use_numbered_ids();
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let [cases, answers] = paths.as_slice() else {
         eprintln!("say the folder of the cases and the one for the answers");

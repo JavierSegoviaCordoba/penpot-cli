@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use penpot_sync_engine::case::read_case;
-use penpot_sync_engine::cljs::{Uuid, kw};
+use penpot_sync_engine::cljs::{Uuid, kw, use_numbered_ids};
 use penpot_sync_engine::model::{Container, File};
 use penpot_sync_engine::sync::{Assets, Task, sync};
 use penpot_sync_engine::value::Value;
@@ -27,6 +27,7 @@ fn again(file: &File) -> Result<File, Box<dyn Error>> {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    use_numbered_ids();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let mut case = read_case(Path::new(arguments.first().ok_or("say the folder of a case")?))?;
     let check = arguments.iter().any(|argument| argument == "check");
