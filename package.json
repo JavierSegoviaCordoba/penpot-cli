@@ -43,6 +43,7 @@
     "undici": "8.14.1"
   },
   "devDependencies": {
+    "binaryen": "134.0.0",
     "shadow-cljs": "3.7.1"
   }
 }

@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { prepare } from './native-renderer.mjs';
 import { penpot } from './penpot/pins.mjs';
 import { bring, vendor } from './vendor.mjs';
 
@@ -17,6 +18,7 @@ export function mendImports(file) {
 
 if (path.resolve(process.argv[1]) === import.meta.filename) {
   await bring();
+  prepare();
   shadow('release', 'program', 'page');
   for (const name of ['program.js', 'page.js']) mendImports(path.join(root, 'build', 'program', name));
   fs.cpSync(path.join(vendor, 'renderer'), path.join(root, 'build', 'program', 'renderer'), { recursive: true });
