@@ -10,9 +10,18 @@ use crate::geom::{update_group, update_mask};
 use crate::model::Objects;
 use crate::model::tree::{is_kind, parent_ids};
 use crate::refused::{Refused, Result};
+use crate::value::Shape;
 
-/// Each group before the ones that it is in.
 pub fn measure(objects: &mut Objects, shapes: &[Uuid]) -> Result<()> {
+    for id in groups_of(objects, shapes) {
+        let measured = objects.get(id).map(|group| measured(objects, group)).transpose()?.flatten();
+        measured.into_iter().for_each(|group| objects.set(id, group));
+    }
+    Ok(())
+}
+
+/// The groups among some layers and what is above them, each one before the ones that it is in.
+pub fn groups_of(objects: &Objects, shapes: &[Uuid]) -> Vec<Uuid> {
     let mut groups: Vec<(Uuid, usize)> = Vec::new();
     for id in shapes {
         for id in std::iter::once(*id).chain(parent_ids(objects, *id)) {
@@ -23,17 +32,16 @@ pub fn measure(objects: &mut Objects, shapes: &[Uuid]) -> Result<()> {
         }
     }
     groups.sort_by_key(|(_, depth)| std::cmp::Reverse(*depth));
-    groups.into_iter().try_for_each(|(id, _)| measure_one(objects, id))
+    groups.into_iter().map(|(id, _)| id).collect()
 }
 
-/// `update-group`.
-fn measure_one(objects: &mut Objects, id: Uuid) -> Result<()> {
-    let Some(group) = objects.get(id) else { return Ok(()) };
+/// `update-group`. Nil when it has nothing inside.
+pub fn measured(objects: &Objects, group: &Shape) -> Result<Option<Shape>> {
     if group.children().is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let children: Vec<_> = group.children().iter().filter_map(|child| objects.get(*child).cloned()).collect();
-    let mut measured = group.as_ref().clone();
+    let mut measured = group.clone();
     if is_kind(group, kw::BOOL) {
         boolean::draw(&mut measured, &children)?;
     } else if group.has(kw::MASKED_GROUP) {
@@ -43,6 +51,5 @@ fn measure_one(objects: &mut Objects, id: Uuid) -> Result<()> {
     } else {
         update_group(&mut measured, &children)?;
     }
-    objects.set(id, measured);
-    Ok(())
+    Ok(Some(measured))
 }

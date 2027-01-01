@@ -15,6 +15,7 @@ mod line_start;
 mod lines;
 mod points;
 mod reflow;
+mod relayout;
 mod settle;
 mod share;
 mod spacing;
@@ -29,6 +30,7 @@ use auto::{find_auto, merge, size_auto};
 use board::lay_out_all;
 use bounds_map::BoundsMap;
 use reflow::resolve_tree;
+pub use relayout::{follow, reflow};
 
 /// `objects` has only the piece and what is inside of it. `tree` comes with the constraints already in it.
 pub fn lay_out(tree: &mut Tree, objects: &Objects, piece: Uuid) -> Result<()> {

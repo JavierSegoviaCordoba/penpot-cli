@@ -8,9 +8,11 @@ mod attribute;
 mod boolean;
 mod groups;
 mod moving;
+mod parents;
 mod places;
 
 pub use attribute::close;
+pub use parents::resize_parents;
 
 use crate::model::{Action, Objects, Operation};
 use crate::refused::Result;
