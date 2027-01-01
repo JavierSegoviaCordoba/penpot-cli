@@ -10,7 +10,9 @@ use penpot_sync_engine::cljs::Uuid;
 use penpot_sync_engine::flex::reflow;
 
 use crate::commit::By;
+use crate::history::Group;
 use crate::session::{Boards, Session, Texts};
+use crate::text_size::same_sizes;
 use crate::watch::{Turn, Watch};
 
 impl<W: Watch> Session<'_, W> {
@@ -22,6 +24,7 @@ impl<W: Watch> Session<'_, W> {
                 (Turn::Boards, !self.boards.is_empty()),
                 (Turn::Texts, self.texts.is_some() || !self.rewritten.is_empty()),
                 (Turn::Components, !self.heard.is_empty()),
+                (Turn::Fonts, !self.fonts_later.is_empty()),
             ];
             let waiting: Vec<Turn> = waiting.into_iter().filter(|(_, waits)| *waits).map(|(turn, _)| turn).collect();
             if waiting.is_empty() {
@@ -30,6 +33,7 @@ impl<W: Watch> Session<'_, W> {
             match self.watch.turn(&waiting) {
                 Turn::Boards => self.lay_out()?,
                 Turn::Texts => self.measure()?,
+                Turn::Fonts => self.take_fonts()?,
                 Turn::Components => self.follow_components()?,
             }
         }
@@ -89,13 +93,30 @@ impl<W: Watch> Session<'_, W> {
         }
         let Texts { ids, group, alone } = texts;
         let group = group.unwrap_or_else(|| self.history.new_group());
+        self.resize(By::Texts, group, &ids, alone)
+    }
+
+    /// `apply-wasm-modifiers` with the sizes that some texts need. The components do not follow it when it is `alone`, nor when no text has another size.
+    pub(crate) fn resize(&mut self, by: By, group: Group, ids: &[Uuid], alone: bool) -> Result<()> {
+        let same = same_sizes(&mut self.open.stage, &self.open.pages[self.open.page].objects, ids)?;
         let heard = self.heard.len();
-        self.commit(By::Texts, group, |session| {
+        self.commit(by, group, |session| {
             let (stage, mut layers) = session.open.split(session.open.page);
-            resize_texts(stage, &mut layers, &ids)
+            resize_texts(stage, &mut layers, ids)
         })?;
-        if alone {
+        if alone || same {
             self.heard.truncate(heard);
+        }
+        Ok(())
+    }
+
+    /// `await-font-faces`
+    fn take_fonts(&mut self) -> Result<()> {
+        self.open.bring_fonts()?;
+        self.open.stage.load(&self.open.pages[self.open.page].objects)?;
+        for id in std::mem::take(&mut self.fonts_later) {
+            let group = self.history.stacked();
+            self.resize(By::Font, group, &[id], false)?;
         }
         Ok(())
     }

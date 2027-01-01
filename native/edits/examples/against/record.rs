@@ -41,6 +41,10 @@ impl Commit {
             .flatten()
     }
 
+    pub fn layers(&self) -> usize {
+        self.redo.len()
+    }
+
     /// The changes of layers. The ones of the library itself are done here.
     pub fn apply(&self, file: &mut File) -> Result<Vec<Change>> {
         let mut changes = Vec::new();
@@ -104,6 +108,13 @@ impl Record {
 
     pub fn take(&mut self) -> Option<Commit> {
         self.0.pop_front()
+    }
+
+    /// The ids of what is new, in order.
+    pub fn new_ids(&self) -> Vec<Uuid> {
+        let changes = self.0.iter().flat_map(|commit| &commit.redo);
+        let new = |change: &&Value| matches!(change.get(kw::TYPE).as_keyword().map(Keyword::name), Some("add-obj" | "add-component"));
+        changes.filter(new).filter_map(|change| change.get(kw::ID).as_uuid()).collect()
     }
 
     /// The commits of a step that nobody took.

@@ -87,6 +87,7 @@ impl Watch for Theirs {
         let next = self.record.next().and_then(|commit| match commit.origin.as_str() {
             "touch-component" => Some(Turn::Components),
             _ => match kind(commit)? {
+                By::Boards if commit.layers() == 1 && waiting.contains(&Turn::Fonts) => Some(Turn::Fonts),
                 By::Boards => Some(Turn::Boards),
                 By::Texts => Some(Turn::Texts),
                 _ => None,
@@ -106,7 +107,7 @@ impl Watch for Theirs {
         self.skip_library()?;
         let theirs = self.record.take().context("Penpot has no more commits")?;
         let changes = theirs.apply(&mut self.file)?;
-        if kind(&theirs).is_some_and(|by| by != commit.by && commit.by != By::Edit) {
+        if kind(&theirs).is_some_and(|by| by != commit.by && !matches!(commit.by, By::Edit | By::Font)) {
             bail!("commit {} of Penpot is {} and ours is {:?}", theirs.number, theirs.origin, commit.by);
         }
         let group = *self.groups.entry(commit.group).or_insert(theirs.group);

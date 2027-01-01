@@ -17,6 +17,8 @@ use crate::commit::Commit;
 pub enum Turn {
     Boards,
     Texts,
+    /// The texts whose font was not in the renderer.
+    Fonts,
     Components,
 }
 

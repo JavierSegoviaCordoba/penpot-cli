@@ -12,7 +12,7 @@ use penpot_sync_engine::model::{Action, Change, ContainerId, Objects, tree};
 use penpot_sync_engine::value::ordered;
 use penpot_tokens::fonts::Fonts;
 use penpot_update::Open;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::commit::{By, Commit};
 use crate::components::{of_changes, of_layers};
@@ -58,6 +58,10 @@ pub struct Session<'a, W> {
     pub(crate) heard: Vec<Heard>,
     pub(crate) boards: Vec<Boards>,
     pub(crate) texts: Option<Texts>,
+    /// Texts whose font is not in the renderer yet.
+    pub(crate) fonts_later: Vec<Uuid>,
+    /// The names that the operations give to what they make.
+    pub(crate) names: FxHashMap<String, Uuid>,
     /// The texts of the open page that say something else since they were measured, and that nobody asked to measure.
     pub(crate) rewritten: Vec<Uuid>,
     /// The components that are marked as changed when the file is written.
@@ -78,6 +82,8 @@ impl<'a, W: Watch> Session<'a, W> {
             heard: Vec::new(),
             boards: Vec::new(),
             texts: None,
+            fonts_later: Vec::new(),
+            names: FxHashMap::default(),
             rewritten: Vec::new(),
             touched: FxHashSet::default(),
             dirty,

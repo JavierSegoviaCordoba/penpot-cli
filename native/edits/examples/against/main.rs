@@ -20,6 +20,7 @@ use penpot_edits::{Session, operation::Operation};
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
+use penpot_sync_engine::cljs::use_these_ids;
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::value::Pool;
 use penpot_update::Open;
@@ -48,6 +49,7 @@ fn main() -> Result<()> {
     let mut file: File = read(Path::new(before), &mut pool)?;
     let mut record = record::Record::read(run, &mut pool)?;
     record.skip(first, &mut file)?;
+    use_these_ids(record.new_ids());
     let id = file.id;
     let theirs = theirs::Theirs::new(file.clone(), record);
     let files: Files = [(id, Arc::new(file))].into_iter().collect();

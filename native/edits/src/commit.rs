@@ -19,6 +19,8 @@ pub enum By {
     Boards,
     /// The texts, measured again.
     Texts,
+    /// A text, measured again because its font came.
+    Font,
     /// The copies of a component.
     Sync,
     /// Where the lines of the texts are.
@@ -28,7 +30,7 @@ pub enum By {
 impl By {
     /// Whether it is added to the last thing that was done, and has no place of its own in the history.
     pub fn stacks(self) -> bool {
-        self == Self::Boards
+        matches!(self, Self::Boards | Self::Font)
     }
 }
 

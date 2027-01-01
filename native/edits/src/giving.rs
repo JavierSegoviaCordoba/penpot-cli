@@ -168,7 +168,8 @@ impl<W: Watch> Session<'_, W> {
 
     /// A layer by its id, with its page open.
     pub(crate) fn layer(&mut self, id: &str) -> Result<Uuid> {
-        let id = Uuid::parse(id).context("that is not the id of a layer")?;
+        let named = self.names.get(id).copied();
+        let id = named.or_else(|| Uuid::parse(id)).context("that is not the id of a layer")?;
         let mut pages = self.open.pages.iter();
         let page = pages.position(|page| page.objects.contains(id)).context("no layer with that id")?;
         self.go_to(page)?;

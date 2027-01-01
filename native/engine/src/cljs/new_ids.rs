@@ -4,6 +4,7 @@
 
 //! The ids of what is new: the ones of Penpot, unless a test chooses the counter.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
 
@@ -13,6 +14,7 @@ use super::time_ids::TimeIds;
 
 static MAKER: LazyLock<Mutex<TimeIds>> = LazyLock::new(|| Mutex::new(TimeIds::new()));
 static COUNTER: OnceLock<AtomicU64> = OnceLock::new();
+static CHOSEN: Mutex<VecDeque<Uuid>> = Mutex::new(VecDeque::new());
 
 /// Only for tests and for comparing with a recorded run: from now on, in the whole program, the new ids are 1, 2, 3…
 /// They are repeated in the next run, so nothing that has them can be saved.
@@ -20,8 +22,16 @@ pub fn use_numbered_ids() {
     COUNTER.get_or_init(AtomicU64::default);
 }
 
+/// Only for comparing with a recorded run: the next new ids are these ones, and when they end, the usual ones.
+pub fn use_these_ids(ids: impl IntoIterator<Item = Uuid>) {
+    CHOSEN.lock().unwrap_or_else(PoisonError::into_inner).extend(ids);
+}
+
 /// `app.common.uuid/next`.
 pub fn next_id() -> Uuid {
+    if let Some(id) = CHOSEN.lock().unwrap_or_else(PoisonError::into_inner).pop_front() {
+        return id;
+    }
     match COUNTER.get() {
         Some(last) => Uuid::numbered(last.fetch_add(1, Ordering::Relaxed) + 1),
         None => MAKER.lock().unwrap_or_else(PoisonError::into_inner).next(),

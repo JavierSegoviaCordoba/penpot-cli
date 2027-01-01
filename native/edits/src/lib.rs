@@ -10,11 +10,14 @@ mod components;
 mod following;
 mod giving;
 mod history;
+mod lettering;
 pub mod operation;
 mod session;
 mod settle;
+mod text_size;
 mod tokens;
 mod watch;
+mod writing;
 
 pub use commit::{By, Commit};
 pub use session::Session;

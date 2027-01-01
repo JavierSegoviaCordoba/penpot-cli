@@ -15,6 +15,7 @@ use crate::watch::Watch;
 pub enum Operation {
     Token { set: String, name: String, value: String },
     Set(Set),
+    Text(Box<Text>),
 }
 
 impl<W: Watch> Session<'_, W> {
@@ -22,6 +23,7 @@ impl<W: Watch> Session<'_, W> {
         match operation {
             Operation::Token { set, name, value } => self.token(set, name, value)?,
             Operation::Set(set) => self.set(set)?,
+            Operation::Text(text) => self.text(text)?,
         }
         self.settle()
     }
@@ -33,6 +35,28 @@ impl<W: Watch> Session<'_, W> {
 pub struct Set {
     pub id: String,
     /// The name of each token, and the attributes that it gives: one, or a list.
+    #[serde(default)]
+    pub tokens: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A new text. Without `to` it goes to the page.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Text {
+    pub text: String,
+    pub to: Option<String>,
+    pub page: Option<String>,
+    /// The place among the layers of the board, from the last one that is painted.
+    pub index: Option<usize>,
+    /// The name for the operations that come after it.
+    #[serde(rename = "as")]
+    pub as_name: Option<String>,
+    pub name: Option<String>,
+    pub grow_type: Option<String>,
+    pub font_family: Option<String>,
+    pub font_weight: Option<serde_json::Value>,
+    pub font_style: Option<String>,
+    pub font_size: Option<serde_json::Value>,
     #[serde(default)]
     pub tokens: serde_json::Map<String, serde_json::Value>,
 }

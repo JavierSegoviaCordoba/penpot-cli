@@ -86,6 +86,11 @@ impl<'a> Stage<'a> {
         Ok(())
     }
 
+    /// Whether a page has a text with a font that was not given yet.
+    pub fn lacks_fonts(&self, page: &Objects) -> bool {
+        self.catalog.faces(&[page], in_tree_order).iter().any(|face| !self.fonts.contains(face))
+    }
+
     /// Puts a page in the place of the one that there is.
     pub fn load(&mut self, page: &Objects) -> Result<()> {
         let ids = in_tree_order(page);
