@@ -52,6 +52,8 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- `duplicate-page` left the layers of both pages with the same ids, as Penpot does, so a change by id was of two layers. Each layer of the new page has its own, and the
+  links, the cells, the guides, the flows and the data of the plugins that named a layer of the page name the new one. A page that was duplicated before keeps its ids.
 - A write in a file whose texts have the token of a typography was refused with `no font` in some cases, although Penpot has that font.
 - `fixes --from` tries only the fixes of that extension, and not the ones of all the rules to say nothing of them.
 - `fixes` tries each proposal over the file as it is, and not over what another proposal of the same fault did: the second one could be said to be impossible, or look right, because of the first.

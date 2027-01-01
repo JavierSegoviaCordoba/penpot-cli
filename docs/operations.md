@@ -75,7 +75,7 @@ Values of `set`:
 |---|---|
 | `new-page` | `name`, `background`, `index`, `as` |
 | `set-page` | `page`: name or id, and `name`, `background`, `index` |
-| `duplicate-page` | `page`, `name`, `index`, `as` |
+| `duplicate-page` | `page`, `name`, `index`, `as`. The layers of the new page have ids of their own |
 | `remove-page` | `page` |
 | `color` | `name`, `color`, `opacity`, `gradient`, `as`; with `id` it changes one |
 | `typography` | `name`, `fontFamily`, `fontWeight`, `fontStyle`, `fontSize`, `lineHeight`, `letterSpacing`, `textTransform`, `as`; with `id` it changes one |

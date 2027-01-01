@@ -16,6 +16,7 @@
    [app.plugins.shape :as shape]
    [app.plugins.tokens :as tokens]
    [promesa.core :as p]
+   [penpot-cli.another-page :refer [duplicate!]]
    [penpot-cli.asked :as asked]
    [penpot-cli.copies :refer [keywords layout! token! linked? reset-copies!]]
    [penpot-cli.finding :refer [find-component find-asset component-at props-of]]
@@ -77,7 +78,7 @@
          :movePage (fn [id i] (when-not (< -1 i (count (:pages (data-now)))) (no "index is the place of the page, from 0 to " (dec (count (:pages (data-now)))))) (st/emit! (dw/relocate-page (uuid/uuid id) i)))
          :removePage (fn [id] (p/let [id (uuid/uuid id) others (remove #{id} (:pages (data-now))) _ (when (empty? others) (no "a file keeps at least one page")) _ (when (= id (:page-id (page/state))) (goto! (first others)))]
                                 (st/emit! (dw/delete-page id)) (page/settle!)))
-         :duplicatePage (fn [id] (let [was (set (:pages (data-now)))] (st/emit! (dw/duplicate-page (uuid/uuid id))) (p/let [_ (page/settle!)] (str (or (first (remove was (:pages (data-now)))) (no "the page was not duplicated"))))))
+         :duplicatePage (fn [id] (let [new (duplicate! (uuid/uuid id))] (p/let [_ (page/settle!)] (str new))))
          :pluginData (fn [id page comp kind space key value was]
                        (let [space (keyword kind space) fid (file-id) data (data-now)
                              saved (cond id (layer (uuid/uuid id)) page (get-in data [:pages-index (uuid/uuid page)]) comp (get-in data [:components (uuid/uuid comp)]) :else data)]

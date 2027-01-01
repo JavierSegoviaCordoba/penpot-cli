@@ -33,7 +33,7 @@ Read the `tree` again after each of these writes, and before the next one. An id
 |---|---|
 | `switch`, `swap` | The layers inside are new, with other ids. A swapped icon can lose its name, its size and the tokens of its line and colour. A chip can go back to the words of its component |
 | `duplicate`, `copy` | Only the new layer has an id that you know (`as`). What is inside is changed in a second write, with the ids of a new `tree` |
-| `duplicate-page` | The boards of the new page can have the same ids as the ones of the first, so a change by id is not clear. For a few boards, use `duplicate` for each one |
+| `duplicate-page` | Each layer of the new page has an id of its own, and the ones that you read before are of the first page. In a page that was duplicated with an older version, both can have the same ids: a change by id is not clear there |
 
 - **So draw in two writes**: first the structure (boards, copies, variants), then the words, the names and what each layer means.
 - In a job, put the `ops` of a file before its `switch` pieces: the ids of those `ops` are from before the switch.

@@ -81,6 +81,11 @@ export const adapted = [
     file: src('page.cljs'), names: ['together'],
     from: [[`${workspace}/variants.cljs`, ['variants-switch']]],
   },
+  // --- what is asked of the layers
+  {
+    file: src('page_ids.cljs'), names: ['with-new-ids'],
+    from: [[`${workspace}/pages.cljs`, ['duplicate-page']]],
+  },
   {
     file: src('page_screen.cljs'), names: ['replace!'],
     from: [[renderer, ['request-render', 'listen-tiles-render-complete-once!', 'set-structure-modifiers', 'clean-modifiers']], [`${workspace}/thumbnails_wasm.cljs`, ['render-thumbnail']]],

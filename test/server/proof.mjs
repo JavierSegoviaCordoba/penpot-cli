@@ -10,6 +10,7 @@ import { clean, does, folder, json, leave, list, offline, outcomeOf, plain, run,
 import { copyAlign } from './copy-align.mjs';
 import { cutWrites } from './cut-writes.mjs';
 import { drawingLines } from './drawing-lines.mjs';
+import { duplicatePage } from './duplicate-page.mjs';
 import { oneSideMargin } from './one-side-margin.mjs';
 import { placeCorners } from './place-corners.mjs';
 import { pluginData } from './plugin-data.mjs';
@@ -245,6 +246,8 @@ try {
   await placeCorners();
 
   await swapSize();
+
+  await duplicatePage();
 
   await pluginData();
 
