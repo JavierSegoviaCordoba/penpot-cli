@@ -1,0 +1,30 @@
+[package]
+name = "penpot-renderer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MPL-2.0"
+description = "The renderer of Penpot, run without a browser to lay out boards and measure texts"
+publish = false
+
+[lib]
+name = "penpot_renderer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "penpot-renderer"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+wasmtime = { version = "52.0.1", default-features = false, features = ["anyhow", "cranelift", "gc", "gc-drc", "parallel-compilation", "runtime", "std", "threads"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
+codegen-units = 4
