@@ -4,7 +4,7 @@
 
 //! `app.common.geom.shapes.points`, the part that only the layouts use.
 
-use crate::geom::{Bounds, intersect, number};
+use crate::geom::Bounds;
 use crate::value::Point;
 
 /// `max` of ClojureScript, that is not the one of `Math`: a NaN wins, and between two zeros the second one does.
@@ -62,59 +62,4 @@ pub fn pad(bounds: &Bounds, [top, right, bottom, left]: [f64; 4]) -> Bounds {
         c.plus(right).plus(bottom),
         d.plus(left).plus(bottom),
     ]
-}
-
-/// `axis-aligned?`.
-fn aligned(points: &[Point]) -> bool {
-    let [a, b, _, d] = points else { return false };
-    let (across, down) = (b.minus(*a), d.minus(*a));
-    number::almost_zero(across.y) && number::almost_zero(down.x) && across.x > 0.0 && down.y > 0.0
-}
-
-/// `parent-coords-bounds` and `merge-parent-coords-bounds`: the smallest box around any points with the sides of a board.
-pub fn around(points: &[Point], parent: &Bounds) -> Bounds {
-    if points.is_empty() {
-        return *parent;
-    }
-    if let Ok(corners) = Bounds::try_from(points)
-        && aligned(points)
-        && aligned(parent)
-    {
-        return corners;
-    }
-    let [start, right, _, bottom] = *parent;
-    let (across, down) = (right.minus(start), bottom.minus(start));
-    let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-    for point in points.iter().filter(|point| point.is_finite()) {
-        let places = [along(*point, start, right, down), along(*point, start, bottom, across)];
-        for axis in 0..2 {
-            low[axis] = number::min(low[axis], places[axis]);
-            high[axis] = number::max(high[axis], places[axis]);
-        }
-    }
-    let column = |at: f64| (start.plus(across.scale(at)), start.plus(across.scale(at)).plus(down));
-    let row = |at: f64| (start.plus(down.scale(at)), start.plus(down.scale(at)).plus(across));
-    let corner = |x: f64, y: f64| {
-        let ((a, b), (c, d)) = (row(y), column(x));
-        intersect(a, b, c, d)
-    };
-    [
-        corner(low[0], low[1]),
-        corner(high[0], low[1]),
-        corner(high[0], high[1]),
-        corner(low[0], high[1]),
-    ]
-}
-
-/// `project-t`: how far along a side a point is, going to it in the direction of the other one.
-fn along(point: Point, start: Point, end: Point, other: Point) -> f64 {
-    let side = end.minus(start);
-    let met = intersect(point, point.plus(other), start, end);
-    if !number::almost_zero(side.x) {
-        (met.x - start.x) / side.x
-    } else if !number::almost_zero(side.y) {
-        (met.y - start.y) / side.y
-    } else {
-        0.0
-    }
 }

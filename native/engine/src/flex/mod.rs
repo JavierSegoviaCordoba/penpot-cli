@@ -3,16 +3,51 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 //! The layout of the layers inside of a piece that follows its parent: what `set-objects-modifiers` of `app.common.geom.modifiers` does
-//! after the constraints.
+//! after the constraints. Only the flex layout: a grid is refused.
 
-use crate::cljs::Uuid;
+mod auto;
+mod board;
+mod bounds_map;
+mod child;
+mod content;
+mod layout;
+mod line_start;
+mod lines;
+mod points;
+mod reflow;
+mod settle;
+mod share;
+mod spacing;
+
+use crate::cljs::{Uuid, kw};
 use crate::geom::Tree;
 use crate::model::Objects;
-use crate::refused::{Refused, Result};
+use crate::model::tree::is_kind;
+use crate::refused::Result;
+
+use auto::{find_auto, merge, size_auto};
+use board::lay_out_all;
+use bounds_map::BoundsMap;
+use reflow::resolve_tree;
 
 /// `objects` has only the piece and what is inside of it. `tree` comes with the constraints already in it.
-pub fn lay_out(_tree: &mut Tree, _objects: &Objects, _piece: Uuid) -> Result<()> {
-    Err(Refused::new(
-        "a swapped piece with a layout inside follows its parent, and its layout is not worked out",
-    ))
+pub fn lay_out(tree: &mut Tree, objects: &Objects, piece: Uuid) -> Result<()> {
+    if !is_laid_out(tree, objects, piece) {
+        return Ok(());
+    }
+    let ids = resolve_tree(objects, piece);
+    let map = BoundsMap::new(objects).transform(tree);
+    let mut moved = Tree::default();
+    lay_out_all(&mut moved, objects, &map, &ids)?;
+    merge(tree, &moved);
+    size_auto(tree, &find_auto(objects, &ids), objects, map.transform(&moved))
+}
+
+/// `filter-layouts-ids` for one layer, whose modifiers the constraints do not change: a board of the page that only moves keeps everything.
+fn is_laid_out(tree: &Tree, objects: &Objects, piece: Uuid) -> bool {
+    let on_page = objects
+        .get(piece)
+        .is_some_and(|shape| is_kind(shape, kw::FRAME) && shape.frame_id() == Some(Uuid::ZERO));
+    tree.get(&piece)
+        .is_some_and(|modifiers| !modifiers.is_empty() && !(on_page && modifiers.only_moves()))
 }

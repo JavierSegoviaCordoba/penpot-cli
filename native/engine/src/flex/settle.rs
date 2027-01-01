@@ -5,8 +5,8 @@
 //! The size of each line and where it begins: `add-lines-positions` of `app.common.geom.shapes.flex-layout.layout-data`.
 
 use super::layout::{Board, Place};
-use super::lines::Line;
 use super::line_start::{first_line, next_line, start_of};
+use super::lines::Line;
 use super::points::{Sides, greatest, least};
 use super::share::{Share, distribute};
 use crate::refused::Result;
@@ -47,12 +47,14 @@ pub fn settle(board: &Board, inside: &Sides, auto: bool, lines: &mut [Line]) -> 
     }
     to_bounds(board, inside, lines);
 
-    let totals = lines.iter().fold((0.0, 0.0), |(width, height), line| (width + line.width, height + line.height));
+    let totals = lines
+        .iter()
+        .fold((0.0, 0.0), |(width, height), line| (width + line.width, height + line.height));
     let count = lines.len() as f64;
     let mut base = first_line(board, inside, totals, count);
     for line in lines {
         let next = next_line(board, inside, line, base, totals, count);
-        line.start = start_of(board, inside, line, base, totals, count);
+        line.start = start_of(board, inside, line, base);
         base = next;
     }
     Ok(())
@@ -62,7 +64,11 @@ pub fn settle(board: &Board, inside: &Sides, auto: bool, lines: &mut [Line]) -> 
 fn thickness(board: &Board, size: f64, gap: f64, auto: bool, limits: Vec<(f64, f64)>) -> Result<Vec<f64>> {
     let count = limits.len() as f64;
     let (least, most) = limits.iter().fold((0.0, 0.0), |(least, most), line| (least + line.0, most + line.1));
-    let stretch = if board.content == Place::Stretch && !auto { (size - gap * (count - 1.0) - most) / count } else { 0.0 };
+    let stretch = if board.content == Place::Stretch && !auto {
+        (size - gap * (count - 1.0) - most) / count
+    } else {
+        0.0
+    };
     let available = size - (count - 1.0) * gap;
 
     let mut shares: Vec<Share> = limits.into_iter().map(|(least, most)| Share { now: None, least, most }).collect();
@@ -83,6 +89,10 @@ fn to_bounds(board: &Board, inside: &Sides, lines: &mut [Line]) {
     let mut rest = if board.is_row() { inside.height } else { inside.width };
     for line in lines {
         line.to_bound = rest;
-        rest = if board.is_row() { rest - line.height - board.gap_row } else { rest - line.width - board.gap_column };
+        rest = if board.is_row() {
+            rest - line.height - board.gap_row
+        } else {
+            rest - line.width - board.gap_column
+        };
     }
 }

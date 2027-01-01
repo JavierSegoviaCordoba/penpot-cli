@@ -17,6 +17,7 @@ pub struct Share {
 }
 
 /// Each one grows the same until its limit, and what is left goes among the others again.
+#[allow(clippy::neg_cmp_op_on_partial_ord, reason = "a NaN goes on and is refused, as it fails in Penpot")]
 pub fn distribute(taken: f64, available: f64, shares: &mut [Share]) -> Result<()> {
     let mut free = available - taken;
     while !(free <= 0.0) {

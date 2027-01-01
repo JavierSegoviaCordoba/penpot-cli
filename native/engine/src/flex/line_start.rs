@@ -57,22 +57,19 @@ pub fn next_line(board: &Board, inside: &Sides, line: &Line, base: Point, (total
 }
 
 /// `get-start-line`: where the first layer of a line goes. When the gaps share the free space, that is its corner.
-pub fn start_of(board: &Board, inside: &Sides, line: &Line, base: Point, (total_width, total_height): (f64, f64), count: f64) -> Point {
-    let _ = (total_width, total_height, count);
-    if board.justify.is_shared() {
-        return base;
-    }
-    let (sizes, size, gap): (fn(&Sides, f64) -> Point, f64, f64) = if board.is_row() {
-        (Sides::across, inside.width, board.gap_column)
+pub fn start_of(board: &Board, inside: &Sides, line: &Line, base: Point) -> Point {
+    let along = |by: f64| if board.is_row() { inside.across(by) } else { inside.down(by) };
+    let (taken, size, gap) = if board.is_row() {
+        (line.width, inside.width, board.gap_column)
     } else if board.is_column() {
-        (Sides::down, inside.height, board.gap_row)
+        (line.height, inside.height, board.gap_row)
     } else {
         return base;
     };
-    let taken = if board.is_row() { line.width } else { line.height } + gap * (line.count() - 1.0);
+    let taken = taken + gap * (line.count() - 1.0);
     match board.justify {
-        Place::Center => base.plus(sizes(inside, size / 2.0)).minus(sizes(inside, taken / 2.0)),
-        Place::End => base.plus(sizes(inside, size)).minus(sizes(inside, taken)),
+        Place::Center => base.plus(along(size / 2.0)).minus(along(taken / 2.0)),
+        Place::End => base.plus(along(size)).minus(along(taken)),
         _ => base,
     }
 }

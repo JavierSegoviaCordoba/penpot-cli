@@ -127,8 +127,18 @@ impl Line {
         } else {
             return Ok(());
         };
-        let limits = |child: &Child| if board.is_row() { (child.min_width, child.max_width) } else { (child.min_height, child.max_height) };
-        let share = |(least, most)| Share { now: Some(least), least, most };
+        let limits = |child: &Child| {
+            if board.is_row() {
+                (child.min_width, child.max_width)
+            } else {
+                (child.min_height, child.max_height)
+            }
+        };
+        let share = |(least, most)| Share {
+            now: Some(least),
+            least,
+            most,
+        };
         let mut shares: Vec<Share> = self.children.iter().map(limits).map(share).collect();
         distribute(taken, available, &mut shares)?;
         for (child, share) in self.children.iter_mut().zip(shares) {

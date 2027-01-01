@@ -59,11 +59,6 @@ impl Place {
             _ => Self::Unsaid,
         }
     }
-
-    /// The spaces of a line with this many layers, when the gaps are between them or also around.
-    pub fn is_shared(self) -> bool {
-        matches!(self, Self::Between | Self::Around | Self::Evenly)
-    }
 }
 
 /// How a layer gets its width or its height.
@@ -141,7 +136,7 @@ impl Board {
     pub fn of(shape: &Shape) -> Result<Self> {
         let (direction, reverse) = direction(shape);
         let gap = shape.get(kw::LAYOUT_GAP);
-        let gap = |key| Ok(number(&gap.get(key))?.filter(|gap| gap.is_finite()).unwrap_or(0.0));
+        let gap = |key| -> Result<f64> { Ok(number(&gap.get(key))?.filter(|gap| gap.is_finite()).unwrap_or(0.0)) };
         let written = four(&shape.get(kw::LAYOUT_PADDING), [kw::P1, kw::P2, kw::P3, kw::P4])?;
         let simple = shape.get(kw::LAYOUT_PADDING_TYPE).as_keyword() == Some(Keyword::new("simple"));
         let content = shape.get(kw::LAYOUT_ALIGN_CONTENT);
@@ -153,10 +148,18 @@ impl Board {
             auto_height: height_sizing(shape) == Sizing::Auto,
             justify: justify(shape),
             align: Place::of(shape, kw::LAYOUT_ALIGN_ITEMS),
-            content: if content.is_nil() { Place::Stretch } else { Place::of(shape, kw::LAYOUT_ALIGN_CONTENT) },
+            content: if content.is_nil() {
+                Place::Stretch
+            } else {
+                Place::of(shape, kw::LAYOUT_ALIGN_CONTENT)
+            },
             gap_row: gap(kw::ROW_GAP)?,
             gap_column: gap(kw::COLUMN_GAP)?,
-            paddings: if simple { [written[0], written[1], written[0], written[1]] } else { written },
+            paddings: if simple {
+                [written[0], written[1], written[0], written[1]]
+            } else {
+                written
+            },
             written_paddings: written,
         })
     }
@@ -167,24 +170,6 @@ impl Board {
 
     pub fn is_column(&self) -> bool {
         self.direction == Direction::Column
-    }
-
-    /// `h-start?`, `h-center?` and `h-end?`, all in one.
-    pub fn horizontal(&self) -> Place {
-        match self.direction {
-            Direction::Row => self.justify,
-            Direction::Column => self.align,
-            Direction::Unsaid => Place::Unsaid,
-        }
-    }
-
-    /// `v-start?`, `v-center?` and `v-end?`.
-    pub fn vertical(&self) -> Place {
-        match self.direction {
-            Direction::Row => self.align,
-            Direction::Column => self.justify,
-            Direction::Unsaid => Place::Unsaid,
-        }
     }
 }
 
@@ -206,7 +191,7 @@ pub struct Item {
 impl Item {
     pub fn of(shape: &Shape) -> Result<Self> {
         let (fills_width, fills_height) = (width_sizing(shape) == Sizing::Fill, height_sizing(shape) == Sizing::Fill);
-        let limit = |fills: bool, key: Keyword, without: f64| {
+        let limit = |fills: bool, key: Keyword, without: f64| -> Result<f64> {
             let said = if fills { number(&shape.get(key))? } else { None };
             Ok(said.map_or(without, |said| greatest(0.01, said)))
         };
@@ -219,7 +204,11 @@ impl Item {
             max_width: limit(fills_width, kw::LAYOUT_ITEM_MAX_W, f64::INFINITY)?,
             min_height: limit(fills_height, kw::LAYOUT_ITEM_MIN_H, 0.01)?,
             max_height: limit(fills_height, kw::LAYOUT_ITEM_MAX_H, f64::INFINITY)?,
-            margins: if multiple { margins } else { [margins[0], margins[1], margins[0], margins[1]] },
+            margins: if multiple {
+                margins
+            } else {
+                [margins[0], margins[1], margins[0], margins[1]]
+            },
             align_self: Place::of(shape, kw::LAYOUT_ITEM_ALIGN_SELF),
         })
     }
