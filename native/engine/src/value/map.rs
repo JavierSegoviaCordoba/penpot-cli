@@ -36,6 +36,11 @@ impl Map {
         self.entries.len()
     }
 
+    /// Whether ClojureScript has it as a hash map, which is what it does over 8 entries. It decides the order of its comparisons.
+    pub fn is_hashed(&self) -> bool {
+        self.hashed
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
