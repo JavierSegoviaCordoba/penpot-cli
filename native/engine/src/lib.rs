@@ -11,6 +11,7 @@ pub mod cljs;
 pub mod component;
 pub mod flex;
 pub mod geom;
+pub mod grid;
 pub mod model;
 pub mod refused;
 pub mod sync;

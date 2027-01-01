@@ -3,7 +3,7 @@
 It gives the changes that Penpot 2.20.0 works out when a file takes the update of a library: what `generate-sync-file-changes` of
 `app.common.logic.libraries` returns. Progress is counted here.
 
-**254 functions, 6,095 lines of Clojure. State: 224 proven, 17 ported, 2 refused, 0 to do, 11 later (grids and booleans).**
+**254 functions, 6,095 lines of Clojure. State: 231 proven, 18 ported, 2 refused, 0 to do, 3 later (grids and booleans).**
 
 The flex layout (`src/flex`) gives the same as Penpot in two real files, and none of its functions has been compared with random boards yet:
 `set-flex-layout-modifiers`, `set-modifiers-layout`, `calc-auto-modifiers`, `find-auto-layouts`, `full-tree?`, `sizing-auto-modifiers`,
@@ -17,13 +17,13 @@ answer as Penpot, or the random questions of `native/random` do; **refused**, th
 
 | Cases | Equal | Different | Refused |
 |---|---:|---:|---:|
-| Small ones, invented | 97 | 0 | 7 |
+| Small ones, invented | 102 | 0 | 2 |
 | A real library that takes its own update | 1 | 0 | 0 |
 | Real files that take the update of that library | 14 | 0 | 0 |
 | The syncs of one component that a page asked for while a library was edited in 7 ways | 2,524 | 0 | 0 |
 | A file that takes the update of that edited library | 1 | 0 | 0 |
 
-Of the small ones, five are refused because of a grid and two because of a boolean. No real file reaches either of them.
+Of the small ones, two are refused because of a boolean. No real file reaches it.
 
 ## Where the parts that are missing go
 
@@ -31,7 +31,6 @@ Each one is a function that refuses today, in a file of its own. Nothing else ha
 
 | Part | Where |
 |---|---|
-| The cells of a grid in a copy | `grid::update_cells` in `src/sync/grid.rs` |
 | The outline of a boolean | `boolean::draw` in `src/apply/boolean.rs` |
 
 ## What it depends on
@@ -104,7 +103,7 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 | `propagate-attrs` | 2675 | 17 | proven |
 | `get-flex-child-main` | 2692 | 9 | proven |
 | `update-flex-child-copy-attrs` | 2701 | 31 | proven |
-| `update-grid-copy-attrs` | 2762 | 47 | later |
+| `update-grid-copy-attrs` | 2762 | 47 | proven |
 | `reposition-shape` | 2835 | 45 | proven |
 | `make-change` | 2880 | 6 | proven |
 | `generate-sync-file-changes` | 3111 | 19 | proven |
@@ -327,14 +326,14 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 | `flex-layout?` | 186 | 7 | proven |
 | `grid-layout?` | 193 | 7 | proven |
 | `position-absolute?` | 538 | 7 | proven |
-| `remap-grid-cells` | 1720 | 16 | ported |
-| `merge-cells` | 1736 | 27 | later |
-| `check-deassigned-cells` | 1100 | 21 | later |
-| `reassign-positions` | 1150 | 34 | later |
-| `position-auto-shapes` | 1184 | 26 | later |
-| `assign-cells` | 1226 | 58 | later |
-| `add-grid-column` | 820 | 6 | later |
-| `add-grid-row` | 826 | 6 | later |
+| `remap-grid-cells` | 1720 | 16 | proven |
+| `merge-cells` | 1736 | 27 | proven |
+| `check-deassigned-cells` | 1100 | 21 | proven |
+| `reassign-positions` | 1150 | 34 | proven |
+| `position-auto-shapes` | 1184 | 26 | proven |
+| `assign-cells` | 1226 | 58 | proven |
+| `add-grid-column` | 820 | 6 | ported |
+| `add-grid-row` | 826 | 6 | ported |
 
 ### `geom/shapes/transforms.cljc`
 
