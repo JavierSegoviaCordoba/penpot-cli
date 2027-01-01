@@ -4,8 +4,7 @@
 
 //! Plays tapes of Node in the renderer and says whether the answers are the same, with the time and the memory.
 //!
-//! penpot-renderer compile <render-wasm.wasm> <render-wasm.js> <compiled>
-//! penpot-renderer play <compiled> <render-wasm.js> <tape>...
+//! penpot-renderer <build/native/renderer> <tape>...
 
 use std::fs::File;
 use std::io::BufReader;
@@ -18,36 +17,14 @@ use penpot_renderer::module::Code;
 use penpot_renderer::renderer::Renderer;
 use penpot_renderer::{tape, usage::usage};
 
-const USE: &str = "penpot-renderer compile <wasm> <javascript> <compiled> | play <compiled> <javascript> <tape>...";
-
 fn main() -> Result<ExitCode> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["compile", wasm, javascript, compiled] => compile(wasm.as_ref(), javascript.as_ref(), compiled.as_ref()),
-        ["play", compiled, javascript, ref tapes @ ..] if !tapes.is_empty() => play(compiled.as_ref(), javascript.as_ref(), tapes),
-        _ => {
-            eprintln!("{USE}");
-            Ok(ExitCode::from(2))
-        }
-    }
-}
-
-fn compile(wasm: &Path, javascript: &Path, compiled: &Path) -> Result<ExitCode> {
-    let start = Instant::now();
-    Code::compile(wasm, javascript)?.save(compiled)?;
-    println!(
-        "compiled in {:.1} s, {} MiB, peak {} MiB",
-        start.elapsed().as_secs_f64(),
-        mib(compiled.metadata()?.len() as usize),
-        mib(usage().peak_resident)
-    );
-    Ok(ExitCode::SUCCESS)
-}
-
-fn play(compiled: &Path, javascript: &Path, tapes: &[&str]) -> Result<ExitCode> {
-    let start = Instant::now();
-    // SAFETY: who calls this says that the file comes from `compile`.
-    let code = unsafe { Code::load(compiled, javascript)? };
+    let [folder, tapes @ ..] = &arguments[..] else {
+        eprintln!("penpot-renderer <folder of the renderer> <tape>...");
+        return Ok(ExitCode::from(2));
+    };
+    let (folder, start) = (Path::new(folder), Instant::now());
+    let code = Code::open(folder, &folder.join("compiled"))?;
     println!("code open in {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
     let mut same = true;
     for name in tapes {
