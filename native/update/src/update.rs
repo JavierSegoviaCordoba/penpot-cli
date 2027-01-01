@@ -28,7 +28,8 @@ pub enum Step {
     PageOpened(usize),
     PageLaidOut(usize),
     Drawings(usize),
-    OwnPlaces,
+    /// The own places, the lines, and every page opened once more.
+    End,
 }
 
 /// Who looks at an update while it is done, to compare it with another one.
@@ -90,7 +91,8 @@ pub fn update(open: &mut Open, before: &Files, library: Uuid, fonts: &Fonts, clo
     clock.time("own places", || open.keep_own_places(&before))?;
     clock.time("lines of new drawings", || thin_lines(open, &before))?;
     open.write_positions()?;
-    watch.after(Step::OwnPlaces, open)
+    clock.time("opening the pages once more", || open.visit())?;
+    watch.after(Step::End, open)
 }
 
 /// A text of a copy whose alignment a person chose, and that the sync took away.

@@ -29,17 +29,33 @@ pub trait Page {
     fn replace(&mut self, layers: Vec<Shape>) -> Result<()>;
 }
 
-/// The page has to be in `stage`, as it is.
-pub fn lay_out_page(stage: &mut Stage, page: &mut impl Page) -> Result<()> {
+/// What a page does first in a round. Penpot is asked for both at once and each one waits for a timer of its own: the boards for the next tenth of a
+/// second, whenever that is, and the texts for 40 ms of silence. So either can come first there, and the last decimals of a place depend on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum First {
+    #[default]
+    Boards,
+    Texts,
+}
+
+/// The page has to be in `stage`, as it is. `first`: of each round; after the last one, the default.
+pub fn lay_out_page(stage: &mut Stage, page: &mut impl Page, first: &[First]) -> Result<()> {
     for time in 1..=MOST_TIMES {
         let ids = in_tree_order(page.objects());
         let texts = texts(page.objects(), &ids);
         let widths: Vec<(Uuid, f64)> = growing_down(page.objects(), &texts).collect();
         clean_hairs(stage, page, &widths)?;
         let boards: Vec<Uuid> = ids.into_iter().filter(|id| has_layout(page.objects(), *id)).collect();
-        // The program asks for the texts first, but the page waits a moment for each of them, and the boards go before.
-        lay_out_boards(stage, page, &boards)?;
-        resize_texts(stage, page, &texts)?;
+        match first.get(time - 1).copied().unwrap_or_default() {
+            First::Boards => {
+                lay_out_boards(stage, page, &boards)?;
+                resize_texts(stage, page, &texts)?;
+            }
+            First::Texts => {
+                resize_texts(stage, page, &texts)?;
+                lay_out_boards(stage, page, &boards)?;
+            }
+        }
 
         let objects = page.objects();
         let other = |(id, before): &(Uuid, f64)| (before - width(objects, *id)).abs() > OTHER_WIDTH;

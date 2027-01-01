@@ -100,6 +100,12 @@ fn compare_layer(id: Uuid, ours: &Shape, theirs: &Shape, all: &mut Differences) 
     all.layers += usize::from(different);
 }
 
+impl Differences {
+    pub fn is_none(&self) -> bool {
+        self.attributes.is_empty()
+    }
+}
+
 pub fn compare(ours: &Objects, theirs: &Objects, all: &mut Differences) {
     for id in theirs.ids() {
         all.compared += 1;

@@ -52,7 +52,7 @@ fn laid_out(stage: &mut Stage, objects: &Objects) -> Changing {
         layouts: 0,
     };
     stage.load(objects).unwrap();
-    lay_out_page(stage, &mut page).unwrap();
+    lay_out_page(stage, &mut page, &[]).unwrap();
     page
 }
 

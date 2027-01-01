@@ -6,7 +6,7 @@
 
 use anyhow::{Context, Result};
 use penpot_checks::design::Design;
-use penpot_renderer::page::Stage;
+use penpot_renderer::page::{First, Stage};
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::{Container, ContainerId, File, Files, Objects};
 use penpot_sync_engine::value::Value;
@@ -32,6 +32,8 @@ pub struct Open<'a> {
     pub page: usize,
     /// The texts of the open page whose lines are not written yet.
     pub texts: FxHashSet<Uuid>,
+    /// What goes first in each round when the page is laid out again.
+    pub first: Vec<First>,
 }
 
 fn leaves(file: &File) -> Result<Vec<Leaf>> {
@@ -60,6 +62,7 @@ impl<'a> Open<'a> {
             stage,
             page: 0,
             texts: FxHashSet::default(),
+            first: Vec::new(),
         })
     }
 

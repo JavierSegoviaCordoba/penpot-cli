@@ -4,12 +4,15 @@
 
 //! Does an update while it looks at what the page of Penpot did in the same one, commit by commit, and says the first differences of each step.
 //!
-//! against <snapshot> <build/native/renderer> [theirs]
+//! against <file before> <library> <folder of the run> <build/native/renderer> [theirs]
 //!
 //! With `theirs`, each step starts from what Penpot had, so a difference is of that step alone.
 
 mod differences;
+mod record;
+mod reports;
 mod theirs;
+mod timers;
 
 use std::fs::File as DiskFile;
 use std::path::Path;
@@ -33,17 +36,16 @@ fn read(path: &Path, pool: &mut Pool) -> Result<Value> {
 
 fn main() -> Result<()> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let [snapshot, renderer, rest @ ..] = &arguments[..] else {
-        anyhow::bail!("say the folder of the snapshot and the one of the renderer");
+    let [before, library, run, renderer, rest @ ..] = &arguments[..] else {
+        anyhow::bail!("say the file, the library, the folder of the run and the one of the renderer");
     };
-    let (snapshot, renderer) = (Path::new(snapshot), Path::new(renderer));
-    let run = snapshot.join("runs/2-sign-up");
+    let (run, renderer) = (Path::new(run), Path::new(renderer));
     let mut pool = Pool::default();
-    let file = File::new(read(&snapshot.join("before/sign-up.transit"), &mut pool)?)?;
-    let library = File::new(read(&snapshot.join("page/library.transit"), &mut pool)?)?;
-    let commits = read(&run.join("commits.transit"), &mut pool)?;
+    let file = File::new(read(Path::new(before), &mut pool)?)?;
+    let library = File::new(read(Path::new(library), &mut pool)?)?;
     let (id, library_id) = (file.id, library.id);
-    let mut theirs = theirs::Theirs::new(file.clone(), &commits, rest.iter().any(|one| one == "theirs"))?;
+    let follow = rest.iter().any(|one| one == "theirs");
+    let mut theirs = theirs::Theirs::new(file.clone(), record::Record::read(run)?, follow);
     let files: Files = [file, library].into_iter().map(|file| (file.id, Arc::new(file))).collect();
 
     let catalog = Catalog::read(&std::fs::read_to_string(renderer.join("google-fonts.json"))?, &[])?;
@@ -56,6 +58,5 @@ fn main() -> Result<()> {
     let mut open = Open::new(files.clone(), id, stage)?;
     let mut clock = Clock::default();
     update(&mut open, &files, library_id, &known, &mut clock, &mut theirs)?;
-    clock.parts.iter().for_each(|(part, took)| println!("{took:>10.1?} {part}"));
-    Ok(())
+    reports::compare(&open, run)
 }

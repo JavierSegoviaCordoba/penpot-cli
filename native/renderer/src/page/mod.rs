@@ -18,5 +18,5 @@ mod stage;
 pub(crate) mod text;
 
 pub use clean::clean_layer;
-pub use laying_out::{Page, lay_out_boards, lay_out_page, resize_texts};
+pub use laying_out::{First, Page, lay_out_boards, lay_out_page, resize_texts};
 pub use stage::{Ask, Rounding, Stage};

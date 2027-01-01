@@ -14,10 +14,13 @@ use crate::open::Open;
 /// How many things the message has.
 const SAID: usize = 5;
 
-/// `library_before`: the library before its own changes, to know which sizes come from them.
-pub fn guarded(open: &Open, before: &Files, library_before: &File, allow: &Allow) -> Result<()> {
-    let mut sizes = Reading::new(before);
-    sizes.add(library_before);
+/// `library_before`: the library before its own changes, when it had any, to know which sizes come from them.
+pub fn guarded(open: &Open, before: &Files, library_before: Option<&File>, allow: &Allow) -> Result<()> {
+    let mut now = before.clone();
+    now.insert(open.id, File::new(open.value()?)?.into());
+    let mut sizes = Reading::new(&now);
+    library_before.into_iter().for_each(|library| sizes.add(library));
+    sizes.add(&before[&open.id]);
     let write = Write {
         before: &Design::new(before, open.id)?,
         after: &open.design()?,

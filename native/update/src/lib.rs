@@ -5,10 +5,13 @@
 //! The whole update of a library in a Penpot file, as the page of Penpot and the program in ClojureScript do it, without any of them.
 
 pub mod clock;
+pub mod disk;
 mod drawings;
+pub mod faults;
 pub mod fonts;
 mod frames;
 mod guarded;
+pub mod job;
 mod layers;
 mod near;
 pub mod open;
@@ -17,6 +20,7 @@ mod own_places;
 mod place;
 mod positions;
 mod relayout;
+pub mod shared;
 mod still;
 mod swapped;
 mod sync;

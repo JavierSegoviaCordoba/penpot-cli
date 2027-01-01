@@ -26,6 +26,16 @@ impl Open<'_> {
         Ok(())
     }
 
+    /// The program opens at the end each page that changed, so that the page mends in it what it mends when it is opened.
+    pub fn visit(&mut self) -> Result<()> {
+        for page in 0..self.pages.len() {
+            if self.pages[page].changed {
+                self.go_to(page)?;
+            }
+        }
+        self.write_positions()
+    }
+
     pub fn show(&mut self) -> Result<()> {
         let page = self.page;
         self.stage.load(&self.pages[page].objects)?;

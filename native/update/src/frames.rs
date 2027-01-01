@@ -29,11 +29,13 @@ fn modifiers(change: &Change) -> Result<Modifiers> {
 
 /// `apply-wasm-modifiers` with the grid of points off. When nothing gets another size, the renderer is not asked.
 pub fn change(stage: &mut Stage, layers: &mut Layers, changes: &[Change]) -> Result<()> {
-    let asked: Vec<Uuid> = changes.iter().map(|change| change.layer).collect();
-    let wanted: Vec<(Uuid, Modifiers)> = changes
-        .iter()
-        .map(|change| Ok((change.layer, modifiers(change)?)))
-        .collect::<Result<_>>()?;
+    let wanted = changes.iter().map(|change| Ok((change.layer, modifiers(change)?)));
+    modify(stage, layers, &wanted.collect::<Result<Vec<_>>>()?)
+}
+
+/// `apply-wasm-modifiers`, without rounding to whole points.
+pub fn modify(stage: &mut Stage, layers: &mut Layers, wanted: &[(Uuid, Modifiers)]) -> Result<()> {
+    let asked: Vec<Uuid> = wanted.iter().map(|(layer, _)| *layer).collect();
     let moved: Vec<(Uuid, Matrix)> = if wanted.iter().all(|(_, modifiers)| modifiers.only_moves()) {
         let inside = |(id, modifiers): &(Uuid, Modifiers)| {
             let matrix = modifiers.matrix();

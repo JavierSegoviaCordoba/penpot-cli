@@ -5,42 +5,21 @@
 //! The file of Penpot after each step, from the commits of its page.
 
 use anyhow::{Context, Result};
-use penpot_sync_engine::cljs::{Keyword, Uuid};
+use penpot_sync_engine::cljs::Uuid;
 use penpot_sync_engine::model::{Action, Change, File};
 use penpot_sync_engine::transit::{read, write};
 use penpot_sync_engine::value::{Pool, Value};
 use penpot_update::{Open, Step, Watch};
 
 use crate::differences::{Differences, compare};
+use crate::record::{LAYING_OUT, Record};
+use crate::timers;
 
 pub struct Theirs {
     file: File,
-    commits: Vec<Vec<Change>>,
-    done: usize,
+    record: Record,
     /// Whether every step starts from what Penpot had.
     follow: bool,
-}
-
-/// How many commits Penpot had made when a step ended.
-fn commits_until(step: Step) -> Option<usize> {
-    Some(match step {
-        Step::Opened => 0,
-        Step::Synced => 1,
-        Step::LaidOut => 6,
-        Step::Swapped => 7,
-        Step::Tokens => 10,
-        Step::TokensLaidOut => 13,
-        Step::PageOpened(0) => return None,
-        Step::PageLaidOut(0) => 17,
-        Step::Drawings(0) => 18,
-        Step::PageOpened(1) => 19,
-        Step::PageLaidOut(1) => 23,
-        Step::Drawings(1) => 24,
-        Step::PageOpened(_) => 26,
-        Step::PageLaidOut(_) => 30,
-        Step::Drawings(_) => 31,
-        Step::OwnPlaces => 34,
-    })
 }
 
 fn added(changes: &[Change]) -> Vec<Uuid> {
@@ -52,23 +31,8 @@ fn added(changes: &[Change]) -> Vec<Uuid> {
 }
 
 impl Theirs {
-    pub fn new(file: File, commits: &Value, follow: bool) -> Result<Self> {
-        let redo = |commit: &Value| -> Result<Vec<Change>> {
-            let changes = commit.get(Keyword::new("redo"));
-            Ok(changes
-                .items()
-                .unwrap_or_default()
-                .iter()
-                .map(Change::from_value)
-                .collect::<Result<_, _>>()?)
-        };
-        let commits = commits.items().context("the commits are not a list")?;
-        Ok(Self {
-            file,
-            commits: commits.iter().map(redo).collect::<Result<_>>()?,
-            done: 0,
-            follow,
-        })
+    pub fn new(file: File, record: Record, follow: bool) -> Self {
+        Self { file, record, follow }
     }
 }
 
@@ -77,7 +41,7 @@ impl Watch for Theirs {
     fn changes(&mut self, changes: Vec<Change>) -> Result<Vec<Change>> {
         let pairs: Vec<(String, String)> = added(&changes)
             .into_iter()
-            .zip(added(&self.commits[0]))
+            .zip(added(self.record.first()))
             .map(|(our, their)| (our.to_string(), their.to_string()))
             .collect();
         let all = Value::vector(changes.iter().map(Change::to_value).collect());
@@ -89,7 +53,7 @@ impl Watch for Theirs {
         println!(
             "{} changes and {} of Penpot, {} new layers",
             changes.len(),
-            self.commits[0].len(),
+            self.record.first().len(),
             pairs.len()
         );
         let changes = all.items().unwrap_or_default().iter().map(Change::from_value);
@@ -97,19 +61,24 @@ impl Watch for Theirs {
     }
 
     fn after(&mut self, step: Step, open: &mut Open) -> Result<()> {
-        let Some(until) = commits_until(step) else {
-            return Ok(());
-        };
-        for commit in &self.commits[self.done..until] {
-            self.file.apply(commit)?;
+        for commit in self.record.of(step, open.pages[open.page].id) {
+            self.file.apply(&commit.changes)?;
         }
-        self.done = until;
         let mut all = Differences::default();
         for page in &open.pages {
             let theirs = &self.file.page(page.id).context("a page is not in the file of Penpot")?.objects;
             compare(&page.objects, theirs, &mut all);
         }
         println!("== {step:?}: {all}");
+        if let Step::PageOpened(_) = step {
+            let id = open.pages[open.page].id;
+            let mut next = self.file.clone();
+            for commit in self.record.next_of(id, LAYING_OUT) {
+                next.apply(&commit.changes)?;
+            }
+            let theirs = &next.page(id).context("a page is not in the file of Penpot")?.objects;
+            timers::find(open, theirs)?;
+        }
         if self.follow {
             open.replace(self.file.clone(), |_| false)?;
             let objects = open.now().clone();

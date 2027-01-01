@@ -11,8 +11,9 @@ use crate::open::Open;
 
 impl Open<'_> {
     pub fn lay_out_again(&mut self) -> Result<()> {
+        let first = self.first.clone();
         let (stage, mut layers) = self.split(self.page);
-        lay_out_page(stage, &mut layers)?;
+        lay_out_page(stage, &mut layers, &first)?;
         self.write_positions()
     }
 }
