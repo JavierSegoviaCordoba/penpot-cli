@@ -19,21 +19,31 @@
 
 ;; In an update a layer whose place was touched stays where it is, and what it has inside goes where it would be in the component: the drawing of an icon
 ;; is left out of its frame. Each one goes back to the place that its frame gives it, with the renderer of the page, the outer ones first.
-(defn- frame-drawings! [page-id]
+(defn- put-in-place!
+  "`odd`: layers of the page -> {layer {:x :y :width :height}}, where each one has to be. What is inside of another one waits for it."
+  [page-id odd]
   (p/loop [left 4]
-    (let [objects (get-in (data-now) [:pages-index page-id :objects]) libs (all-files) file (get libs (file-id))
-          main-of (fn [s] (try (seen/near-main {:file file :libs libs} {:page-id page-id :objects objects} s) (catch :default _ nil)))
-          odd     (into {} (keep (fn [s] (when-let [to (seen/out-of-scale objects s main-of)] [(:id s) to]))) (vals objects))
-          tree    (into {} (comp (remove (fn [[id _]] (some odd (cfh/get-parent-ids objects id))))
+    (let [objects (get-in (data-now) [:pages-index page-id :objects]) odd' (odd objects)
+          tree    (into {} (comp (remove (fn [[id _]] (some odd' (cfh/get-parent-ids objects id))))
                                  (map (fn [[id to]] (let [b (:selrect (get objects id)) by (fn [k] (if (> (k b) 0.01) (/ (k to) (k b)) 1)) x (by :width) y (by :height)]
                                                       [id {:modifiers (cond-> (ctm/empty)
                                                                         (or (> (abs (- 1 x)) 0.0001) (> (abs (- 1 y)) 0.0001)) (ctm/resize (gpt/point x y) (gpt/point (:x b) (:y b)))
                                                                         true (ctm/move (gpt/point (- (:x to) (:x b)) (- (:y to) (:y b)))))}]))))
-                        odd)]
+                        odd')]
       (when (and (seq tree) (pos? left))
         (p/do (st/emit! (dwm/apply-wasm-modifiers tree :ignore-touched true :ignore-constraints true :ignore-snap-pixel true :skip-component-sync? true))
               (->> (page/end!) (p/fmap take!))
               (p/recur (dec left)))))))
+
+(defn- main-of "A layer of the page -> the one of its component that it follows." [page-id objects]
+  (let [libs (all-files) file (get libs (file-id))]
+    (fn [s] (try (seen/near-main {:file file :libs libs} {:page-id page-id :objects objects} s) (catch :default _ nil)))))
+
+(defn frame-drawings! "All the ones of a page, or only the ones of `ids`." [page-id & [ids]]
+  (put-in-place! page-id
+                 (fn [objects]
+                   (let [follows (main-of page-id objects)]
+                     (into {} (keep (fn [s] (when-let [to (seen/out-of-scale objects s follows)] [(:id s) to]))) (if ids (keep #(get objects %) ids) (vals objects)))))))
 
 ;; An update lays out the page that is open with the renderer, and every other page of the file with the old engine of the browser, that knows less
 ;; of texts and of boxes that hug: its heights are not the ones that a person sees when that page is touched. So each one is opened and laid out again.

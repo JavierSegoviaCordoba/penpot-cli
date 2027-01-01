@@ -11,6 +11,7 @@ import { copyAlign } from './copy-align.mjs';
 import { cutWrites } from './cut-writes.mjs';
 import { drawingLines } from './drawing-lines.mjs';
 import { duplicatePage } from './duplicate-page.mjs';
+import { keptOnSwitch } from './kept-on-switch.mjs';
 import { oneSideMargin } from './one-side-margin.mjs';
 import { placeCorners } from './place-corners.mjs';
 import { pluginData } from './plugin-data.mjs';
@@ -233,8 +234,8 @@ try {
     run(['publish', lib]); run(['link', uses, lib]);
     does(uses, [{ op: 'copy', component: 'Row', library: 'Margins', page: 'Page 1', name: 'line', x: 0, y: 0 }]);
     does(uses, [{ op: 'swap', id: (await layer(uses, 'status')).id, component: 'Two', library: 'Margins' }]);
-    // the swap gives the piece the name of its new component
-    const piece = async () => (await layers(uses)).find(l => l.name === 'Two');
+    // the swap leaves the piece the name of its place
+    const piece = async () => (await layers(uses)).find(l => l.name === 'status');
     const margin = async () => { const s = await piece(); return [s.layoutItemMargin?.m1 ?? 0, s.appliedTokens?.m1 ?? null]; };
     assert.deepEqual(await margin(), [4, 'space.xs'], 'after the swap');
     does(lib, [{ op: 'set', id: (await layers(lib)).find(l => l.name === 'Two' && l.mainInstance).id, corners: 7 }]);
@@ -246,6 +247,8 @@ try {
   await placeCorners();
 
   await swapSize();
+
+  await keptOnSwitch();
 
   await duplicatePage();
 

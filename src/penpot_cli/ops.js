@@ -96,7 +96,8 @@ async function move(s, { to, index, row, column }) {
   const parent = to === undefined ? s.parent : to === 'page' ? penpot.root : await ctx.shape(to); if (parent.$page && !ctx.samePage(s, parent)) no('a layer cannot go to another page');
   if (row !== undefined || column !== undefined) { if (!parent.grid) no(parent.name, ' has no grid'); parent.grid.appendChild(s, row, column) }
   else if (index !== undefined) parent.insertChild(index, s); else parent.appendChild(s);
-  await ctx.settle(); if (s.parent?.id !== parent.id) no('Penpot has not put ', s.name, ' in ', parent.name); // inside itself, for one
+  await ctx.settle(); if (parent.grid) { ctx.assignCells(parent.id); await ctx.settle() }
+  if (s.parent?.id !== parent.id) no('Penpot has not put ', s.name, ' in ', parent.name); // inside itself, for one
 }
 
 async function place(s, e, id = s.id) { // a new layer: its name for the next operations, its parent and its other values
@@ -144,19 +145,22 @@ async function hold(s, was) {
   if (other(s.x, was.x) || other(s.y, was.y)) { s.x = was.x; s.y = was.y; await ctx.settle() }
 }
 
-// What was put in the old piece goes with the new one: its name, its links, that it fills its place, the tokens of its margin and the corners of its place. Its lines go with its size. The new one has another id: it is found by its place.
+// What was put in the old piece goes with the new one: its name, its size, its links, that it fills its place, the tokens of its margin and the corners of its place,
+// and what the copy says of the layers that both have. Its lines go with its size.
 async function change(s, c) {
   const held = placeOf(s);
-  const up = s.parent, at = up.children.findIndex(k => k.id === s.id), name = ctx.renamed(s.id) && s.name, links = s.interactions.map(i => ({ trigger: i.trigger, action: i.action, delay: i.delay }));
+  const up = s.parent, at = up.children.findIndex(k => k.id === s.id), name = ctx.givenName(s.id), links = s.interactions.map(i => ({ trigger: i.trigger, action: i.action, delay: i.delay }));
   const fills = ['horizontalSizing', 'verticalSizing'].filter(k => s.layoutChild?.[k] === 'fill');
-  const tokens = ctx.placeTokens(s.id), corners = ctx.placeCorners(s.id);
+  const tokens = ctx.placeTokens(s.id), corners = ctx.placeCorners(s.id), size = ctx.givenSize(s.id);
+  if (up.grid) { ctx.assignCells(up.id); await ctx.settle() } // a piece without a cell would take the one of another
+  const said = ctx.said(s.id);
   s.swapComponent(c); await ctx.settle(); const now = up.children[at]; if (now?.component()?.id !== c.id) no('Penpot has not put the new component');
-  await hold(now, held);
+  await hold(now, held); await ctx.giveSize(now.id, size);
   if (name && now.name !== name) now.name = name;
   if (!now.interactions.length) for (const l of links) now.addInteraction(l.trigger, l.action, l.delay ?? undefined);
   for (const k of fills) if (now.layoutChild && now.layoutChild[k] !== 'fill') now.layoutChild[k] = 'fill';
   ctx.givePlaceTokens(now.id, tokens); ctx.giveCorners(now.id, corners);
-  await ctx.settle(); await ctx.thinInside(now.id); return now;
+  await ctx.settle(); await ctx.giveBack(said, now.id); await ctx.thinInside(now.id); return now;
 }
 
 export const operations = {
@@ -226,9 +230,12 @@ export const operations = {
   },
   async 'follow-again'(e) { known(e, 'id'); await ctx.pageOf(e.id); ctx.followAgain(e.id) },
   async switch(e) {
-    known(e, 'id', 'values'); const has = () => ctx.variant(e.id), at = has(); if (!at) no('it is not a copy of a component with variants');
-    for (const [k, v] of Object.entries(e.values || no('values are missing'))) { const now = has(), pos = now.findIndex(p => p.name.toLowerCase() === k.toLowerCase()); if (pos < 0) no('it has no property ', k, '; it has ', now.map(p => p.name).join(', ')); if (now[pos].value !== v) { (await ctx.shape(e.id)).switchVariant(pos, v); await ctx.settle() } }
-    const end = has(), odd = Object.entries(e.values).find(([k, v]) => end.find(p => p.name.toLowerCase() === k.toLowerCase())?.value !== v); if (odd) no('there is no variant with ', JSON.stringify(e.values));
+    known(e, 'id', 'values'); if (!ctx.variant(e.id)) no('it is not a copy of a component with variants');
+    const s = await ctx.shape(e.id), c = ctx.variantWith(e.id, e.values || no('values are missing')); if (c.id === s.component()?.id) return;
+    if (s.parent.grid) { ctx.assignCells(s.parent.id); await ctx.settle() }
+    const said = ctx.said(e.id); s.swapComponent(c); await ctx.settle();
+    if ((await ctx.shape(e.id)).component()?.id !== c.id) no('Penpot has not put the variant');
+    await ctx.giveBack(said, e.id);
   },
   // As the page does: everything of its own goes. `keep`: the words, what is hidden and the names are put again after it.
   async reset(e) { known(e, 'id', 'ids', 'keep'); await ctx.reset(e.ids || [e.id], e.keep ? list(e.keep === true ? ['text', 'hidden', 'name'] : e.keep) : []) },

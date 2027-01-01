@@ -83,6 +83,10 @@ export const adapted = [
   },
   // --- what is asked of the layers
   {
+    file: src('switching.cljs'), names: ['variant-with'],
+    from: [[`${workspace}/variants.cljs`, ['variant-switch']]],
+  },
+  {
     file: src('page_ids.cljs'), names: ['with-new-ids'],
     from: [[`${workspace}/pages.cljs`, ['duplicate-page']]],
   },

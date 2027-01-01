@@ -31,7 +31,7 @@ Read the `tree` again after each of these writes, and before the next one. An id
 
 | After | Look at |
 |---|---|
-| `switch`, `swap` | The layers inside are new, with other ids. A swapped icon can lose its name, its size and the tokens of its line and colour. A chip can go back to the words of its component |
+| `switch`, `swap` | The layers inside are new, with other ids. What the copy says of a layer stays if the new component has one with the same name and kind in the same place. The words stay only where both components say the same |
 | `duplicate`, `copy` | Only the new layer has an id that you know (`as`). What is inside is changed in a second write, with the ids of a new `tree` |
 | `duplicate-page` | Each layer of the new page has an id of its own, and the ones that you read before are of the first page. In a page that was duplicated with an older version, both can have the same ids: a change by id is not clear there |
 

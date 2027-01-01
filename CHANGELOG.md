@@ -54,6 +54,10 @@ Nothing here is a release yet: the repository has no tags.
 
 - `duplicate-page` left the layers of both pages with the same ids, as Penpot does, so a change by id was of two layers. Each layer of the new page has its own, and the
   links, the cells, the guides, the flows and the data of the plugins that named a layer of the page name the new one. A page that was duplicated before keeps its ids.
+- `switch` and `swap` keep what the copy says of a layer that the new component has too, also when its value is the same there: the tokens, the data of the plugins, the name
+  and the size of a piece inside. Penpot only takes what is different to the new one. Several values in one `switch` go straight to their variant, and the words are not lost in
+  another one in the middle; and the pieces stay in the order of the component, also in a grid. A swapped piece took the name
+  of its new component; it has the one of its place, when that is another one.
 - A write in a file whose texts have the token of a typography was refused with `no font` in some cases, although Penpot has that font.
 - `fixes --from` tries only the fixes of that extension, and not the ones of all the rules to say nothing of them.
 - `fixes` tries each proposal over the file as it is, and not over what another proposal of the same fault did: the second one could be said to be impossible, or look right, because of the first.

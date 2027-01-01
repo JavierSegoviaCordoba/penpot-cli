@@ -22,12 +22,12 @@ export const placeCorners = () => proof('a piece that is swapped has the corners
   does(uses, [{ op: 'copy', component: 'Card', library: 'Photos', page: 'Page 1', name: 'trip', x: 0, y: 0 }]);
   const swap = async (name, component) => does(uses, [{ op: 'swap', id: (await layer(uses, name)).id, component, library: 'Photos' }]);
   const corners = async name => { const s = await layer(uses, name); return [s.r1 ?? 0, s.r4 ?? 0, s.appliedTokens?.r1 ?? null] };
-  await swap('round', 'Hill');
-  assert.deepEqual(await corners('Hill'), [10, 10, 'radius.md'], 'the ones of its place');
+  await swap('round', 'Hill'); // the piece keeps the name of its place
+  assert.deepEqual(await corners('round'), [10, 10, 'radius.md'], 'the ones of its place');
   await swap('square', 'Coin');
-  assert.deepEqual(await corners('Coin'), [20, 20, null], 'its place says nothing: the ones of its component');
+  assert.deepEqual(await corners('square'), [20, 20, null], 'its place says nothing: the ones of its component');
   does(lib, [{ op: 'set', id: (await layers(lib)).find(l => l.name === 'Hill' && l.mainInstance).id, fills: ['#669933'] }]);
   run(['update', uses]);
-  assert.deepEqual(await corners('Hill'), [10, 10, 'radius.md'], 'after an update');
-  assert.doesNotMatch(run(['check', uses], { code: 5 }), /Hill/); // 5: this file has no theme on
+  assert.deepEqual(await corners('round'), [10, 10, 'radius.md'], 'after an update');
+  assert.doesNotMatch(run(['check', uses], { code: 5 }), /round/); // 5: this file has no theme on
 });

@@ -1,9 +1,12 @@
 ;; What is asked of a copy or of a layer with the calls of the panels of the page: its layout, its tokens, its links, and to be again as its component.
 (ns penpot-cli.copies
   (:require
+   [app.common.files.changes-builder :as pcb]
    [app.common.files.helpers :as cfh]
    [app.common.files.tokens :as cfo]
    [app.common.types.component :as ctk]
+   [app.common.types.shape.layout :as ctl]
+   [app.main.data.changes :as dch]
    [app.main.data.helpers :as dsh]
    [app.main.data.workspace.libraries :as dwl]
    [app.main.data.workspace.shape-layout :as dwsl]
@@ -25,6 +28,14 @@
     (when-let [odd (seq (remove #(str/starts-with? (name %) "layout") (keys values)))] (no "layout not supported: " (str/join ", " (map name odd))))
     (when (seq own) (st/emit! (dwsl/update-layout [id] own)))
     (when (seq item) (st/emit! (dwsl/update-layout-child [id] item)))))
+
+;; Penpot gives a cell to what comes into a grid only when somebody says which, and the rest wait without a place until something else changes there.
+(defn assign-cells! "Every piece of the grid `id` has a cell, the new ones the first that are free; nothing if it is not a grid or they all have one." [id]
+  (let [page-id (page-with id) {:keys [objects] :as page} (get-in (data-now) [:pages-index page-id]) grid (get objects id)]
+    (when (and (ctl/grid-layout? grid) (not= grid (ctl/assign-cells grid objects)))
+      (st/emit! (dch/commit-changes (-> (pcb/empty-changes nil page-id) (pcb/with-page page) (pcb/with-objects objects)
+                                        (pcb/update-shapes [id] ctl/assign-cells {:with-objects? true}) (pcb/reorder-grid-children [id])))
+                (ptk/data-event :layout/update {:ids [id]})))))
 
 ;; The page gives the size of a token to its layer with the old engine of the browser, that takes a margin of one side for one of two when its kind is not
 ;; said, and so moves its layer. What is around is laid out again with the renderer, as a person sees it.
