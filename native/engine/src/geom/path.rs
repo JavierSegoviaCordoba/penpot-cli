@@ -1,0 +1,117 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! The lines of a path, on the bytes of `app.common.types.path.impl`: 28 for each segment, with its numbers as float32.
+
+use crate::refused::{Refused, Result};
+use crate::value::{Matrix, Point, Value};
+
+const SEGMENT: usize = 28;
+const MOVE: u16 = 1;
+const LINE: u16 = 2;
+const CURVE: u16 = 3;
+const CLOSE: u16 = 4;
+
+/// Where each command has its points.
+fn places(command: u16) -> &'static [usize] {
+    match command {
+        MOVE | LINE => &[20],
+        CURVE => &[4, 12, 20],
+        _ => &[],
+    }
+}
+
+fn command(segment: &[u8; SEGMENT]) -> u16 {
+    u16::from_le_bytes([segment[0], segment[1]])
+}
+
+fn number(segment: &[u8; SEGMENT], at: usize) -> f64 {
+    f64::from(f32::from_le_bytes([segment[at], segment[at + 1], segment[at + 2], segment[at + 3]]))
+}
+
+fn bytes(content: &Value) -> Result<&[u8]> {
+    match content {
+        Value::Path(bytes) => Ok(bytes),
+        _ => Err(Refused::new("a path is not written as path data")),
+    }
+}
+
+/// `transform-content`.
+pub fn transform_content(content: &Value, matrix: &Matrix) -> Result<Value> {
+    let mut moved = bytes(content)?.to_vec();
+    for segment in moved.as_chunks_mut::<SEGMENT>().0 {
+        for at in places(command(segment)) {
+            let to = Point::new(number(segment, *at), number(segment, at + 4)).transform(matrix);
+            segment[*at..at + 4].copy_from_slice(&(to.x as f32).to_le_bytes());
+            segment[at + 4..at + 8].copy_from_slice(&(to.y as f32).to_le_bytes());
+        }
+    }
+    Ok(Value::Path(moved.into()))
+}
+
+/// `move-content`.
+pub fn move_content(content: &Value, by: Point) -> Result<Value> {
+    if by == Point::new(0.0, 0.0) {
+        return Ok(content.clone());
+    }
+    transform_content(content, &Matrix::translation(by))
+}
+
+/// `content-close?`: the same segments with their numbers almost equal.
+pub fn content_close(one: &Value, other: &Value) -> Result<bool> {
+    let (one, other) = (read(one)?, read(other)?);
+    let close = |(a, b): (&[u8; SEGMENT], &[u8; SEGMENT])| {
+        command(a) == command(b)
+            && places(command(a))
+                .iter()
+                .flat_map(|at| [*at, at + 4])
+                .all(|at| super::number::close(clamped(a, at), clamped(b, at)))
+    };
+    Ok(one.len() == other.len() && one.into_iter().zip(other).all(close))
+}
+
+/// The segments that Penpot knows. The others are not in the list that it makes of a path.
+fn read(content: &Value) -> Result<Vec<&[u8; SEGMENT]>> {
+    if content.is_nil() {
+        return Ok(Vec::new());
+    }
+    let segments = bytes(content)?.as_chunks::<SEGMENT>().0;
+    Ok(segments.iter().filter(|segment| (MOVE..=CLOSE).contains(&command(segment))).collect())
+}
+
+/// `normalize-coord`.
+fn clamped(segment: &[u8; SEGMENT], at: usize) -> f64 {
+    number(segment, at).clamp(-2_147_483_648.0, 2_147_483_647.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn path(segments: &[(u16, [f32; 6])]) -> Value {
+        let mut bytes = Vec::new();
+        for (command, numbers) in segments {
+            bytes.extend(command.to_le_bytes());
+            bytes.extend([0, 0]);
+            numbers.iter().for_each(|number| bytes.extend(number.to_le_bytes()));
+        }
+        Value::Path(bytes.into())
+    }
+
+    #[test]
+    fn only_the_points_of_each_command_move() {
+        let unused = [9.0, 9.0, 9.0, 9.0];
+        let with = |x, y| [unused[0], unused[1], unused[2], unused[3], x, y];
+        let before = path(&[(MOVE, with(1.0, 2.0)), (CURVE, [1.0, 1.0, 2.0, 2.0, 3.0, 3.0]), (CLOSE, with(0.0, 0.0))]);
+        let after = path(&[
+            (MOVE, with(11.0, 1.0)),
+            (CURVE, [11.0, 0.0, 12.0, 1.0, 13.0, 2.0]),
+            (CLOSE, with(0.0, 0.0)),
+        ]);
+        assert_eq!(move_content(&before, Point::new(10.0, -1.0)).unwrap(), after);
+        assert!(content_close(&before, &before).unwrap());
+        assert!(!content_close(&before, &after).unwrap());
+        assert!(move_content(&Value::Nil, Point::new(1.0, 1.0)).is_err());
+    }
+}
