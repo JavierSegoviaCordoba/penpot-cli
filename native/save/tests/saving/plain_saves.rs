@@ -37,6 +37,17 @@ pub fn some_changes(n: u64) -> Vec<Value> {
 }
 
 #[test]
+fn it_says_its_protocol_without_an_account() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_penpot-save"))
+        .arg("--version")
+        .env_remove("PENPOT_CLI_SERVER")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "{\"protocol\":1}\n");
+}
+
+#[test]
 fn several_files_are_saved_as_one_thing() {
     let bench = Bench::new([file(1), file(2)]);
     let ended = bench.save(&[(1, some_changes(1)), (2, some_changes(2))]).is("SAVED");
