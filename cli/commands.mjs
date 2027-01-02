@@ -17,6 +17,7 @@ import { known, loadAll } from './extensions/store.mjs';
 import { inFolder } from './names.mjs';
 import { versions } from './program.mjs';
 import { advice, advised, option } from './engine.mjs';
+import { isAlone, putBack, take } from './take/index.mjs';
 import { Refusal, exits, looks, part, pieces, report, say, state, table } from './print.mjs';
 
 const slashes = file => path.resolve(file).replaceAll('\\', '/');
@@ -325,10 +326,11 @@ export const groups = {
     mend: { args: '<file> [page]', summary: 'lays out again what `check` finds out of place', writes: true, async run(c, [file, page]) { return written(await c.ask({ cmd: 'mend', file: await c.names.file(file), pages: page ? [page] : [], dry: c.dry, allow: c.allow }), c); } },
     themes: { args: '<file> <theme...>', summary: 'turns on exactly those themes: "Mode/Light" "Brand/Blue"', writes: true, async run(c, [file, ...themes]) { return written(await c.ask({ cmd: 'themes', file: await c.names.file(file), themes, dry: c.dry, allow: c.allow }), c); } },
     update: {
-      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { from: ['library', 'only that one'], all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'], ...independent },
+      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { from: ['library', 'only that one'], all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'], 'double-check': ['', 'the engine of Penpot also looks at how each file is laid out before it is saved. It opens the files whole: it takes some GB and much longer'], ...independent },
       async run(c, [file]) {
         needsOne(c, file);
         if (file && c.independent) throw new Refusal('--independent is for --all: one file is one piece');
+        if (isAlone(c)) { const r = await take(c, file); return file ? written(r, c) : said(r, c, { cmd: 'update' }); }
         if (file && c.from) return written(await c.ask({ cmd: 'accept', file: await c.names.file(file), library: await c.names.file(c.from), dry: c.dry, allow: c.allow }), c);
         const what = await everyone(c, file); return file ? written(await c.ask({ cmd: 'update', ...what, dry: c.dry, allow: c.allow }), c) : job(c, { cmd: 'update', ...what }); },
     },
@@ -347,7 +349,7 @@ export const groups = {
         return job(c, { cmd: 'resume', job: id, fix, without: list(c.without) });
       },
     },
-    undo: { args: '[job]', summary: 'puts back what a job or a command wrote, in all its files; the last one if it is not said', writes: true, async run(c, [id]) { return job(c, { cmd: 'undo', job: id, marks: marksOfAll(await loadAll()) }); } },
+    undo: { args: '[job]', summary: 'puts back what a job or a command wrote, in all its files; the last one if it is not said', writes: true, async run(c, [id]) { const marks = marksOfAll(await loadAll()); return isAlone(c) ? said(await putBack(c, id, marks), c, { cmd: 'undo' }) : job(c, { cmd: 'undo', job: id, marks }); } },
     history: {
       args: '[job]', summary: 'what was written, and how each piece of a job ended', options: { last: ['number', '20 if it is not said'] },
       async run(c, [id]) {

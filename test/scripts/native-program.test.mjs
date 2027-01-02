@@ -1,4 +1,4 @@
-// How the program in Rust gets to its place, and what the build says without it. Nothing is compiled here.
+// How the programs in Rust get to their place, and what the build says without them. Nothing is compiled here.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,8 +26,8 @@ test('without Rust, or when it cannot be built, the build goes on, says how to h
     [{ version: () => 'cargo 1', build() { throw new Error('it is too old\nand more'); } }, /it is too old: /],
   ]) {
     fs.writeFileSync(at, 'of another build');
-    assert.match(makeIfPossible({ ...how, at }), said);
+    assert.match(makeIfPossible({ ...how, at: [at] }), said);
     assert.deepEqual(fs.readdirSync(folder), []);
   }
-  assert.equal(makeIfPossible({ version: () => 'cargo 1', build() {}, at }), undefined);
+  assert.equal(makeIfPossible({ version: () => 'cargo 1', build() {}, at: [at] }), undefined);
 });
