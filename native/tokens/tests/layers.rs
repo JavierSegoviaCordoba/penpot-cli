@@ -59,7 +59,7 @@ macro_rules! cases {
     ($($name:ident)*) => { $(#[test] fn $name() { check(&stringify!($name).replace('_', "-")); })* };
 }
 
-cases! { radius colours numbers shadows texts layouts mixed grouped sizes many rows styles sets places turns old_texts odd_fonts pages guides }
+cases! { radius colours numbers shadows texts layouts mixed grouped sizes many rows grids styles sets places turns old_texts odd_fonts pages guides }
 
 #[test]
 fn a_page_gets_its_colour() {

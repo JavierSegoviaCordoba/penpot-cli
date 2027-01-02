@@ -7,8 +7,9 @@
 
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::component::{has_layout, is_absolute};
+use penpot_sync_engine::grid::assign;
 use penpot_sync_engine::model::Objects;
-use penpot_sync_engine::refused::{Refused, Result};
+use penpot_sync_engine::refused::Result;
 use penpot_sync_engine::value::Shape;
 
 use super::action::Action;
@@ -20,29 +21,32 @@ fn is_sized(shape: &Shape, side: Keyword, how: &str) -> bool {
     shape.get(side).as_keyword().is_some_and(|sizing| sizing.name() == how)
 }
 
-/// The sides of `parent`, which adapts to what it has, that nothing can fill.
-fn cannot_fill(objects: &Objects, parent: &Shape) -> Result<[bool; 2]> {
-    if has_layout(parent, Keyword::new("grid")) {
-        return Err(Refused::new(
-            "a layer of a grid has the limits of its size from a token, and that is not done yet",
-        ));
+/// `row`, `column` and the same in reverse. A grid has none, also when it keeps the one of the flex layout that it had before.
+fn direction(parent: &Shape) -> &'static str {
+    match parent.get(kw::LAYOUT_FLEX_DIR).as_keyword() {
+        Some(direction) if !has_layout(parent, kw::GRID) => direction.name(),
+        _ => "",
     }
-    let direction = parent.get(kw::LAYOUT_FLEX_DIR).as_keyword().map_or("", |direction| direction.name());
+}
+
+/// The sides of `parent`, which adapts to what it has, that nothing can fill.
+fn cannot_fill(objects: &Objects, parent: &Shape) -> [bool; 2] {
+    let (direction, grid) = (direction(parent), has_layout(parent, kw::GRID));
     let children: Vec<_> = parent.children().iter().filter_map(|id| objects.get(*id)).collect();
-    let children = children.iter().filter(|child| !is_absolute(child) && !child.get(kw::HIDDEN).truthy());
+    let children = children.iter().filter(|child| !is_absolute(child));
     let fills = |side: Keyword| children.clone().map(move |child| is_sized(child, side, "fill"));
     let sides = [(kw::LAYOUT_ITEM_H_SIZING, "column"), (kw::LAYOUT_ITEM_V_SIZING, "row")];
-    Ok(sides.map(|(side, across)| {
-        if !is_sized(parent, side, "auto") || direction.is_empty() {
+    sides.map(|(side, across)| {
+        if !is_sized(parent, side, "auto") || (direction.is_empty() && !grid) {
             return false;
         }
-        // Across the direction every child has to fill it; along, one is enough.
+        // Across the direction every child has to fill it; along it and in a grid, one is enough.
         if direction.starts_with(across) {
             fills(side).all(|fill| fill)
         } else {
             fills(side).any(|fill| fill)
         }
-    }))
+    })
 }
 
 fn fix(shape: &mut Shape, side: Keyword) -> bool {
@@ -63,13 +67,9 @@ pub fn write(page: &mut Page, value: Option<f64>, ids: &[Uuid], attributes: &Att
     let before = page.before.clone();
     for id in ids {
         let Some(parent) = before.get(*id) else { continue };
-        let [all_width, all_height] = cannot_fill(&before, parent)?;
-        // Along the direction only the children that fill it change; across, all of them.
-        let across = parent
-            .get(kw::LAYOUT_FLEX_DIR)
-            .as_keyword()
-            .map_or("", |direction| direction.name())
-            .to_owned();
+        let [all_width, all_height] = cannot_fill(&before, parent);
+        // Along the direction and in a grid only the children that fill it change; across, all of them.
+        let across = direction(parent);
         page.edit(parent.children(), |child| {
             let mut changed = false;
             for (side, fixed, all) in [
@@ -88,10 +88,16 @@ pub fn write(page: &mut Page, value: Option<f64>, ids: &[Uuid], attributes: &Att
             continue;
         };
         let Some(now) = page.objects.get(parent).cloned() else { continue };
-        let fixed = cannot_fill(page.objects, &now)?;
+        let (fixed, objects) = (cannot_fill(page.objects, &now), page.objects.clone());
         page.edit(&[parent], |parent| {
             let sides = sides.iter().zip(fixed).filter(|(_, fixed)| *fixed);
-            Ok(sides.fold(false, |changed, (side, _)| fix(parent, *side) || changed))
+            let changed = sides.fold(false, |changed, (side, _)| fix(parent, *side) || changed);
+            if !has_layout(parent, kw::GRID) {
+                return Ok(changed);
+            }
+            let cells = parent.get(kw::LAYOUT_GRID_CELLS);
+            assign(parent, &objects)?;
+            Ok(changed || parent.get(kw::LAYOUT_GRID_CELLS) != cells)
         })?;
     }
     page.lay_out_later(ids);

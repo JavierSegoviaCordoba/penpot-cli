@@ -5,6 +5,7 @@
 //! The functions that an expression may call. `libm` has the same ones that browsers use; what is left of a difference goes away with the four decimals.
 
 use penpot_sync_engine::cljs::js::round;
+use penpot_sync_engine::geom::sine_cosine;
 
 use super::Stop;
 use crate::js::number;
@@ -42,8 +43,8 @@ pub fn unary(name: &str, n: f64) -> Result<f64, Stop> {
         "-" => -n,
         "+" => n,
         "!" => factorial(n)?,
-        "sin" => libm::sin(n),
-        "cos" => libm::cos(n),
+        "sin" => sine_cosine(n).0,
+        "cos" => sine_cosine(n).1,
         "tan" => libm::tan(n),
         "asin" => libm::asin(n),
         "acos" => libm::acos(n),

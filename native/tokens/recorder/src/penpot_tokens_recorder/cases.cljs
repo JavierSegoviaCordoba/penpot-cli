@@ -135,6 +135,20 @@
           (board :limits 600 {:layout-item-h-sizing :auto :applied-tokens {:layout-item-min-w "w"}} (piece :h 30 {:layout-item-max-w "w"} :layout-item-h-sizing :fill) (piece :g 0 {}))
           (board :across 800 {:layout-item-v-sizing :auto :applied-tokens {:layout-item-min-h "h"}} (piece :j 30 {} :layout-item-v-sizing :fill) (piece :i 0 {} :layout-item-v-sizing :fill)))))
 
+(defn- grids "The limits of a layer inside of grids that adapt, and the ones of a grid: what fills them, and the cells of the layers without one." []
+  (let [cell  (fn [n column] [(uuid/custom 9 n) {:id (uuid/custom 9 n) :row 1 :column column :row-span 1 :column-span 1 :position :auto :align-self :auto :justify-self :auto :shapes []}])
+        board (fn [label y n more & children]
+                (into [:frame label (merge {:x 0 :y y :width 300 :height 100 :layout :grid :layout-grid-dir :row :layout-gap-type :multiple :layout-gap {:row-gap 0 :column-gap 10} :layout-align-items :start
+                                            :layout-justify-items :start :layout-justify-content :stretch :layout-align-content :stretch :layout-padding-type :simple :layout-padding {:p1 0 :p2 0 :p3 0 :p4 0}
+                                            :layout-grid-columns [{:type :flex :value 1} {:type :fixed :value 50}] :layout-grid-rows [{:type :flex :value 1}] :layout-grid-cells (into {} [(cell n 1) (cell (inc n) 2)])} more)]
+                      children))
+        piece (fn [label x applied & {:as more}] [:rect label (merge {:x x :y 0 :width 20 :height 20 :applied-tokens applied} more)])]
+    (file [["w" :sizing "40"] ["h" :sizing "30"]]
+          (board :child 0 1 {:layout-item-h-sizing :auto} (piece :b 30 {:layout-item-min-w "w"} :layout-item-h-sizing :fill) (piece :a 0 {}))
+          (board :parent 200 3 {:layout-item-h-sizing :auto :layout-item-v-sizing :auto :layout-flex-dir :column :applied-tokens {:layout-item-min-h "h"}}
+                 (piece :d 30 {} :layout-item-v-sizing :fill) (piece :c 0 {}))
+          (board :fixed 400 5 {} (piece :f 30 {:layout-item-max-h "h"} :layout-item-v-sizing :fill) (piece :e 0 {})))))
+
 (defn- styles "A whole text style with parts of it on their own, and names of fonts that are not written the same." []
   (let [text (fn [label y applied & {:as more}] [:text label (merge {:x 0 :y y :width 200 :height 20 :words "Hello John Doe" :grow-type :fixed :applied-tokens applied} more)])]
     (file [["size" :font-size "20.5"] ["family" :font-family ["iNTER" "Roboto"]] ["weight" :font-weight "semi bold italic"] ["upper" :text-case "Uppercase"] ["brand" :color "#336699"]
@@ -162,4 +176,4 @@
 
 (def all
   [["places" moving/places] ["turns" moving/turns] ["old-texts" old/colours] ["odd-fonts" old/fonts] ["pages" moving/pages] ["guides" moving/guides]
-   ["radius" radius] ["colours" colours] ["numbers" numbers] ["shadows" shadows] ["texts" texts] ["layouts" layouts] ["mixed" mixed] ["grouped" grouped] ["sizes" sizes] ["many" many] ["rows" rows] ["styles" styles] ["sets" sets] ["background" background]])
+   ["radius" radius] ["colours" colours] ["numbers" numbers] ["shadows" shadows] ["texts" texts] ["layouts" layouts] ["mixed" mixed] ["grouped" grouped] ["sizes" sizes] ["many" many] ["rows" rows] ["grids" grids] ["styles" styles] ["sets" sets] ["background" background]])

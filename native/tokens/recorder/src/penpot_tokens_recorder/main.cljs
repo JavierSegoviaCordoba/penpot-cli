@@ -1,6 +1,7 @@
 ;; Runs the functions of Penpot that the crate has to equal, on invented cases, and writes what they answer.
 ;;   node recorder.js values <cases.json> <answers.json>   the value of each token (values.cljs)
 ;;   node recorder.js layers <folder>                       what the tokens change in the layers of small files (layers.cljs)
+;;                                                          with PENPOT_CLI_RENDERER, the folder build/penpot/renderer
 (ns penpot-tokens-recorder.main
   (:require
    [penpot-tokens-recorder.layers :as layers]
