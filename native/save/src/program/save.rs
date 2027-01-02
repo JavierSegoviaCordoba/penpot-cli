@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! `save` and `download`.
+//! `save`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,9 +10,8 @@ use std::thread;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use penpot_checks::guard::{Allow, Problem};
-use penpot_sync_engine::cljs::{Keyword, Uuid};
+use penpot_sync_engine::cljs::Uuid;
 use penpot_sync_engine::model::File;
-use penpot_sync_engine::value::Value;
 use rustc_hash::FxHashMap;
 use serde_json::{Value as Json, json};
 
@@ -194,22 +193,4 @@ pub fn save(job: Save) -> Result<Json> {
     drop(preparing);
     let written = writer.write_all(ready, &taken, job::about(job.record))?;
     Ok(answer::written(&written))
-}
-
-/// Brings the files to the cache. Gives what the server says of each one.
-pub fn download(job: job::Download) -> Result<Json> {
-    let tools = Tools::open()?;
-    let downloads = tools.downloads();
-    let mut files = Vec::new();
-    let ids: Vec<Uuid> = job::ids(&job.files)?.into_iter().collect();
-    let about = |id: &Uuid| {
-        let file = downloads.file(*id)?;
-        let keys = ["id", "name", "revn", "vern", "project-id"].map(Keyword::new);
-        Ok(plain(&Value::map(keys.map(|key| (key, file.get(key))))))
-    };
-    read_ahead(&ids, FILES_AHEAD, about, |_, file| {
-        files.push(file);
-        Ok(())
-    })?;
-    Ok(json!({ "files": files }))
 }

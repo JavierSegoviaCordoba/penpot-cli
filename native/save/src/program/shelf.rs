@@ -13,8 +13,7 @@ use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::model::{File, Files};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::files::{Downloads, read};
-use crate::server::Failed;
+use crate::files::{Downloads, is_not_there, read};
 
 pub struct Shelf<'a> {
     downloads: Downloads<'a>,
@@ -34,12 +33,6 @@ fn used(file: &File) -> FxHashSet<Uuid> {
     }
     used.remove(&file.id);
     used
-}
-
-/// Only what is not there any more is left out. A server that does not answer is said, never taken for nothing.
-fn is_not_there(error: &anyhow::Error) -> bool {
-    let status = error.downcast_ref::<Failed>().and_then(|failed| failed.status);
-    matches!(status, Some(403 | 404))
 }
 
 impl<'a> Shelf<'a> {

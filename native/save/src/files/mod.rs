@@ -5,6 +5,7 @@
 //! The files as the server has them, in the same copies on the disk that `penpot-cli` keeps, so that one copy serves both.
 
 mod cache;
+mod head;
 mod kept;
 mod length;
 
@@ -13,13 +14,15 @@ use std::io::BufReader;
 use std::path::Path;
 
 use anyhow::{Result, anyhow};
-use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
+use penpot_sync_engine::cljs::{Keyword, Uuid, kw, random_id};
 use penpot_sync_engine::transit;
 use penpot_sync_engine::value::{Pool, Value};
 
 pub use cache::Cache;
+use head::head;
+use kept::Kept;
 
-use crate::server::{Row, Server};
+use crate::server::{Failed, Row, Server};
 use crate::workspace::Workspace;
 
 /// How many files are read while another one is worked on.
@@ -35,6 +38,12 @@ pub struct Downloads<'a> {
 pub fn read(path: &Path) -> Result<Value> {
     let source = BufReader::with_capacity(1 << 20, DiskFile::open(path).map_err(|why| anyhow!("{}: {why}", path.display()))?);
     transit::read_from(source, &mut Pool::default()).map_err(|why| anyhow!("{} cannot be read: {why}", path.display()))
+}
+
+/// Only what is not there any more is left out. A server that does not answer is said, never taken for nothing.
+pub fn is_not_there(error: &anyhow::Error) -> bool {
+    let status = error.downcast_ref::<Failed>().and_then(|failed| failed.status);
+    matches!(status, Some(403 | 404))
 }
 
 /// What changes when a file does, as its answer and the list of its project say it.
@@ -63,33 +72,60 @@ impl Downloads<'_> {
         Some(about(&build, &project, &row))
     }
 
-    /// The copy of the disk, if it is still that one. Whatever is not sure is downloaded.
-    fn kept(&self, cache: &Cache, id: Uuid) -> Option<Value> {
+    /// What is made of the copy of the disk, if it is still that one. Whatever is not sure is downloaded.
+    fn kept<T>(&self, id: Uuid, take: impl FnOnce(Kept) -> Option<T>) -> Option<T> {
+        let cache = self.cache.as_ref()?;
         let copy = cache.look(id)?;
         if self.about_now(copy.about())? != *copy.about() {
             return None;
         }
-        let file = copy.read();
-        if file.is_none() {
+        let taken = take(copy);
+        if taken.is_none() {
             cache.drop(id);
         }
-        file
+        taken
+    }
+
+    /// Brings the text of a file, and keeps a copy. `read` gives at least what the file says of itself.
+    fn bring(&self, id: Uuid, text: &Path, read: impl FnOnce(&Path) -> Result<Value>) -> Result<Value> {
+        // The Penpot of before the answer: if it is changed meanwhile, what is kept is of nobody and is not used.
+        let build = self.cache.as_ref().and_then(|_| self.server.build().ok().flatten());
+        self.server.file_to(id, text)?;
+        let file = read(text)?;
+        if let Some((cache, build)) = self.cache.as_ref().zip(build) {
+            cache.keep(id, &about(&build, &file.get(Keyword::new("project-id")), &file), text);
+        }
+        Ok(file)
+    }
+
+    /// The text of a file as the server has it now, in `to`, and what the file says of itself.
+    pub fn copy(&self, id: Uuid, to: &Path) -> Result<Value> {
+        // Beside, and then it takes its name: nobody reads a half one.
+        let new = to.with_extension(format!("{}.new", random_id()));
+        let kept = self.kept(id, |copy| copy.copy(&new));
+        let head = if kept.is_some() {
+            head(&new, id)
+        } else {
+            self.bring(id, &new, |text| head(text, id))
+        };
+        let head = head.and_then(|head| {
+            std::fs::rename(&new, to)?;
+            Ok(head)
+        });
+        if head.is_err() {
+            let _ = std::fs::remove_file(&new);
+        }
+        head
     }
 
     /// A file as the server has it now.
     pub fn file(&self, id: Uuid) -> Result<Value> {
-        if let Some(file) = self.cache.as_ref().and_then(|cache| self.kept(cache, id)) {
+        if let Some(file) = self.kept(id, Kept::read) {
             return Ok(file);
         }
-        // The Penpot of before the answer: if it is changed meanwhile, what is kept is of nobody and is not used.
-        let build = self.cache.as_ref().and_then(|_| self.server.build().ok().flatten());
         let text = self.workspace.fresh("file");
-        self.server.file_to(id, &text)?;
-        let file = read(&text)?;
-        if let Some((cache, build)) = self.cache.as_ref().zip(build) {
-            cache.keep(id, &about(&build, &file.get(Keyword::new("project-id")), &file), &text);
-        }
+        let file = self.bring(id, &text, read);
         let _ = std::fs::remove_file(&text);
-        Ok(file)
+        file
     }
 }
