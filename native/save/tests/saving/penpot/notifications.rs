@@ -43,6 +43,8 @@ fn join(world: &mut World, listener: Listener) {
 }
 
 pub fn serve(stream: TcpStream, world: &Mutex<World>) -> Option<()> {
+    // Two small messages one after another would wait for each other, and the proofs count short times.
+    stream.set_nodelay(true).ok()?;
     let to = stream.try_clone().ok()?;
     let mut session = None;
     let look = |request: &Request, response: Response| {
