@@ -18,6 +18,9 @@ pub struct Version {
     pub id: Uuid,
     pub label: String,
     pub state: State,
+    pub revn: u64,
+    /// Penpot made it before it put another one back.
+    pub is_copy: bool,
 }
 
 pub struct Kept {
@@ -64,6 +67,20 @@ impl Kept {
     pub fn give_new_vern(&mut self) {
         let vern = Keyword::new("vern");
         self.state.file.set(vern, (self.state.number(vern) + 1) as f64);
+    }
+
+    /// The last one first.
+    pub fn keep_version(&mut self, label: &str, is_copy: bool) -> Uuid {
+        let id = random_id();
+        let version = Version {
+            id,
+            label: label.into(),
+            state: self.state.clone(),
+            revn: self.revn,
+            is_copy,
+        };
+        self.versions.insert(0, version);
+        id
     }
 
     pub fn save(&mut self, changes: &[Value]) -> Result<(), String> {

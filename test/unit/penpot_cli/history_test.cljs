@@ -66,6 +66,8 @@
 (deftest the-record-of-a-job
   (let [id (history/new-id "New pay button")]
     (is (re-find #"new-pay-button$" id))
+    (is (nil? (history/record id)) "a name that is kept is no write")
+    (is (not= id (history/new-id "New pay button")) "another one that starts at the same moment")
     (history/put-record! {:id id :name "New pay button" :state "SAVED" :files []})
     (is (= "SAVED" (:state (history/record id))))
     (is (= [id] (map :id (history/records))))))

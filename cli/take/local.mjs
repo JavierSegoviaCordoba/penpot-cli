@@ -9,7 +9,7 @@ export class Stopped extends Error {
 }
 
 export function localFiles({ programs, server, folder }) {
-  const before = new Map(), after = new Map(), gone = new Set(), teams = new Map(), named = new Map();
+  const before = new Map(), after = new Map(), gone = new Set(), teams = new Map(), named = new Map(), read = new Map();
   const whole = name => path.join(folder, name).replaceAll('\\', '/');
   return {
     whole, before, gone,
@@ -19,7 +19,7 @@ export function localFiles({ programs, server, folder }) {
       if (!files.length && !Object.keys(free).length) return;
       const answer = await programs.save('download', { files, to: folder, free });
       if (!answer.files) throw new Stopped(answer);
-      for (const x of answer.files) { before.set(x.id, x.path.replaceAll('\\', '/')); teams.set(x.id, x['team-id']); named.set(x.id, x.name); }
+      for (const x of answer.files) { before.set(x.id, x.path.replaceAll('\\', '/')); teams.set(x.id, x['team-id']); named.set(x.id, x.name); read.set(x.id, { revn: x.revn, project: x['project-id'] }); }
       for (const id of answer.missing ?? []) gone.add(id);
     },
     now: id => after.get(id) ?? before.get(id),
@@ -28,6 +28,8 @@ export function localFiles({ programs, server, folder }) {
     changed: id => after.has(id),
     size: id => fs.statSync(before.get(id)).size,
     name: id => named.get(id),
+    /** The number of the file that was brought, and its project. */
+    readAs: id => read.get(id),
     /** The fonts of the team of each file: one list for all the files of a team. */
     async teamFonts(ids) {
       const asked = new Map();

@@ -49,6 +49,8 @@ fn the_first_one_that_is_refused_leaves_nothing_written() {
     bench.penpot.fail(UPDATE, 1, Fault::Says(500));
     save_two(&bench).is("NOTHING WRITTEN");
     all_is_as_before(&bench);
+    // It said no, so nothing is on its way and no version has to go over the file.
+    assert_eq!(bench.penpot.world().faults.count("restore-file-snapshot"), 0);
 }
 
 #[test]

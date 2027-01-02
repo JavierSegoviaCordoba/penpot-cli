@@ -54,7 +54,7 @@
           pieces (mapv #(update % :allow into (:allow request)) (flat (:pieces request)))
           name'  (or (:name request) "job")
           alone? (boolean (or independent (:independent request)))
-          id     (or id (history/new-id name'))
+          id     (or id (when-not dry (history/new-id name')))
           _      (when-not (or dry (history/request id)) (history/put-request! id request))
           put    (fn [m] (when-not dry
                            (history/put-record! (merge {:id id :name name' :job true :at (.toISOString (js/Date.)) :tries (inc (or tries 0)) :ask ask} m))))

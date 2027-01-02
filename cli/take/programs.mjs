@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { data } from '../account.mjs';
+import { checkMemory } from './memory.mjs';
 import { versions } from '../program.mjs';
 
 const ours = path.join(import.meta.dirname, '..', '..', 'build', 'native');
@@ -64,12 +65,13 @@ export function programs({ account, engine = 'rust', folder = ours, say }) {
     /** What a job of `penpot-update` needs. */
     async needs(job) {
       const lines = [], { code, errors } = await run(update, ['--needs', job], { env: open, onLine: line => lines.push(line) });
-      if (code) throw new Lacking(errors, 'learn');
+      if (code) { checkMemory(errors); throw new Lacking(errors, 'learn'); }
       return JSON.parse(lines[0]);
     },
     /** 1 is that it refused some file, and its answer says which ones. */
     async update(job) {
       const { code, errors } = await run(update, [job], { env: open });
+      if (code !== 0 && code !== 1) checkMemory(errors);
       if (code !== 0 && code !== 1) throw new Lacking(`the program in Rust failed: ${errors}`, 'learn');
     },
     /** A command of `penpot-save`: its answer, or `{ ended }` with its last words when there is none. Once it writes, it is never cut in the middle by who stops this command. */

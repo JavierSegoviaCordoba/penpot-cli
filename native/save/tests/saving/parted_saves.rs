@@ -15,10 +15,10 @@ use crate::plain_saves::assert_same;
 use crate::sample::{board_of, file, id, page_of, rename, set};
 
 /// So that each part is of some boards, of six.
-const SMALL: &str = "0.0025";
+pub const SMALL: &str = "0.0025";
 
 /// Something in every layer of the file.
-fn many_changes(n: u64) -> Vec<Value> {
+pub fn many_changes(n: u64) -> Vec<Value> {
     let boards = [1, 2]
         .into_iter()
         .flat_map(|page| (1..=3).map(move |board| (page_of(n, page), board_of(n, page, board))));

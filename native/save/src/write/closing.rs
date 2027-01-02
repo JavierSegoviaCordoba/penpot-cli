@@ -56,9 +56,7 @@ impl Writer<'_> {
         self.history.put_record(&record)?;
         for (file, version) in spare {
             // One that stays does no harm.
-            let _ = self
-                .server
-                .rpc("delete-file-snapshot", [("file-id", file.into()), ("id", version.into())]);
+            self.server.drop_version(file, version);
         }
         Ok(Written {
             state: State::Saved,

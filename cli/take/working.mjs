@@ -1,11 +1,12 @@
 // One job of `penpot-update`: some files that take the same libraries. What it lacks is brought, and then it is asked again.
 import fs from 'node:fs';
 import { bring, missing, ofTeam } from './fonts.mjs';
+import { isMemory, noMemory } from './memory.mjs';
 import { together } from './plan.mjs';
 
 const rust = { name: 'rust' };
 /** What its guard stops is nobody's lack: a page would stop it too. */
-const refused = ({ refused: why, kind, problems }) => ({ state: 'bad', why: why.replace(/^refused: /, ''), engine: kind === 'guard' ? rust : { ...rust, lacks: 'learn' }, ...(problems?.length && { problems }) });
+const refused = ({ refused: why, kind, problems }) => isMemory(why) ? { state: 'bad', why: noMemory, engine: rust } : ({ state: 'bad', why: why.replace(/^refused: /, ''), engine: kind === 'guard' ? rust : { ...rust, lacks: 'learn' }, ...(problems?.length && { problems }) });
 const done = (x, libraries) => ({ state: 'good', did: { changes: x.changes, libraries }, engine: rust, asked: x.asked ?? {}, summary: x.summary, seconds: x.parts.reduce((all, [, ms]) => all + ms, 0) / 1000 });
 
 function jobOf(group, { local, variants, allow, programs, fonts, answer }) {

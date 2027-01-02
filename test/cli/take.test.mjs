@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { writeOutcome } from '../../cli/format/write.mjs';
-import { behind } from '../../cli/take/plan.mjs';
+import { spawn } from 'node:child_process';
+import { history as historyIn } from '../../cli/take/history.mjs';
+import { programs as inRust } from '../../cli/take/programs.mjs';
+import { behind, halfChanged } from '../../cli/take/plan.mjs';
 import { missing } from '../../cli/take/fonts.mjs';
 import { bench, idOf, numberOf } from './take-bench.mjs';
 
@@ -17,7 +20,7 @@ test('every file that is behind is saved as one thing, and it can be run again a
   assert.deepEqual(b.asked.jobs[0].numbers, [2, 3]);
   const [save] = b.asked.saves;
   assert.deepEqual(save.files.map(x => x.id), [idOf(2), idOf(3)]);
-  assert.deepEqual(save.taken, [2, 3].map(n => ({ file: idOf(n), library: idOf(1) })));
+  assert.deepEqual(save.taken, [2, 3].map(n => ({ file: idOf(n), library: idOf(1), revn: 7, project: 'p' })));
   assert.deepEqual(b.asked.downloads[0].free, { [idOf(2)]: 'File 2', [idOf(3)]: 'File 3' });
   assert.deepEqual([save.record.id, save.record.job, save.record.pieces.length], [r.job, true, 2]);
   assert.deepEqual(b.history(`${r.job}.job`).pieces.map(x => x.file), [idOf(2), idOf(3)]);
@@ -149,7 +152,47 @@ test('what an undo put back is to take again, whatever the date of the server sa
   assert.deepEqual(behind('f', [link], []), []);
   assert.deepEqual(behind('f', [link], [undo]), ['l']);
   assert.deepEqual(behind('g', [link], [undo]), []);
+  const back = { state: 'ROLLED BACK', marked: true, back: undo.at, at: '2030-01-01T00:00:00Z', files: [{ id: 'f', state: 'as before' }, { id: 'g', state: 'not yet' }] };
+  assert.deepEqual([behind('f', [link], [back]), behind('g', [link], [back])], [['l'], []], 'a write that went back after its marks');
   assert.deepEqual(behind('f', [link], [{ ...undo, state: 'ROLLED BACK' }]), []);
   assert.deepEqual(behind('f', [{ ...link, syncedAt: null }], []), ['l']);
   assert.deepEqual(behind('f', [{ ...link, syncedAt: null, isIndirect: true }], []), []);
+});
+
+test('a file that a write left half changed is not updated until it is put back', async t => {
+  const left = { id: 'a', state: 'ROLLBACK FAILED', at: '2030-01-03T00:00:00Z', files: [{ n: 1, id: idOf(2), name: 'File 2', state: 'not back' }, { n: 2, id: idOf(3), name: 'File 3', state: 'as before' }] };
+  const write = (b, records, n = 1) => { const all = `${b.home}/history`; fs.mkdirSync(all, { recursive: true }); for (const x of records) fs.writeFileSync(`${all}/${x.id}.json`, JSON.stringify(x)); fs.writeFileSync(`${all}/a.${n}.delta`, ''); };
+  const run = async (file, records, n) => { const b = bench(t, { uses: { 2: [1], 3: [1] } }); write(b, records, n); return b.run({ file: idOf(file) }); };
+  const r = await run(2, [left]);
+  assert.deepEqual([r.state, r.error], ['NOTHING WRITTEN', '"File 2" was left half changed by "a", that could not go back: `penpot-cli undo a` first, or `restore` one of its versions']);
+  assert.equal((await run(3, [left])).state, 'SAVED', 'another file');
+  assert.equal((await run(2, [{ ...left, undone: 'b' }])).state, 'SAVED', 'it was undone');
+  assert.equal((await run(2, [{ ...left, settled: true }])).state, 'SAVED', 'there was nothing left to undo');
+  assert.equal((await run(2, [left, { id: 'r', state: 'SAVED', restored: true, at: '2030-01-04T00:00:00Z', files: [{ id: idOf(2) }] }])).state, 'SAVED', 'a version was put back after');
+  assert.equal((await run(2, [left], 9)).state, 'SAVED', 'nothing is kept to undo it');
+  assert.equal(halfChanged([idOf(2)], [left], () => true).job, 'a');
+});
+
+test('many that start at the same moment have a job each', async t => {
+  const { home } = bench(t, { uses: {} }), folder = `${home}/history`, file = JSON.stringify(new URL('../../cli/take/history.mjs', import.meta.url).href);
+  const code = `const { history } = await import(${file}); const h = history(process.argv[1]); process.stdout.write('ready\\n'); process.stdin.once('data', () => { const ids = Array.from({ length: 25 }, () => h.newId('update all', new Date(0))); console.log(ids.join()); process.exit(); });`;
+  const all = Array.from({ length: 8 }, () => spawn(process.execPath, ['--input-type=module', '-e', code, folder], { stdio: ['pipe', 'pipe', 'inherit'] }));
+  const said = all.map(x => { let text = ''; x.stdout.on('data', chunk => { text += chunk; }); return { ready: new Promise(ok => { x.stdout.once('data', ok); }), end: new Promise(ok => { x.on('close', () => ok(text.trim().split('\n')[1].split(','))); }) }; });
+  await Promise.all(said.map(x => x.ready));
+  for (const x of all) x.stdin.write('go');
+  const ids = (await Promise.all(said.map(x => x.end))).flat();
+  assert.deepEqual([ids.length, new Set(ids).size], [200, 200]);
+  assert.deepEqual(historyIn(folder).records(), [], 'a name that is kept is no write');
+});
+
+test('out of memory is said, and it is nothing that Rust has to learn', async t => {
+  const text = 'memory allocation of 1073741824 bytes failed', one = await bench(t, { uses: { 2: [1] }, ends: { 2: { refused: 'Not enough memory resources are available to process this command. (os error 8)', kind: 'unsupported' } } }).run();
+  assert.deepEqual([one.lacks, one.pieces[0].why], [undefined, 'there is not enough memory free in this computer: close other programs and run it again']);
+  // A program that dies as one without memory: this same Node, that knows none of its arguments.
+  const { home } = bench(t, { uses: {} }), script = `${home}/dies.cjs`, before = process.env.NODE_OPTIONS;
+  fs.writeFileSync(script, `if (process.argv.length > 1 && !process.env.PENPOT_CLI_TAKE) { console.error(${JSON.stringify(text)}); process.exit(134); }`);
+  process.env.NODE_OPTIONS = `--require ${JSON.stringify(script.replaceAll('\\', '/'))}`;
+  t.after(() => { if (before === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = before; });
+  const programs = inRust({ account: { slug: 'nobody', url: 'http://localhost' }, engine: process.execPath, say: () => {} });
+  await assert.rejects(programs.update('a-job.json'), error => /not enough memory/.test(error.message) && error.lacks === undefined);
 });

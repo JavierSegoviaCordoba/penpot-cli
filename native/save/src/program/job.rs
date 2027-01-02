@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value as Json};
 
 use crate::ending::State;
-use crate::write::{About, Taken};
+use crate::write::{About, ReadAs, Taken};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -56,6 +56,9 @@ pub struct SaveFile {
 pub struct TakenJob {
     pub file: String,
     pub library: String,
+    /// The number and the project of the library that was read: one that changed after is not marked.
+    pub revn: Option<u64>,
+    pub project: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -127,6 +130,10 @@ impl Save {
             Ok(Taken {
                 file: id(&taken.file)?,
                 library: id(&taken.library)?,
+                read: match (&taken.project, taken.revn) {
+                    (Some(project), Some(revn)) => Some(ReadAs { project: id(project)?, revn }),
+                    _ => None,
+                },
             })
         };
         self.taken.iter().map(taken).collect()

@@ -12,6 +12,7 @@ mod sample;
 mod cut_saves;
 mod downloads;
 mod failed_saves;
+mod marks;
 mod open_files;
 mod parted_saves;
 mod plain_saves;

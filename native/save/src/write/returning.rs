@@ -7,11 +7,12 @@
 use anyhow::{Context, Result, ensure};
 use penpot_sync_engine::cljs::Uuid;
 
-use super::give_back::{Gone, Touched};
-use super::{Writer, not_known};
+use super::give_back::{Answer, Gone, Touched};
+use super::one::{ANSWER, REFUSED, TAKEN};
+use super::{Writer, not_known, taken};
 use crate::caught::caught;
 use crate::ending::State;
-use crate::history::{FileEntry, FileState, Record};
+use crate::history::{FileEntry, FileState, Record, now_text};
 
 /// What a record has of a file, to say it.
 struct End {
@@ -21,12 +22,18 @@ struct End {
 }
 
 fn touched(entry: &FileEntry) -> Result<Touched> {
+    let answer = match entry.more.get(ANSWER).and_then(|answer| answer.as_str()) {
+        Some(REFUSED) => Answer::Refused,
+        Some(TAKEN) => Answer::Taken,
+        _ if entry.state == FileState::Saved => Answer::Taken,
+        _ => Answer::Unknown,
+    };
     Ok(Touched {
         id: Uuid::parse(&entry.id).context("the history does not say which file it is")?,
         n: entry.n,
         revn: entry.revn,
         version: entry.version.as_deref().and_then(Uuid::parse),
-        is_unseen: matches!(entry.state, FileState::Sent),
+        answer,
     })
 }
 
@@ -40,13 +47,32 @@ fn last_word(ends: &[End], record: &Record, why: &str) -> (State, String) {
     });
     let failed: Vec<_> = failed.collect();
     if !failed.is_empty() {
-        return (State::RollbackFailed, format!("{why}. Could not put back: {}", failed.join("; ")));
+        return (
+            State::RollbackFailed,
+            format!(
+                "{why}. Could not put back: {}. `penpot-cli undo {}` puts back what is left",
+                failed.join("; "),
+                record.id
+            ),
+        );
     }
-    if ends.iter().all(|end| matches!(end.gone, Gone::NeverChanged)) {
-        return (State::NothingWritten, why.to_owned());
+    let names = |is_asked: fn(&Gone) -> bool| {
+        let names: Vec<_> = ends.iter().filter(|end| is_asked(&end.gone)).map(|end| end.name.as_str()).collect();
+        names.join(", ")
+    };
+    let mut why = why.to_owned();
+    let others = names(|gone| matches!(gone, Gone::Back { has_others: true, .. }));
+    if !others.is_empty() {
+        why += &format!(". Without anything of this write, and with what somebody else saved meanwhile: {others}");
     }
-    let names: Vec<_> = ends.iter().map(|end| end.name.as_str()).collect();
-    (State::RolledBack, format!("{why}. As it was before: {}", names.join(", ")))
+    if !ends.iter().any(|end| matches!(end.gone, Gone::Back { had_changed: true, .. })) {
+        return (State::NothingWritten, why);
+    }
+    let before = names(|gone| matches!(gone, Gone::Back { has_others: false, .. }));
+    if !before.is_empty() {
+        why += &format!(". As it was before: {before}");
+    }
+    (State::RolledBack, why)
 }
 
 impl Writer<'_> {
@@ -82,6 +108,7 @@ impl Writer<'_> {
             record.files[end.at].state = if is_back { FileState::AsBefore } else { FileState::NotBack };
         }
         let (state, why) = last_word(&ends, &record, why);
+        taken::went_back(&mut record, now_text());
         record.state = state;
         record.why = Some(why);
         // It stays as WRITING, without a clock: the next write looks at it again.

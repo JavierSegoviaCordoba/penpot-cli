@@ -8,6 +8,7 @@ mod account;
 mod clock;
 mod http;
 mod patience;
+mod versions;
 mod watched;
 
 use std::fs::File;
@@ -24,6 +25,7 @@ pub use account::Account;
 pub use clock::Clock;
 pub use clock::seconds;
 pub use http::{Answer, Failed, provider};
+pub use versions::{Numbers, Put};
 
 pub(crate) use http::Door;
 use http::{Body, Take};

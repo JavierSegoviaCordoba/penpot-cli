@@ -35,7 +35,7 @@ export function bench(t, { uses, isNew = true, ends = {}, missing = [], needs, s
         asked.downloads.push(job);
         if (download) return download(job);
         const there = job.files.filter(id => !missing.includes(Number(id.slice(24))));
-        return { files: there.map(id => { const to = path.join(job.to, `${id}.transit`); fs.writeFileSync(to, 'a file'); return { id, name: `File ${Number(id.slice(24))}`, 'team-id': 't', path: to }; }), missing: job.files.filter(id => !there.includes(id)) };
+        return { files: there.map(id => { const to = path.join(job.to, `${id}.transit`); fs.writeFileSync(to, 'a file'); return { id, name: `File ${Number(id.slice(24))}`, 'team-id': 't', 'project-id': 'p', revn: 7, path: to }; }), missing: job.files.filter(id => !there.includes(id)) };
       }
       asked.saves.push({ command, ...job });
       return save?.(command, job, programs) ?? { state: job.dry ? 'DRY RUN' : job.files.length ? 'SAVED' : 'NOTHING TO CHANGE', ...(!job.dry && job.files.length && { job: job.record.id ?? 'one' }), written: job.files.map(x => ({ id: x.id, name: 'File', revn: 2 })) };

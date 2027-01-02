@@ -57,7 +57,13 @@ Nothing here is a release yet: the repository has no tags.
 ### Fixed
 
 - A write that failed and went back right could say that it could not go back, when it had moved a page or changed a colour of the library: what has no number of its own was counted as not put back.
-- A program that was stopped while the server received its save could say that all was as before, and the save arrived after it. `update` and `undo` close the way to it first.
+- A program that was stopped while the server received its save could say that all was as before, and the save arrived after it. Every write closes the way to it first, and only when the server did
+  not answer. What somebody else saves at that very moment is put back, and it is said that the file has it: Penpot by itself would have left it only in a version.
+- Two commands that started in the same second could share one record of the history, and one of them could not be undone. Each one has its own.
+- A write that went back once its libraries were marked as taken left the marks, and the next `update` did not offer those changes. It does.
+- A library that somebody changed during an `update` was marked with the time of the end, and what they did was not offered again. Now it is not marked, and it is said.
+- `update` does not touch a file that a write left half changed and could not put back: it says the `undo` that does it, and so does the failure itself.
+- Without memory for the programs in Rust it is said, and not that Rust has to learn something.
 - A save with a server that said nothing more broke the program and could leave a file changed. Now it waits, goes back or says which files may have changed. A fault of the program itself in the
   middle of a save ends in the same way, a request that got lost has a limit, and `undo` of a write that was cut puts it back.
 - Each renderer asked the system for 270 MB that it did not use. It starts with 16 and grows.

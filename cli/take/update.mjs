@@ -6,6 +6,7 @@ import { folderOf } from './folder.mjs';
 import { history as historyIn } from './history.mjs';
 import { leaveOut, workOut } from './levels.mjs';
 import { Stopped, localFiles } from './local.mjs';
+import { halfChanged } from './plan.mjs';
 import { related } from './related.mjs';
 import { saved } from './saving.mjs';
 import { failure, pieceName, piecesOf } from './saying.mjs';
@@ -30,7 +31,7 @@ function saveOf(ends, local) {
   return {
     files: changed.map(([id, x]) => ({ id, before: local.before.get(id), changes: local.whole(`${id}.changes.transit`), asked: x.asked })),
     libraries: Object.fromEntries([...local.before].filter(([id]) => !kept.has(id))),
-    taken: good.flatMap(([file, x]) => x.taken.map(library => ({ file, library }))),
+    taken: good.flatMap(([file, x]) => x.taken.map(library => ({ file, library, ...local.readAs(library) }))),
   };
 }
 
@@ -56,6 +57,8 @@ export async function update({ file, from, project, dry = false, allow = [], ind
       if (!pieces.length) return fail('the job has no pieces');
     }
     const its = await related(targets, known, server), local = localFiles({ programs, server, folder });
+    const half = halfChanged([...its.links.keys()], history.records(), history.isKept);
+    if (half) return fail(`"${half.name}" was left half changed by "${half.job}", that could not go back: \`penpot-cli undo ${half.job}\` first, or \`restore\` one of its versions`);
     if (from && !its.links.get(file).some(x => x.id === from && !x.isIndirect)) return fail(`"${known.get(file).name}" does not use that library`);
     const tools = { from: from && { file, library: from }, local, programs, server, known, allow, dry, say, records: history.records(), fonts: path.join(programs.cache, 'fonts') };
     const ends = await workOut(targets, its, tools), nameOf = id => known.get(id)?.name ?? id;

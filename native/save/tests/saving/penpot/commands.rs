@@ -35,13 +35,8 @@ pub fn answer(world: &mut World, command: &str, params: &Value) -> Answer {
         "update-file" => update(world, params),
         "create-file-snapshot" => {
             let file = world.files.get_mut(&id(params, "file-id")?).ok_or_else(not_there)?;
-            let version = Version {
-                id: random_id(),
-                label: params.get(key("label")).as_text().unwrap_or_default().into(),
-                state: file.state.clone(),
-            };
-            let said = say(&version);
-            file.versions.push(version);
+            file.keep_version(params.get(key("label")).as_text().unwrap_or_default(), false);
+            let said = say(&file.versions[0]);
             Ok(said)
         }
         "get-file-snapshots" => {
@@ -51,8 +46,12 @@ pub fn answer(world: &mut World, command: &str, params: &Value) -> Answer {
         "restore-file-snapshot" => {
             let (version, file) = (id(params, "id")?, id(params, "file-id")?);
             let file = world.files.get_mut(&file).ok_or_else(not_there)?;
+            // The copy of the file as it is now is made first, and it is not looked at.
+            file.keep_version("", true);
             let version = file.versions.iter().find(|known| known.id == version).ok_or_else(not_there)?;
+            let vern = file.state.file.get(key("vern")).clone();
             file.state = version.state.clone();
+            file.state.file.set(key("vern"), vern);
             file.revn += 1;
             // As Penpot: a save that was made before it is refused.
             file.give_new_vern();
@@ -75,7 +74,12 @@ pub fn answer(world: &mut World, command: &str, params: &Value) -> Answer {
 }
 
 fn say(version: &Version) -> Value {
-    Value::map([(kw::ID, version.id.into()), (key("label"), version.label.as_str().into())])
+    Value::map([
+        (kw::ID, version.id.into()),
+        (key("label"), version.label.as_str().into()),
+        (key("revn"), (version.revn as f64).into()),
+        (key("created-by"), if version.is_copy { "system" } else { "user" }.into()),
+    ])
 }
 
 fn rows(world: &World, project: Uuid) -> Answer {

@@ -162,10 +162,14 @@ impl Undo {
     pub fn write(self, writer: &mut Writer) -> Result<Written> {
         let Self { job, ready, about } = self;
         let written = writer.write_all(ready, &[], about)?;
-        if written.state == Ending::Saved
+        if matches!(written.state, Ending::Saved | Ending::NothingToChange)
             && let Some(mut record) = writer.history.record(&job)
         {
             record.undone.clone_from(&written.job);
+            // One that was left in the middle is as before already, and its files can be updated again.
+            if written.job.is_none() && record.state == Ending::RollbackFailed {
+                record.more.insert("settled".into(), true.into());
+            }
             // Without the mark, another undo of the same finds nothing to change.
             if let Err(error) = writer.history.put_record(&record) {
                 writer

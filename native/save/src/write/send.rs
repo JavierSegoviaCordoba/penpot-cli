@@ -4,6 +4,8 @@
 
 //! The messages of one file, one after another. Without an answer the server is asked what it has; nothing is sent twice.
 
+use std::fmt;
+
 use anyhow::Result;
 use penpot_sync_engine::cljs::{Keyword, Uuid};
 use penpot_sync_engine::value::Value;
@@ -34,8 +36,22 @@ pub struct SentAll {
     pub hears: bool,
     /// Whether somebody else saved meanwhile, as the server says it.
     pub others: bool,
+    /// Whether the server answered every message. Without an answer, the save that is seen there may be of somebody else, and ours still on its way.
+    pub is_sure: bool,
     pub sent: Vec<Sent>,
 }
+
+/// The last message was not sent, or the server said no: nothing is on its way.
+#[derive(Debug)]
+pub(super) struct Refused(String);
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
 
 /// Whether the answer of a save has saves of somebody else.
 fn has_others(answer: &Value, session: Uuid) -> bool {
@@ -88,22 +104,26 @@ impl Writer<'_> {
         let mut all = SentAll {
             hears: true,
             others: false,
+            is_sure: true,
             sent: Vec::new(),
         };
         for (part, message) in file.messages.iter().enumerate() {
             let place = format!("{n}.{}", part + 1);
             let say = |why: String| {
                 if total > 1 {
-                    anyhow::anyhow!("part {} of {total}: {why}", part + 1)
+                    format!("part {} of {total}: {why}", part + 1)
                 } else {
-                    anyhow::anyhow!(why)
+                    why
                 }
             };
+            let refused = |why: String| anyhow::Error::new(Refused(say(why)));
             if !all.hears {
-                return Err(say("after the part before, the server does not say who has a file open any more".into()));
+                return Err(refused(
+                    "after the part before, the server does not say who has a file open any more".into(),
+                ));
             }
             if part > 0 {
-                self.presence.check_free(file.id, &file.name).map_err(|why| say(why.to_string()))?;
+                self.presence.check_free(file.id, &file.name).map_err(|why| refused(why.to_string()))?;
             }
             self.hooks.die("die-before-part", &place);
             let began = self.server.clock.now();
@@ -116,10 +136,12 @@ impl Writer<'_> {
                 Err(error) => {
                     let revn = file.revn + part as u64;
                     let row = self.server.row_after(file.project, file.id, revn, &error);
-                    let row = row.ok_or_else(|| say("the server does not answer".into()))?;
+                    let row = row.ok_or_else(|| anyhow::anyhow!(say("the server does not answer".into())))?;
+                    all.is_sure &= error.is_answer();
                     if row.revn() == revn {
                         let why: String = error.to_string().chars().take(MOST_SAID).collect();
-                        return Err(say(format!("the server did not take it: {why}")));
+                        let why = format!("the server did not take it: {why}");
+                        return Err(if error.is_answer() { refused(why) } else { anyhow::anyhow!(say(why)) });
                     }
                 }
             }

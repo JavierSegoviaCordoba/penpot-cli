@@ -13,15 +13,18 @@ mod one;
 mod read_back;
 mod returning;
 mod send;
+mod taken;
 mod together;
 
 use anyhow::{Result, anyhow};
 use penpot_sync_engine::cljs::{Uuid, random_id};
 use penpot_sync_engine::value::Value;
+use rustc_hash::FxHashMap;
 use serde::Serialize;
 use serde_json::{Map, Value as Json};
 
 pub use left::{Left, left};
+pub use taken::{ReadAs, Taken};
 
 use crate::caught::caught;
 use crate::ending::{State, Stopped};
@@ -32,13 +35,6 @@ use crate::presence::Presence;
 use crate::ready::Ready;
 use crate::server::Server;
 use crate::workspace::Workspace;
-
-/// A library that a file has taken, marked once all is saved.
-#[derive(Clone, Copy, Debug)]
-pub struct Taken {
-    pub file: Uuid,
-    pub library: Uuid,
-}
 
 /// What the history has to know of a write.
 #[derive(Clone, Debug, Default)]
@@ -111,7 +107,7 @@ impl<'a> Writer<'a> {
         self.presence.watch(file);
     }
 
-    fn record(&self, ready: &[Ready], about: About) -> Record {
+    fn record(&self, ready: &[Ready], about: About) -> Result<Record> {
         let name = about.name.or_else(|| ready.iter().find_map(|file| file.what.clone()));
         let name = name.unwrap_or_else(|| "change".into());
         let file = |(at, file): (usize, &Ready)| FileEntry {
@@ -124,8 +120,9 @@ impl<'a> Writer<'a> {
             version: None,
             more: Map::from_iter([("layers".to_owned(), file.layers.into())]),
         };
-        Record {
-            id: about.id.unwrap_or_else(|| self.history.new_id(&name, chrono::Local::now())),
+        let id = about.id.map_or_else(|| self.history.new_id(&name, chrono::Local::now()), Ok)?;
+        Ok(Record {
+            id,
             name,
             state: State::Writing,
             why: None,
@@ -134,13 +131,13 @@ impl<'a> Writer<'a> {
             undone: None,
             undoes: about.undoes,
             more: about.more,
-        }
+        })
     }
 
     /// All were looked at by the guard already. They go in their order, one at a time: a library before the files that use it.
     pub fn write_all(&mut self, ready: Vec<Ready>, taken: &[Taken], about: About) -> Result<Written> {
         if ready.is_empty() {
-            self.mark_taken(taken)?;
+            self.mark_taken(taken, &FxHashMap::default(), None)?;
             return Ok(Written {
                 state: State::NothingToChange,
                 job: None,
@@ -150,7 +147,7 @@ impl<'a> Writer<'a> {
         }
         self.return_cut_ones(&ready)?;
         self.check_all(&ready)?;
-        let mut record = self.record(&ready, about);
+        let mut record = self.record(&ready, about)?;
         for (at, file) in ready.iter().enumerate() {
             self.history.take_delta(&record.id, at + 1, &file.delta)?;
             if !file.parts.is_empty() {
@@ -173,21 +170,14 @@ impl<'a> Writer<'a> {
 
     fn write_files(&mut self, record: &mut Record, ready: Vec<Ready>, taken: &[Taken]) -> Result<()> {
         let total = ready.len();
+        let ours = ready.iter().map(|file| (file.id, file.revn + file.messages.len() as u64)).collect();
         for (at, file) in ready.into_iter().enumerate() {
             self.server.say(&format!("saving \"{}\", {} of {total}", file.name, at + 1));
             caught(|| self.write_one(record, at, &file, at + 1 == total)).map_err(|why| anyhow!("{}: {why:#}", file.name))?;
             self.presence.let_go(file.id);
         }
-        self.mark_taken(taken)
+        self.mark_taken(taken, &ours, Some(record))
             .map_err(|error| anyhow!("the library could not be marked as taken: {error:#}"))
-    }
-
-    fn mark_taken(&self, taken: &[Taken]) -> Result<()> {
-        for Taken { file, library } in taken {
-            let params = [("file-id", (*file).into()), ("library-id", (*library).into())];
-            self.server.rpc("update-file-library-sync-status", params)?;
-        }
-        Ok(())
     }
 
     /// Puts all of it back, and gives how it ended.

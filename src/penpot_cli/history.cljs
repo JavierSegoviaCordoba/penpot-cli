@@ -335,9 +335,13 @@
     (into [] (comp (filter #(str/ends-with? % ".delta")) (remove #(fs/existsSync (path %))) (map of) (distinct) (filter (comp can-undo? by))) old)))
 (defn delta? "Whether what a write changed in its file `n` is still on disk." [id n] (fs/existsSync (path id "." n ".delta")))
 (defn new-id
-  "Readable and in order: 1224-2359-till-chips."
+  "Readable and in order: 1224-2359-till-chips. An empty record keeps it, that nobody reads as one: another that starts at the same moment gets another name."
   [name]
   (let [now (js/Date.) two #(.padStart (str %) 2 "0")
         slug (-> (.normalize (str/lower-case (or name "change")) "NFD") (str/replace #"[^a-z0-9]+" "-") (str/replace #"^-|-$" "") (as-> s (subs s 0 (min 30 (count s)))))
         base (str (two (inc (.getMonth now))) (two (.getDate now)) "-" (two (.getHours now)) (two (.getMinutes now)) (two (.getSeconds now)) "-" slug)]
-    (loop [n 1] (let [id (if (= n 1) base (str base "-" n))] (if (fs/existsSync (path id ".json")) (recur (inc n)) id)))))
+    (fs/mkdirSync dir #js {:recursive true})
+    (loop [n 1]
+      (let [id    (if (= n 1) base (str base "-" n)) file (path id ".json")
+            mine? (try (fs/closeSync (fs/openSync file "wx")) true (catch :default e (if (or (= "EEXIST" (.-code e)) (fs/existsSync file)) false (throw e))))]
+        (if mine? id (recur (inc n)))))))

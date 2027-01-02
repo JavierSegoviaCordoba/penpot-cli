@@ -1,7 +1,19 @@
 // Which libraries each file takes, and in what order: a library before the files that use it. Nothing is asked here.
 import os from 'node:os';
 
-const goneBack = (records, id, date) => records.some(x => x.state === 'SAVED' && (x.undoes || x.restored) && x.files?.some(f => f.id === id) && Date.parse(x.at) > date);
+const has = (x, id, state) => x.files?.some(f => f.id === id && (!state || f.state === state));
+/** `back`: when a write that had marked its libraries already went back. */
+const goneBack = (records, id, date) => records.some(x => (x.state === 'SAVED' && (x.undoes || x.restored) && has(x, id) && Date.parse(x.at) > date) || (x.back && has(x, id, 'as before') && Date.parse(x.back) > date));
+
+/** The last write that left one of these files half changed and could not put it back: {job, name}. `isKept`: whether an undo of it is possible still. */
+export function halfChanged(ids, records, isKept) {
+  const isRestored = (id, at) => records.some(x => x.state === 'SAVED' && x.restored && has(x, id) && Date.parse(x.at) > Date.parse(at));
+  for (const x of records.filter(y => y.state === 'ROLLBACK FAILED' && !y.undone && !y.settled)) {
+    const file = x.files?.find(f => f.state === 'not back' && ids.includes(f.id) && isKept(x.id, f.n) && !isRestored(f.id, x.at));
+    if (file) return { job: x.id, name: file.name };
+  }
+  return undefined;
+}
 
 /** The libraries that changed after the file took them. Penpot keeps that date and it does not go back: when an undo or a restore put the file back later, all of it is to take. */
 export function behind(id, links, records) {

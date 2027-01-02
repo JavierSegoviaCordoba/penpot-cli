@@ -7,11 +7,11 @@
 use anyhow::Result;
 use penpot_sync_engine::cljs::{Keyword, Uuid};
 
-use super::late::vern;
+use super::late::numbers;
 use super::{Left, Writer, left};
 use crate::delta::Delta;
 use crate::delta::part::Part;
-use crate::server::Failed;
+use crate::server::{Failed, Put};
 use crate::state::State;
 
 /// Said of the ones that changed the same.
@@ -24,14 +24,27 @@ pub(super) struct Touched {
     pub n: usize,
     pub revn: u64,
     pub version: Option<Uuid>,
-    /// Its save was sent and nobody saw it there.
-    pub is_unseen: bool,
+    pub answer: Answer,
+}
+
+/// What is known of the last message that was sent.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Answer {
+    /// The server took it.
+    Taken,
+    /// The server did not take it, or it was not sent: it cannot arrive any more.
+    Refused,
+    /// Nobody knows: it may still be on its way.
+    Unknown,
 }
 
 pub(super) enum Gone {
-    /// Nothing had been written.
-    NeverChanged,
-    Back,
+    Back {
+        /// Something had been written.
+        had_changed: bool,
+        /// It was saved more times than ours: somebody else did it, and it stays.
+        has_others: bool,
+    },
     Failed(String),
 }
 
@@ -49,12 +62,6 @@ impl Writer<'_> {
         let now = self.file_now(file.id)?;
         let left = left(&now, delta, None)?;
         Ok((now, left))
-    }
-
-    /// The whole version of before, one small message. What it says is of no use: the file is read after it.
-    pub(super) fn restore(&self, file: &Touched, version: Uuid) {
-        let params = [("file-id", file.id.into()), ("id", version.into())];
-        let _ = self.server.rpc("restore-file-snapshot", params);
     }
 
     /// Sends what is left. Gives how many messages the server took, and why it did not take the next one.
@@ -77,53 +84,74 @@ impl Writer<'_> {
     pub(super) fn give_back(&mut self, file: &Touched, delta: &Delta, parts: Option<&[Part]>) -> Result<Gone> {
         self.hooks.die("die-while-return", file.n);
         self.hooks.break_down("break-while-return", file.n);
+        let ours = |now: &State| parts.map_or(1, |parts| delta.parts_there(now, parts) as u64);
         let (mut now, mut todo) = self.look(file, delta)?;
-        if file.is_unseen && todo.is_nothing() && revn(&now) == file.revn {
-            let seen = self.close_the_way(file, delta, vern(&now))?;
-            if seen.1.is_nothing() && revn(&seen.0) == file.revn + 1 {
-                return Ok(Gone::NeverChanged);
-            }
-            (now, todo) = seen;
-        }
-        // One message is there whole, or there is nothing to put back.
-        let sent = parts.map_or(1, |parts| delta.parts_there(&now, parts) as u64);
-        let is_alone = revn(&now) == file.revn + sent;
+        // How many saves came since the file was read, and how many of them are ours.
+        let mut came = revn(&now).saturating_sub(file.revn);
+        let mut sent = ours(&now);
+        let mut is_alone = revn(&now) == file.revn + sent;
+        // The one message that went is there.
+        let mut is_over = file.answer != Answer::Unknown || (parts.is_none() && !todo.is_nothing());
         if parts.is_some()
             && is_alone
-            && todo.count > 0
+            && !todo.is_nothing()
             && todo.conflicts.is_empty()
             && let Some(version) = file.version
         {
-            self.restore(file, version);
-            let seen = revn(&now);
+            let put = self.put_version(file, &now, version, numbers(&now))?;
             (now, todo) = self.look(file, delta)?;
-            return self.finish_back(file, delta, (now, todo), is_alone.then_some(seen));
+            if let Put::Saved(count) = put {
+                (came, sent, is_alone) = (came + count, ours(&now), false);
+            }
+            is_over |= put != Put::Not;
         }
-        let seen = revn(&now);
-        self.finish_back(file, delta, (now, todo), is_alone.then_some(seen))
+        if !is_over {
+            came += self.close_the_way(file, now)?;
+            (now, todo) = self.look(file, delta)?;
+            (sent, is_alone) = (sent.max(ours(&now)), false);
+        }
+        let has_others = match file.answer {
+            // Of one that was taken, all its messages went.
+            Answer::Taken => came > parts.map_or(1, |parts| parts.len() as u64),
+            _ if todo.is_nothing() && parts.is_none() => came > 0,
+            _ => came > sent,
+        };
+        if todo.is_nothing() {
+            let had_changed = file.answer == Answer::Taken || (parts.is_some() && sent > 0);
+            return Ok(Gone::Back { had_changed, has_others });
+        }
+        let gone = self.finish_back(file, delta, (now, todo), is_alone)?;
+        Ok(match gone {
+            Gone::Back { has_others: more, .. } => Gone::Back {
+                had_changed: true,
+                has_others: has_others || more,
+            },
+            failed @ Gone::Failed(_) => failed,
+        })
     }
 
-    /// `seen`: its number when every save since the version was ours.
-    fn finish_back(&mut self, file: &Touched, delta: &Delta, (now, todo): (State, Left), seen: Option<u64>) -> Result<Gone> {
-        if todo.is_nothing() {
-            return Ok(if revn(&now) == file.revn { Gone::NeverChanged } else { Gone::Back });
-        }
+    /// `is_alone`: every save since the version was ours.
+    fn finish_back(&mut self, file: &Touched, delta: &Delta, (now, todo): (State, Left), is_alone: bool) -> Result<Gone> {
         if !todo.conflicts.is_empty() {
             return Ok(Gone::Failed(say_conflicts(&todo)));
         }
         let (taken, error) = self.send_back(file, &now, &todo)?;
         let (after, mut todo) = self.look(file, delta)?;
-        let is_alone = seen == Some(revn(&now)) && revn(&after) == revn(&now) + taken;
+        let mut has_others = revn(&after) > revn(&now) + taken;
+        let is_alone = is_alone && revn(&after) == revn(&now) + taken;
         let version = file.version.filter(|_| !todo.is_nothing());
         if let Some(version) = version.filter(|_| is_alone) {
-            self.restore(file, version);
+            has_others = matches!(self.put_version(file, &after, version, numbers(&after))?, Put::Saved(_));
             todo = self.look(file, delta)?.1;
         }
         if todo.is_nothing() {
-            return Ok(Gone::Back);
+            return Ok(Gone::Back {
+                had_changed: true,
+                has_others,
+            });
         }
         let why = error.map(|error| format!(": {error}")).unwrap_or_default();
-        let others = if version.is_some() && !is_alone {
+        let others = if version.is_some() && !(is_alone && !has_others) {
             "; there are saves after it that may be of somebody else, so its version of before was not put over them"
         } else {
             ""

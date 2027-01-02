@@ -6,13 +6,18 @@
 
 use anyhow::{Context, Result, bail};
 use chrono::Utc;
-use penpot_sync_engine::cljs::kw;
 use serde_json::json;
 
 use super::Writer;
+use super::send::Refused;
 use crate::history::{FileEntry, FileState, Record};
 use crate::ready::Ready;
 use crate::server::Row;
+
+/// In the history, what the server said of the save of a file: one without it may still be on its way.
+pub(super) const ANSWER: &str = "answer";
+pub(super) const TAKEN: &str = "taken";
+pub(super) const REFUSED: &str = "refused";
 
 impl Writer<'_> {
     fn mark(&self, record: &mut Record, at: usize, change: impl FnOnce(&mut FileEntry)) -> Result<()> {
@@ -23,10 +28,7 @@ impl Writer<'_> {
     fn save_point(&self, file: &Ready) -> Result<String> {
         let what = file.what.as_ref().map(|what| format!("{what} ")).unwrap_or_default();
         let label = format!("before penpot-cli {what}{}", Utc::now().format("%Y-%m-%dT%H:%M"));
-        let params = [("file-id", file.id.into()), ("label", label.as_str().into())];
-        let point = self.server.rpc("create-file-snapshot", params)?;
-        let id = point.get(kw::ID).as_uuid().context("the server does not give a version of before")?;
-        Ok(id.to_string())
+        Ok(self.server.make_version(file.id, &label)?.to_string())
     }
 
     pub(super) fn write_one(&mut self, record: &mut Record, at: usize, file: &Ready, is_last: bool) -> Result<()> {
@@ -43,6 +45,13 @@ impl Writer<'_> {
         self.hooks.die("die-after-write", n);
         self.hooks.break_down("break-after-write", n);
         self.hooks.wait("wait-after-write", n);
+        let answer = match &sent {
+            Ok(sent) => sent.is_sure.then_some(TAKEN),
+            Err(error) => error.is::<Refused>().then_some(REFUSED),
+        };
+        if let Some(answer) = answer {
+            self.mark(record, at, |entry| drop(entry.more.insert(ANSWER.into(), answer.into())))?;
+        }
         let sent = sent?;
         let began = self.server.clock.now();
         // Without an answer the server is asked what it has; nothing is sent twice.
