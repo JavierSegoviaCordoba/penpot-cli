@@ -50,7 +50,6 @@ mod svg;
 mod text_size;
 mod tokens;
 mod tracking;
-mod untied;
 mod updating;
 mod variants;
 mod watch;

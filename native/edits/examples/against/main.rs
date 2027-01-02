@@ -40,6 +40,8 @@ struct Task {
     steps: Vec<serde_json::Value>,
     /// What operations of before called their layers.
     names: Option<BTreeMap<String, String>>,
+    /// The files of the run by id: this one and its libraries.
+    given: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Deserialize)]
@@ -65,7 +67,14 @@ fn main() -> Result<()> {
     keep_these_ids_from_cells();
     let id = file.id;
     let theirs = theirs::Theirs::new(file.clone(), record);
-    let files: Files = [(id, Arc::new(file))].into_iter().collect();
+    let task: Task = serde_json::from_str(&std::fs::read_to_string(run.join("task.json"))?)?;
+    let mut files: Files = [(id, Arc::new(file))].into_iter().collect();
+    for (library, path) in task.given.iter().flatten() {
+        if Uuid::parse(library) != Some(id) {
+            let library: File = read(Path::new(path), &mut pool)?;
+            files.insert(library.id, Arc::new(library));
+        }
+    }
 
     let google = std::fs::read_to_string(renderer.join("google-fonts.json"))?;
     let catalog = Arc::new(Catalog::read(&google, &[])?);
@@ -77,7 +86,6 @@ fn main() -> Result<()> {
     let mut open = Open::new(files, id, stage, &fonts)?;
     open.show()?;
 
-    let task: Task = serde_json::from_str(&std::fs::read_to_string(run.join("task.json"))?)?;
     let steps = task.steps.into_iter().enumerate().take(last + 1).skip(first);
     let steps = steps.map(|(number, step)| Ok((number, serde_json::from_value::<Step>(step)?)));
     let steps = steps.collect::<Result<Vec<_>>>()?;

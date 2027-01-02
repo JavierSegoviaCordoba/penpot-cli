@@ -9,10 +9,10 @@ use penpot_sync_engine::cljs::{Keyword, Uuid};
 use penpot_sync_engine::model::{Action, Objects, Operation};
 use penpot_sync_engine::refused::Result;
 use penpot_sync_engine::value::{Shape, Value};
+use penpot_update::untied::without_tokens;
 use rustc_hash::FxHashMap;
 
 use crate::properties::key;
-use crate::untied::without_tokens;
 
 #[derive(Clone, Copy, Default)]
 pub struct Way<'a> {

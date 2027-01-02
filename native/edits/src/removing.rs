@@ -17,7 +17,6 @@ use crate::commit::By;
 use crate::dangling::dangling_copies;
 use crate::marked::{Way, mark};
 use crate::session::Session;
-use crate::sizing::collapsed;
 use crate::watch::Watch;
 
 impl<W: Watch> Session<'_, W> {
@@ -121,7 +120,7 @@ impl<W: Watch> Session<'_, W> {
     /// `fix-hug-parents-sizing`
     pub(crate) fn fix_sizes(&mut self, parents: &[Uuid]) -> Result<()> {
         self.update(parents, &[], |parent, objects| {
-            let sides = collapsed(objects, parent);
+            let sides = penpot_update::hugging::collapsed(objects, parent);
             sides.into_iter().for_each(|side| parent.set(side, Keyword::new("fix")));
             Ok(())
         })
