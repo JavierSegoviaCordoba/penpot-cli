@@ -11,8 +11,11 @@ use penpot_checks::keep::lines::lines;
 use penpot_sync_engine::cljs::Uuid;
 use penpot_sync_engine::model::Change;
 use penpot_tokens::fonts::Fonts;
+use rustc_hash::FxHashSet;
 
+use crate::carrying::Keep;
 use crate::clock::Clock;
+use crate::faults::Verify;
 use crate::open::Open;
 use crate::stopped::Stopped;
 
@@ -50,26 +53,42 @@ pub struct Alone;
 
 impl Watch for Alone {}
 
-/// `libraries`: the ones that are taken, in order; without any, the file only gets the values of its tokens.
-pub fn update(open: &mut Open, libraries: &[Uuid], fonts: &Fonts, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
+/// What is asked of an update.
+pub struct Ask<'a> {
+    /// The ones that are taken, in order; without any, the file only gets the values of its tokens.
+    pub libraries: &'a [Uuid],
+    pub fonts: &'a Fonts,
+    /// The layers of the copies that are not as their components follow them again, by these rules.
+    pub follow: Option<&'a Verify>,
+    /// What a person had put in a layer that its component makes again.
+    pub keep: &'a [Keep],
+}
+
+/// The layers that do not follow can be others when these have followed.
+const MOST_ROUNDS: usize = 3;
+
+pub fn update(open: &mut Open, ask: &Ask, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
     clock.time("opening pages", || open.show())?;
     open.take_opened();
     let opened = open.files.clone();
     let before = Design::new(&opened, open.id)?;
     watch.after(Step::Opened, open)?;
 
-    for (place, library) in libraries.iter().enumerate() {
+    for (place, library) in ask.libraries.iter().enumerate() {
         if place > 0 {
             // It finds the file as the one before leaves it.
             open.take_opened();
         }
         take(open, *library, clock, watch)?;
     }
-    if !libraries.is_empty() {
+    if !ask.libraries.is_empty() {
         clock.time("swapped pieces in their place", || open.put_swapped_in_place(&before))?;
         watch.after(Step::Swapped, open)?;
     }
-    let asked = clock.time("tokens", || open.write_tokens(fonts))?;
+    if let Some(rules) = ask.follow {
+        clock.time("layers that follow", || open.follow(rules))?;
+    }
+    let asked = clock.time("tokens", || open.write_tokens(ask.fonts))?;
     watch.after(Step::Tokens, open)?;
     clock.time("layout after the tokens", || {
         open.lay_out_tokens(&asked)?;
@@ -77,7 +96,20 @@ pub fn update(open: &mut Open, libraries: &[Uuid], fonts: &Fonts, clock: &mut Cl
     })?;
     watch.after(Step::TokensLaidOut, open)?;
 
+    clock.time("what is kept", || open.carry(&before, ask.keep))?;
     clock.time("alignments", || keep_alignments(open, &before))?;
+    lay_out_changed(open, clock, watch)?;
+    if let Some(rules) = ask.follow {
+        follow_again(open, rules, clock, watch)?;
+    }
+    clock.time("own places", || open.keep_own_places(&before))?;
+    clock.time("lines of new drawings", || thin_lines(open, &before))?;
+    open.write_positions()?;
+    clock.time("opening the pages once more", || open.visit())?;
+    watch.after(Step::End, open)
+}
+
+fn lay_out_changed(open: &mut Open, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
     for page in 0..open.pages.len() {
         if !open.pages[page].changed {
             continue;
@@ -89,11 +121,22 @@ pub fn update(open: &mut Open, libraries: &[Uuid], fonts: &Fonts, clock: &mut Cl
         clock.time("drawings in their frame", || open.frame_drawings())?;
         watch.after(Step::Drawings(page), open)?;
     }
-    clock.time("own places", || open.keep_own_places(&before))?;
-    clock.time("lines of new drawings", || thin_lines(open, &before))?;
-    open.write_positions()?;
-    clock.time("opening the pages once more", || open.visit())?;
-    watch.after(Step::End, open)
+    Ok(())
+}
+
+/// A piece that was just put in its place has the size of its component on its own, and only now it is seen.
+fn follow_again(open: &mut Open, rules: &Verify, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
+    let (mut left, mut known) = (MOST_ROUNDS, FxHashSet::default());
+    while left > 0 {
+        let now = clock.time("layers that follow", || open.follow(rules))?;
+        if now.is_empty() {
+            break;
+        }
+        lay_out_changed(open, clock, watch)?;
+        left = if now == known { 0 } else { left - 1 };
+        known.extend(now);
+    }
+    Ok(())
 }
 
 /// The sync of a library, with what it moves.

@@ -29,7 +29,7 @@ use penpot_sync_engine::transit::read_from;
 use penpot_sync_engine::value::{Pool, Value};
 use penpot_update::clock::Clock;
 use penpot_update::fonts::known_fonts;
-use penpot_update::{Open, update};
+use penpot_update::{Ask, Open, update};
 
 fn read(path: &Path, pool: &mut Pool) -> Result<Value> {
     let source = DiskFile::open(path).with_context(|| path.display().to_string())?;
@@ -59,7 +59,13 @@ fn main() -> Result<()> {
     let only_tokens = options.iter().any(|one| one == "tokens");
     let taken: Vec<_> = (!only_tokens).then_some(library_id).into_iter().collect();
     let mut clock = Clock::default();
-    update(&mut open, &taken, &known, &mut clock, &mut theirs)?;
+    let ask = Ask {
+        libraries: &taken,
+        fonts: &known,
+        follow: None,
+        keep: &[],
+    };
+    update(&mut open, &ask, &mut clock, &mut theirs)?;
     rest::compare(&open, run)?;
     reports::compare(&open, run)
 }

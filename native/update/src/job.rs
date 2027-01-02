@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
+use crate::carrying::Keep;
 use crate::team_fonts::TeamFont;
 
 /// Each path starts where the file of the job is.
@@ -42,6 +43,15 @@ pub struct Job {
     pub renderer: PathBuf,
     /// What the design says of itself, to look for its faults at the end. Without it nobody looks.
     pub verify: Option<PathBuf>,
+    /// The layers of the copies that are not as their components take what these say.
+    #[serde(default)]
+    pub follow: bool,
+    /// The rules of the design, that say which layers do not have to follow.
+    #[serde(default)]
+    pub rules: serde_json::Value,
+    /// What a person had put in a layer of a copy that its component makes again, and that goes to the new one.
+    #[serde(default)]
+    pub keep: Vec<Keep>,
     /// What the guard lets pass.
     #[serde(default)]
     pub allow: Vec<String>,
@@ -68,6 +78,8 @@ pub struct Library {
 #[serde(deny_unknown_fields)]
 pub struct Wanted {
     pub file: PathBuf,
+    /// How it was before the changes that it already has, when it is a library: with `verify`, the faults of then are said too.
+    pub before: Option<PathBuf>,
     /// The path as it was written.
     #[serde(skip)]
     pub asked: PathBuf,
@@ -126,6 +138,10 @@ impl Wanted {
     fn place(&mut self, folder: &Path) {
         self.asked.clone_from(&self.file);
         self.file = folder.join(&self.file);
-        self.to.iter_mut().chain(&mut self.changes).for_each(|to| *to = folder.join(&*to));
+        self.to
+            .iter_mut()
+            .chain(&mut self.changes)
+            .chain(&mut self.before)
+            .for_each(|to| *to = folder.join(&*to));
     }
 }

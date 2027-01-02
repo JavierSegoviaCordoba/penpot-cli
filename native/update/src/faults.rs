@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
+use penpot_checks::design::Design;
 use penpot_checks::marks::Rules;
 use penpot_checks::verify::{Declared, Look, Paint, Report, Tokens, faults};
 use penpot_sync_engine::cljs::{Keyword, Uuid};
@@ -86,14 +87,30 @@ fn paint(written: &str) -> Option<Paint> {
     })
 }
 
-impl Open<'_> {
-    pub fn faults(&self, verify: &Verify) -> Result<Report> {
+impl Verify {
+    /// What is wrong in a file as `design` has it. `files`: what its tokens are worked out with.
+    pub fn faults(&self, design: &Design, files: &Files, file: Uuid) -> Result<Report> {
+        self.look(design, files, file, &self.declared)
+    }
+
+    /// The same when nobody has said yet that a layer is so on purpose.
+    pub fn faults_of_before(&self, design: &Design, files: &Files, file: Uuid) -> Result<Report> {
+        self.look(design, files, file, &Declared::default())
+    }
+
+    fn look(&self, design: &Design, files: &Files, file: Uuid, declared: &Declared) -> Result<Report> {
         let report = faults(Look {
-            design: &self.design()?,
-            tokens: &Tokens::new(values_of_tokens(&self.files, self.id)?, paint),
-            declared: &verify.declared,
-            rules: &verify.rules,
+            design,
+            tokens: &Tokens::new(values_of_tokens(files, file)?, paint),
+            declared,
+            rules: &self.rules,
         })?;
         Ok(report)
+    }
+}
+
+impl Open<'_> {
+    pub fn faults(&self, verify: &Verify) -> Result<Report> {
+        verify.faults(&self.design()?, &self.files, self.id)
     }
 }

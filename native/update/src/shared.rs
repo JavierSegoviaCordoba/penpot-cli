@@ -7,22 +7,25 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use penpot_checks::design::Design;
 use penpot_checks::guard::Allow;
 use penpot_checks::verify::Report;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
+use penpot_sync_engine::cljs::{Keyword, Uuid};
+use penpot_sync_engine::model::Files;
 use penpot_sync_engine::value::Pool;
 use penpot_tokens::fonts::Fonts;
 
 use crate::clock::Clock;
 use crate::disk::{read, write};
-use crate::faults::Verify;
+use crate::faults::{Said, Verify};
 use crate::fonts::known_fonts;
 use crate::job::{Job, Wanted};
 use crate::libraries::Libraries;
 use crate::needs::check;
-use crate::{Alone, Open, guarded, own_components, team_fonts, unknown_fonts, update};
+use crate::{Alone, Ask, Open, guarded, own_components, team_fonts, unknown_fonts, update};
 
 pub struct Shared {
     job: Job,
@@ -31,12 +34,15 @@ pub struct Shared {
     known: Fonts,
     code: Code,
     verify: Option<Verify>,
+    follow: Option<Verify>,
     allow: Allow,
 }
 
 pub struct Done {
     pub clock: Clock,
     pub report: Option<Report>,
+    /// The faults that a library had before.
+    pub had: Option<Report>,
     /// The layers that got their numbers back.
     pub given_back: usize,
 }
@@ -59,12 +65,17 @@ impl Shared {
             let team = job.team_fonts.as_deref().unwrap_or_default();
             let mut known = known_fonts(&google)?;
             known.0.extend(team_fonts::known(team));
+            let follow = job.follow.then(|| {
+                let rules = job.rules.clone();
+                Verify::new(&Said { rules, ..Said::default() })
+            });
             Ok(Self {
                 libraries,
                 catalog: Catalog::read(&google, &team_fonts::custom(team)?)?,
                 known,
                 code: Code::open(&job.renderer, &job.renderer.join("compiled"))?,
                 verify: verify.transpose()?,
+                follow: follow.transpose()?,
                 allow,
                 job,
             })
@@ -86,10 +97,19 @@ impl Shared {
         let mut open = clock.time("starting the renderer", || {
             Open::new(files.clone(), id, Stage::new(&self.code, &self.catalog)?, &self.job.fonts)
         })?;
-        update(&mut open, &self.libraries.taken, &self.known, &mut clock, &mut Alone)?;
+        let ask = Ask {
+            libraries: &self.libraries.taken,
+            fonts: &self.known,
+            follow: self.follow.as_ref(),
+            keep: &self.job.keep,
+        };
+        update(&mut open, &ask, &mut clock, &mut Alone)?;
         clock.time("guard", || guarded(&open, &files, &self.libraries.before, &self.allow))?;
         let verify = self.verify.as_ref();
         let report = clock.time("faults at the end", || verify.map(|verify| open.faults(verify)).transpose())?;
+        let had = clock
+            .time("faults before", || verify.map(|verify| had(verify, &files, id, wanted)).transpose())?
+            .flatten();
         let given_back = if self.job.still {
             clock.time("numbers given back", || open.give_back(&files))
         } else {
@@ -105,6 +125,25 @@ impl Shared {
         if let Some(to) = &wanted.changes {
             clock.time("writing the changes", || write(&open.changes(&files)?, to))?;
         }
-        Ok(Done { clock, report, given_back })
+        Ok(Done {
+            clock,
+            report,
+            had,
+            given_back,
+        })
     }
+}
+
+/// What was wrong in a library before its changes. Nothing for a file that is not one.
+fn had(verify: &Verify, files: &Files, id: Uuid, wanted: &Wanted) -> Result<Option<Report>> {
+    if !files[&id].value.get(Keyword::new("is-shared")).truthy() {
+        return Ok(None);
+    }
+    let mut files = files.clone();
+    if let Some(before) = &wanted.before {
+        let before = read(before, &mut Pool::default())?;
+        anyhow::ensure!(before.id == id, "the file of before is another one: {}", before.id);
+        files.insert(id, Arc::new(before));
+    }
+    verify.faults_of_before(&Design::new(&files, id)?, &files, id).map(Some)
 }

@@ -8,7 +8,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow};
-use penpot_sync_engine::cljs::Keyword;
+use penpot_checks::verify::{Fault, Report};
+use penpot_sync_engine::cljs::{Keyword, kw};
 use penpot_sync_engine::transit;
 use penpot_sync_engine::value::Value;
 
@@ -28,6 +29,15 @@ fn parts(clock: &Clock) -> Value {
 }
 
 /// `file`: as the job says it.
+/// What tells a fault from the others, [layer kind attribute] of each one.
+fn had(report: &Report) -> Value {
+    let one = |fault: &Fault| {
+        let fault = fault.to_value();
+        Value::vector([kw::ID, Keyword::new("kind"), kw::ATTR].map(|key| fault.get(key)).to_vec())
+    };
+    Value::vector(report.faults.iter().map(one).collect())
+}
+
 pub fn of_file(file: &Path, done: &Result<Done>) -> Value {
     let mut entries = vec![entry("file", file.to_string_lossy().as_ref())];
     match done {
@@ -35,6 +45,7 @@ pub fn of_file(file: &Path, done: &Result<Done>) -> Value {
             entries.push(entry("parts", parts(&done.clock)));
             entries.push(entry("given-back", done.given_back as f64));
             entries.extend(done.report.as_ref().map(|report| entry("report", report.to_value())));
+            entries.extend(done.had.as_ref().map(|report| entry("had", had(report))));
         }
         Err(error) => {
             let stopped = error.chain().find_map(|cause| cause.downcast_ref::<Stopped>());

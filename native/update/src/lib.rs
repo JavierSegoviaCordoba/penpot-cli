@@ -5,11 +5,13 @@
 //! The whole update of a library in a Penpot file, as the page of Penpot and the program in ClojureScript do it, without any of them.
 
 pub mod answer;
+pub mod carrying;
 mod changes;
 pub mod clock;
 pub mod disk;
 mod drawings;
 pub mod faults;
+mod following;
 pub mod fonts;
 pub mod frames;
 mod guarded;
@@ -17,8 +19,9 @@ mod guides;
 pub mod job;
 pub mod layers;
 pub mod libraries;
+pub mod mending;
 mod near;
-mod needs;
+pub mod needs;
 pub mod open;
 mod opening;
 mod own_components;
@@ -36,9 +39,11 @@ pub mod sync;
 pub mod team_fonts;
 pub mod text_sizes;
 pub mod tokens;
+mod unapplied;
 mod unknown_fonts;
 pub mod update;
+mod words;
 
 pub use guarded::guarded;
 pub use open::Open;
-pub use update::{Alone, Step, Watch, update};
+pub use update::{Alone, Ask, Step, Watch, update};
