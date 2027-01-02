@@ -14,7 +14,7 @@ const call = () => one('round', 'floor', 'ceil', 'min', 'max', 'abs', 'sqrt', 'p
 const maths = (names, depth = 0) => {
   const term = () => one(() => number() + unit(), () => number() + unit(), () => reference(names), () => `-${number()}`, () => (depth < 2 ? `(${space()}${maths(names, depth + 1)}${space()})` : number()),
     () => (depth < 2 ? `${call()}(${some(1 + whole(2), () => maths(names, depth + 1)).join(one(',', ', '))})` : number()))();
-  return some(1 + whole(3), term).reduce((a, b) => a + space() + sign() + space() + b) + maybe(0.05, () => one(')', '(', ' px', ' 3', '!', '/* a */', '"', ';', '[1]', ' ? 1 : 2'));
+  return some(1 + whole(3), term).reduce((a, b) => a + space() + sign() + space() + b) + maybe(0.05, () => one(')', '(', ' px', ' 3', '!', '/* a */', '"', ';', '[1]', ' ? 1 : 2', '; 3', " || '2'", ' * sum([1, 2])', ' + length("ab")', ' + 2.5!', ' == 1 or 2'));
 };
 const reference = (names) => one(`{${one(...names)}}`, `{${one(...names)}}`, `{${one(...names)}}`, `{${one(...names)}}`, `{ ${one(...names)} }`, '{missing}');
 const hex = () => `#${some(one(3, 6, 6, 8, 4, 5), () => whole(16).toString(16)).join('')}`;

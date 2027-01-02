@@ -4,6 +4,7 @@
 
 //! Compares what this crate says with what Penpot said of the same cases (see recorder/).
 
+pub mod expressions;
 pub mod layers;
 pub mod values;
 

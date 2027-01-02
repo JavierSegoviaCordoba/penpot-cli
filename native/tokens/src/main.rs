@@ -3,16 +3,18 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 //! `penpot-tokens values <cases.json> <answers.json>`: compares the values of the tokens with the ones of Penpot.
+//! `penpot-tokens expressions <answers.json>`: the same with the numbers of expressions.
 
 use std::process::ExitCode;
 
-use penpot_tokens::check::{Report, values};
+use penpot_tokens::check::{Report, expressions, values};
 
 fn run(given: &[String]) -> Result<Report, String> {
     let read = |path: &str| std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"));
     match given.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["values", cases, answers] => values::compare(&read(cases)?, &read(answers)?).map_err(|why| why.0),
-        _ => Err("penpot-tokens values <cases.json> <answers.json>".into()),
+        ["expressions", answers] => expressions::compare(&read(answers)?).map_err(|why| why.0),
+        _ => Err("penpot-tokens values <cases.json> <answers.json> | expressions <answers.json>".into()),
     }
 }
 

@@ -37,6 +37,15 @@ impl Entry {
             refused: None,
         }
     }
+
+    /// A group that is taken as a token. Its value is an object with what is in it.
+    pub fn of_a_group(name: String) -> Self {
+        let refused = Some(format!("the group \"{name}\" has something called `value`, and it is taken as a token"));
+        Self {
+            refused,
+            ..Self::new(name, String::new(), Js::Null)
+        }
+    }
 }
 
 /// The entries by their name between braces, as they are referred to.

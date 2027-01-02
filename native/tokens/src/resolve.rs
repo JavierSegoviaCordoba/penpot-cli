@@ -4,7 +4,7 @@
 
 //! `resolve-tokens` of frontend/src/app/main/data/style_dictionary.cljs (Penpot 2.20.0): the value of every token of the sets that are on.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use penpot_sync_engine::cljs::Keyword;
 use penpot_sync_engine::refused::Refused;
@@ -12,6 +12,7 @@ use penpot_sync_engine::value::Value;
 
 use crate::dictionary::{self, Entry};
 use crate::js::Js;
+use crate::names;
 use crate::parse::{self, Error, Parsed};
 use crate::unknown::Unknown;
 
@@ -54,23 +55,6 @@ fn to_js(value: &Value) -> Result<Js> {
     })
 }
 
-/// A name whose parts would be taken by the libraries as something of theirs.
-fn check_name(name: &str) -> Result<()> {
-    let odd = |part: &str| part.is_empty() || part == "value" || part.starts_with('$') || part == "__proto__";
-    if name.split('.').any(odd) {
-        Err(Refused::new(format!(
-            "the token \"{name}\" has a part in its name that changes how all of them are read"
-        )))
-    } else {
-        Ok(())
-    }
-}
-
-/// The longer of two names where one is the beginning of the other is lost: `a` and `a.b`.
-fn hidden(name: &str, names: &HashSet<&str>) -> bool {
-    name.match_indices('.').any(|(at, _)| names.contains(&name[..at]))
-}
-
 fn outcome(entry: &Entry) -> Result<Outcome, Unknown> {
     if let Some(reason) = &entry.refused {
         return Ok(Outcome::Refused(reason.clone()));
@@ -88,19 +72,18 @@ pub fn resolve(tokens: &[Token]) -> Result<Values> {
     let failed = |(Unknown::Token(why) | Unknown::All(why))| Refused::new(format!("{why}, and Penpot fails with it"));
     let mut values = Values::new();
     let (valid, empty): (Vec<_>, Vec<_>) = tokens.iter().partition(|token| !token.value.is_nil());
-    valid.iter().try_for_each(|token| check_name(&token.name))?;
-    let names: HashSet<&str> = valid.iter().map(|token| token.name.as_str()).collect();
-    let mut entries = Vec::new();
+    let names = names::read(&valid.iter().map(|token| token.name.as_str()).collect::<Vec<_>>())?;
+    let mut entries: Vec<_> = names.groups.iter().map(|name| Entry::of_a_group((*name).into())).collect();
     for token in valid {
-        if hidden(&token.name, &names) {
-            values.insert(token.name.clone(), Outcome::Errors(vec!["error.token/name-collision"]));
-        } else {
+        if names.whole.contains(token.name.as_str()) {
             let value = to_js(&token.value).map_err(|why| Refused::new(format!("the token \"{}\": {why}", token.name)))?;
             entries.push(Entry::new(token.name.clone(), token.kind.name().into(), value));
+        } else {
+            values.insert(token.name.clone(), Outcome::Errors(vec!["error.token/name-collision"]));
         }
     }
     dictionary::resolve(&mut entries).map_err(failed)?;
-    for entry in &entries {
+    for entry in entries.iter().filter(|entry| names.whole.contains(entry.name.as_str())) {
         values.insert(entry.name.clone(), outcome(entry).map_err(failed)?);
     }
     values.extend(

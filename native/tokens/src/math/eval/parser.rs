@@ -4,14 +4,17 @@
 
 //! `ParserState`: the steps of an expression, in the order in which they are done.
 
-use super::Stop;
-use super::stream::{Piece, Stream, UNARY};
+use std::rc::Rc;
 
-#[derive(Clone, Debug, PartialEq)]
+use super::stream::{Piece, Stream, UNARY};
+use super::{Stop, object};
+
+#[derive(Clone, Debug)]
 pub enum Step {
     Number(f64),
     Bool(bool),
-    Text,
+    Text(Rc<str>),
+    /// What a name has.
     Name(String),
     Unary(String),
     Binary(String),
@@ -19,7 +22,12 @@ pub enum Step {
     Call(usize),
     /// Steps that are only done if they are needed.
     Later(Vec<Step>),
-    Unported(&'static str),
+    List(usize),
+    Member(String),
+    /// A function with so many names, which the expression makes.
+    Function(usize),
+    /// The end of a sentence: what it gave is not used.
+    Forget,
 }
 
 type Done = Result<(), Stop>;
@@ -47,7 +55,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, Stop> {
 }
 
 fn is_prefix(piece: &Piece) -> bool {
-    matches!(piece, Piece::Sign(sign) if UNARY.contains(&sign.as_str()))
+    matches!(piece, Piece::Sign(sign) if UNARY.contains(&sign.as_str()) || object::WORDS.contains(&sign.as_str()))
 }
 
 impl Parser {
@@ -91,18 +99,19 @@ impl Parser {
                 return Err(Stop::Thrown);
             };
             steps.push(Step::Name(name));
-        } else if self.accept_if(|next| matches!(next, Piece::Number(_) | Piece::Bool(_) | Piece::Text))? {
-            steps.push(match self.current {
-                Piece::Number(n) => Step::Number(n),
-                Piece::Bool(b) => Step::Bool(b),
-                _ => Step::Text,
+        } else if self.accept_if(|next| matches!(next, Piece::Number(_) | Piece::Bool(_) | Piece::Text(_)))? {
+            steps.push(match &self.current {
+                Piece::Number(n) => Step::Number(*n),
+                Piece::Bool(b) => Step::Bool(*b),
+                Piece::Text(text) => Step::Text(text.as_str().into()),
+                _ => return Err(Stop::Thrown),
             });
         } else if self.accept(&Piece::Paren('('))? {
             self.expression(steps)?;
             self.expect(&Piece::Paren(')'))?;
         } else if self.accept(&Piece::Bracket('['))? {
-            self.list(steps, &Piece::Bracket(']'))?;
-            steps.push(Step::Unported("a list"));
+            let count = self.list(steps, &Piece::Bracket(']'))?;
+            steps.push(Step::List(count));
         } else {
             return Err(Stop::Thrown);
         }
@@ -110,26 +119,29 @@ impl Parser {
     }
 
     fn expression(&mut self, steps: &mut Vec<Step>) -> Done {
-        if self.sentences(steps)? {
-            return Ok(());
-        }
         let mut own = Vec::new();
-        self.assignment(&mut own)?;
-        if self.sentences(steps)? {
+        if self.sentences(steps, &mut own)? {
             return Ok(());
         }
-        steps.append(&mut own);
+        self.assignment(&mut own)?;
+        if !self.sentences(steps, &mut own)? {
+            steps.append(&mut own);
+        }
         Ok(())
     }
 
-    fn sentences(&mut self, steps: &mut Vec<Step>) -> Result<bool, Stop> {
+    /// `parseUntilEndStatement`: what goes before a `;` and what goes after it are done together, later.
+    fn sentences(&mut self, steps: &mut Vec<Step>, own: &mut Vec<Step>) -> Result<bool, Stop> {
         if !self.accept(&Piece::Semicolon)? {
             return Ok(false);
         }
         if self.next != Piece::End {
-            self.expression(&mut Vec::new())?;
+            if self.next != Piece::Paren(')') {
+                own.push(Step::Forget);
+            }
+            self.expression(own)?;
         }
-        steps.push(Step::Unported("several sentences"));
+        steps.push(Step::Later(std::mem::take(own)));
         Ok(true)
     }
 
@@ -150,12 +162,24 @@ impl Parser {
     fn assignment(&mut self, steps: &mut Vec<Step>) -> Done {
         self.conditional(steps)?;
         while self.accept_sign(&["="])? {
-            match steps.pop() {
-                Some(Step::Call(_) | Step::Name(_) | Step::Unported("a part of a thing")) => {}
+            let (mut body, target) = (Vec::new(), steps.pop());
+            match target {
+                Some(Step::Call(count)) => {
+                    // the names of the function and of what it is given, which were read as what they have
+                    for step in steps.iter_mut().rev().take(count + 1) {
+                        if let Step::Name(name) = step {
+                            *step = Step::Text(name.as_str().into());
+                        }
+                    }
+                    self.assignment(&mut body)?;
+                    steps.extend([Step::Later(body), Step::Function(count)]);
+                }
+                Some(Step::Name(name) | Step::Member(name)) => {
+                    self.assignment(&mut body)?;
+                    steps.extend([Step::Text(name.into()), Step::Later(body), Step::Binary("=".into())]);
+                }
                 _ => return Err(Stop::Thrown),
             }
-            self.assignment(&mut Vec::new())?;
-            steps.push(Step::Unported("an assignment"));
         }
         Ok(())
     }
@@ -273,16 +297,18 @@ impl Parser {
         self.atom(steps)?;
         loop {
             if self.accept_sign(&["."])? {
-                if !self.accept_if(|next| matches!(next, Piece::Name(_)))? {
+                let Piece::Name(name) = self.next.clone() else {
                     return Err(Stop::Thrown);
-                }
+                };
+                self.advance()?;
+                steps.push(Step::Member(name));
             } else if self.accept(&Piece::Bracket('['))? {
-                self.expression(&mut Vec::new())?;
+                self.expression(steps)?;
                 self.expect(&Piece::Bracket(']'))?;
+                steps.push(Step::Binary("[".into()));
             } else {
                 return Ok(());
             }
-            steps.push(Step::Unported("a part of a thing"));
         }
     }
 }

@@ -11,6 +11,7 @@ pub mod fonts;
 pub mod js;
 pub mod library;
 pub mod math;
+mod names;
 pub mod order;
 pub mod parse;
 pub mod resolve;

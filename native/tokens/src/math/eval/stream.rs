@@ -4,7 +4,7 @@
 
 //! `TokenStream`: the pieces of an expression.
 
-use super::Stop;
+use super::{Stop, object, quotes};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
@@ -12,7 +12,7 @@ pub enum Piece {
     Sign(String),
     Number(f64),
     Bool(bool),
-    Text,
+    Text(String),
     Paren(char),
     Bracket(char),
     Comma,
@@ -135,14 +135,19 @@ impl Stream {
         let Some(quote @ ('"' | '\'')) = self.get(self.at) else {
             return Ok(None);
         };
-        let Some(end) = (self.at + 1..self.text.len()).find(|i| self.get(*i) == Some(quote)) else {
-            return Ok(None);
-        };
-        if self.text[self.at..end].contains(&'\\') {
-            return Err(Stop::Unported("a text with signs that are written in another way"));
+        let from = self.at + 1;
+        // one that nobody closes leaves the place after the last quote that was passed by
+        while let Some(end) = (self.at + 1..self.text.len()).find(|i| self.get(*i) == Some(quote)) {
+            self.at = end + 1;
+            if self.get(end - 1) != Some('\\') {
+                return Ok(Some(Piece::Text(quotes::read(&self.text[from..end])?)));
+            }
+            self.at = end;
         }
-        self.at = end + 1;
-        Ok(Some(Piece::Text))
+        if self.at >= from {
+            self.at += 1;
+        }
+        Ok(None)
     }
 
     /// A word that begins with a letter and goes on with letters or with what `more` takes.
@@ -157,7 +162,10 @@ impl Stream {
 
     fn named_sign(&mut self) -> Option<Piece> {
         let word = self.word(|c| c == '_' || c.is_ascii_digit())?;
-        (UNARY.contains(&word.as_str()) || NAMED_BINARY.contains(&word.as_str())).then(|| {
+        let known = [&UNARY[..], &NAMED_BINARY, &object::WORDS]
+            .iter()
+            .any(|names| names.contains(&word.as_str()));
+        known.then(|| {
             self.at += word.len();
             Piece::Sign(word)
         })
@@ -197,18 +205,20 @@ impl Stream {
 
     pub fn next(&mut self) -> Result<Piece, Stop> {
         while self.at < self.text.len() && (self.spaces() || self.note()) {}
-        let Some(c) = self.get(self.at) else { return Ok(Piece::End) };
+        if self.at >= self.text.len() {
+            return Ok(Piece::End);
+        }
         if let Some(piece) = self.radix().or_else(|| self.number()).or_else(|| self.sign()) {
             return Ok(piece);
         }
         if let Some(piece) = self.quoted()? {
             return Ok(piece);
         }
-        let alone = match c {
-            '(' | ')' => Some(Piece::Paren(c)),
-            '[' | ']' => Some(Piece::Bracket(c)),
-            ',' => Some(Piece::Comma),
-            ';' => Some(Piece::Semicolon),
+        let alone = match self.get(self.at) {
+            Some(c @ ('(' | ')')) => Some(Piece::Paren(c)),
+            Some(c @ ('[' | ']')) => Some(Piece::Bracket(c)),
+            Some(',') => Some(Piece::Comma),
+            Some(';') => Some(Piece::Semicolon),
             _ => None,
         };
         if let Some(piece) = alone {

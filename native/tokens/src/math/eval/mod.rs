@@ -3,29 +3,20 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 //! expr-eval-fork 3.0.3 (MIT): expressions with functions. It is ported to know which texts are an expression and what they give when that is a number.
-//! What few would write in a token (lists, texts, assignments, random numbers) is refused when it has to be worked out.
+//! What is never the same, a random number, is refused when it has to be worked out, and so are the objects and the texts of functions of JavaScript.
 
 mod functions;
+mod gamma;
+mod library;
+mod object;
 mod parser;
+mod quotes;
 mod run;
+mod signs;
 mod stream;
+mod thing;
 
 use penpot_sync_engine::refused::{Refused, Result};
-
-/// Names that every object of JavaScript has: the library finds them where it looks for its own ones.
-const OF_EVERY_OBJECT: [&str; 11] = [
-    "constructor",
-    "toString",
-    "toLocaleString",
-    "valueOf",
-    "hasOwnProperty",
-    "isPrototypeOf",
-    "propertyIsEnumerable",
-    "__proto__",
-    "__defineGetter__",
-    "__defineSetter__",
-    "__lookup",
-];
 
 /// Why there is no value: the library throws an error, and its text is then taken as it is; or it is not ported.
 #[derive(Debug, PartialEq)]
@@ -36,9 +27,6 @@ enum Stop {
 
 /// The number that an expression gives. None when it is not an expression, or what it gives is not a number.
 pub fn evaluate(text: &str) -> Result<Option<f64>> {
-    if OF_EVERY_OBJECT.iter().any(|name| text.contains(name)) {
-        return Err(Refused::new(format!("\"{text}\" has a name of JavaScript")));
-    }
     match parser::parse(text).and_then(|steps| run::run(&steps)) {
         Ok(value) => Ok(value),
         Err(Stop::Thrown) => Ok(None),
@@ -65,6 +53,10 @@ mod tests {
             ("1 /* a note */ + 1", 2.0),
             ("0x10 + 1", 17.0),
             ("PI", std::f64::consts::PI),
+            ("sum([1, 2]) + '1'", 4.0),
+            ("double(x) = x * 2; double(4)", 8.0),
+            ("length('\\u00e9a')", 2.0),
+            ("a = [3, 4]; a[1]", 4.0),
         ] {
             assert_eq!(evaluate(text), Ok(Some(expected)), "{text}");
         }
@@ -73,7 +65,7 @@ mod tests {
     #[test]
     fn a_text_is_not_an_expression() {
         for text in [
-            "Inter", "#ffffff", "1 +", "{a.b}", "4 * 7rem", "true", "round", "1 2", "", "(1", "a = ", "2 > 1",
+            "Inter", "#ffffff", "1 +", "{a.b}", "4 * 7rem", "true", "round", "1 2", "", "(1", "a = ", "2 > 1", "toString", "[1, 2]", "a.b",
         ] {
             assert_eq!(evaluate(text), Ok(None), "{text}");
         }
@@ -81,7 +73,7 @@ mod tests {
 
     #[test]
     fn what_is_not_ported_is_refused() {
-        for text in ["random()", "[1, 2]", "'1' + 2", "1; 2", "a = 3", "toString"] {
+        for text in ["random()", "length(round)", "constructor 5", "f(x) = f(x); f(1)"] {
             assert!(evaluate(text).is_err(), "{text}");
         }
     }
