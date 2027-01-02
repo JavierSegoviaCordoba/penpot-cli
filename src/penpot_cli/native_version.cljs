@@ -31,4 +31,6 @@
   [program]
   (if-not (fs/existsSync program) (p/resolved "it is not there")
           (let [k [program (.-mtimeMs (fs/statSync program))]]
-            (or (get @seen k) (let [end (p/fmap #(other % (ours)) (says program))] (swap! seen assoc k end) end)))))
+            (or (get @seen k)
+                ;; no answer, as with a computer that is busy, is not its version: the next one asks again
+                (let [end (p/fmap (fn [said] (when (:why said) (swap! seen dissoc k)) (other said (ours))) (says program))] (swap! seen assoc k end) end)))))
