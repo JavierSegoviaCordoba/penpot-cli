@@ -9,6 +9,7 @@
    [penpot-cli.commands :as commands]
    [penpot-cli.example :refer [file layer set-of]]
    [penpot-cli.fake-server :as fake]
+   [penpot-cli.gone-back :as gone-back]
    [penpot-cli.guard :as guard]
    [penpot-cli.history :as history]
    [penpot-cli.turn :as turn]
@@ -38,5 +39,7 @@
                            saved (layer (fake/data-of there) f :words) out (commands/undo {:job job})]
                      (is (not= (:x saved) (:x (layer (:data f) f :words))) "it was saved")
                      (is (= "SAVED" (:state out)))
+                     (is (zero? (inst-ms (gone-back/taken-at (:id f) (js/Date. 1000))))
+                         "what it took of a library before the undo is still to take")
                      (is (history/exact? (:data f) (fake/data-of there)))
                      (doseq [label [:words :one :two]] (is (= (dissoc (layer (:data f) f label) :modified-at) (dissoc (layer (fake/data-of there) f label) :modified-at))))))))))))

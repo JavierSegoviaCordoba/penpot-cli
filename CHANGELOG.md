@@ -55,6 +55,7 @@ Nothing here is a release yet: the repository has no tags.
 ### Fixed
 
 - `undo`, and what puts back a save that fails, leave every number exactly as it was: what had moved less than 0.001 of a pixel stayed where the write left it.
+- After an `undo` or a `restore`, `update` takes the libraries again. Penpot keeps the date at which a file took them and it does not go back, so it was said that there was nothing to change.
 - `duplicate-page` left the layers of both pages with the same ids, as Penpot does, so a change by id was of two layers. Each layer of the new page has its own, and the
   links, the cells, the guides, the flows and the data of the plugins that named a layer of the page name the new one. A page that was duplicated before keeps its ids.
 - `switch` and `swap` keep what the copy says of a layer that the new component has too, also when its value is the same there: the tokens, the data of the plugins, the name

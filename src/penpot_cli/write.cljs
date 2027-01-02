@@ -422,7 +422,7 @@
           (let [delta (history/delta (:data f) (:data g)) id (history/new-id "restore")]
             (when (seq delta)
               (history/put-delta! id 1 delta)
-              (history/put-record! {:id id :name (str "restore " (:label v)) :state "SAVED" :at (.toISOString (js/Date.))
+              (history/put-record! {:id id :name (str "restore " (:label v)) :restored true :state "SAVED" :at (.toISOString (js/Date.))
                                     :files [{:n 1 :id (str (:id f)) :name (:name f) :revn (:revn f) :now (:revn g) :version (str (:id before)) :state "saved" :layers (reduce + (map (comp count :objects) (vals (:pages delta))))}]}))
             {:state "SAVED" :id (str (:id f)) :file (:name f) :label (:label v) :revn (:revn g) :version (str (:id before)) :job (when (seq delta) id)})))))
 
