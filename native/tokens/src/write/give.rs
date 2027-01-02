@@ -16,6 +16,7 @@ use super::active::Active;
 use super::collect::Group;
 use super::edit::{from_map, map_of, put};
 use super::page::Page;
+use super::text::{self, PARTS};
 use super::{Written, run};
 use crate::library::active_tokens;
 use crate::order::Attributes;
@@ -139,6 +140,20 @@ impl Given {
         let mut page = Page::new(current, objects);
         for (value, ids) in &self.group.values {
             run(&mut page, active, &self.group, *value, ids)?;
+        }
+        Ok(page.finish())
+    }
+
+    /// The parts of a text style, that the page writes one after another. Nothing else has any.
+    pub fn parts(&self) -> &'static [&'static str] {
+        if self.group.action == Action::Typography { &PARTS } else { &[] }
+    }
+
+    /// Writes only that part of its text style.
+    pub fn write_part(&self, part: &str, active: &Active, current: &Objects, objects: &mut Objects) -> Result<Written> {
+        let mut page = Page::new(current, objects);
+        for (value, ids) in &self.group.values {
+            text::part(&mut page, active, part, active.value(*value), ids)?;
         }
         Ok(page.finish())
     }

@@ -17,7 +17,7 @@ use crate::js::number::to_text;
 use crate::parse::weight;
 
 /// The order of `update-typography`.
-const PARTS: [&str; 7] = [
+pub const PARTS: [&str; 7] = [
     "font-size",
     "font-family",
     "font-weight",
@@ -160,6 +160,16 @@ pub fn one(page: &mut Page, active: &Active, attribute: Keyword, value: &Value, 
     match change(&active.fonts, attribute.name(), value)? {
         Some(change) => write(page, &active.fonts, &[change], ids),
         None => Ok(()),
+    }
+}
+
+/// One of the values of a text style, by its name.
+pub fn part(page: &mut Page, active: &Active, name: &str, value: &Value, ids: &[Uuid]) -> Result<()> {
+    let value = value.get(Keyword::new(name));
+    if value.truthy() {
+        one(page, active, Keyword::new(name), &value, ids)
+    } else {
+        Ok(())
     }
 }
 

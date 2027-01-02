@@ -114,8 +114,24 @@ impl<W: Watch> Session<'_, W> {
         Ok(self.active.clone().flatten())
     }
 
-    /// Writes values of tokens in the layers of the open page.
+    /// Writes values of tokens in the layers of the open page, and the renderer knows them.
     pub(crate) fn put_values(
+        &mut self,
+        page: usize,
+        write: impl FnOnce(&Objects, &mut Objects) -> penpot_sync_engine::refused::Result<Written>,
+    ) -> Result<Written> {
+        let written = self.put_unseen(page, write)?;
+        self.show_values(page)?;
+        Ok(written)
+    }
+
+    pub(crate) fn show_values(&mut self, page: usize) -> Result<()> {
+        self.open.bring_fonts()?;
+        self.open.stage.update(&self.open.pages[page].objects)
+    }
+
+    /// The same when more values come at once: nothing is drawn with a half of them, nor its fonts are needed.
+    pub(crate) fn put_unseen(
         &mut self,
         page: usize,
         write: impl FnOnce(&Objects, &mut Objects) -> penpot_sync_engine::refused::Result<Written>,
@@ -130,8 +146,6 @@ impl<W: Watch> Session<'_, W> {
         }
         let is_text = |id: &Uuid| objects.get(*id).is_some_and(|layer| layer.kind() == Some(kw::TEXT));
         self.open.texts.extend(written.changed.iter().copied().filter(is_text));
-        self.open.bring_fonts()?;
-        self.open.stage.update(&self.open.pages[page].objects)?;
         Ok(written)
     }
 }

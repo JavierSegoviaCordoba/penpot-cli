@@ -7,11 +7,13 @@
 use anyhow::{Context, Result, bail};
 use penpot_sync_engine::cljs::{Keyword, Uuid};
 use penpot_sync_engine::component::has_any_layout;
-use penpot_sync_engine::model::tree;
-use penpot_tokens::write::Given;
+use penpot_sync_engine::model::{Objects, tree};
+use penpot_sync_engine::refused;
+use penpot_tokens::write::{Given, Written};
 use serde_json::Value as Json;
 
 use crate::commit::By;
+use crate::history::Group;
 use crate::marked::{Way, mark};
 use crate::session::Session;
 use crate::watch::Watch;
@@ -136,10 +138,21 @@ impl<W: Watch> Session<'_, W> {
             mark(&before, objects, &[id], Way::default())?;
             session.open.stage.update(&session.open.pages[page].objects)
         })?;
+        let parts = given.parts();
+        if parts.is_empty() {
+            self.write_given(group, |current, objects| given.write(&active, current, objects))?;
+        }
+        for part in parts {
+            self.write_given(group, |current, objects| given.write_part(part, &active, current, objects))?;
+        }
+        self.show_values(page)
+    }
+
+    fn write_given(&mut self, group: Group, write: impl FnOnce(&Objects, &mut Objects) -> refused::Result<Written>) -> Result<()> {
+        let page = self.open.page;
         let mut asked = None;
         self.commit(By::Edit, group, |session| {
-            let written = session.put_values(page, |current, objects| given.write(&active, current, objects))?;
-            asked = Some(written);
+            asked = Some(session.put_unseen(page, write)?);
             Ok(())
         })?;
         let asked = asked.context("the token was not written")?;
