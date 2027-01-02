@@ -20,7 +20,10 @@ use anyhow::Result;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
-const USAGE: &str = "penpot-save save|undo|finish|download <job.json or ->";
+const USAGE: &str = "penpot-save save|undo|finish|download <job.json or ->, or --version";
+
+/// It changes when a job or an answer is no longer what it was, so that a program of another build is known before it starts.
+const PROTOCOL: u32 = 1;
 
 /// There is no job to do.
 #[derive(Debug)]
@@ -72,6 +75,7 @@ fn answered() -> Result<serde_json::Value> {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let path = words.get(1).map(String::as_str);
     match words.first().map(String::as_str) {
+        Some("--version") => Ok(json!({ "protocol": PROTOCOL })),
         Some("save") => save::save(job(path)?),
         Some("undo") => undo::undo(job(path)?),
         Some("finish") => undo::finish(job(path)?),
