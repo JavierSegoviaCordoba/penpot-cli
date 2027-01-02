@@ -12,7 +12,7 @@ import { done, envelope } from './format/envelope.mjs';
 import { faultsOutcome } from './format/faults.mjs';
 import { picturesOutcome } from './format/pictures.mjs';
 import * as reads from './format/reading.mjs';
-import { restoredOutcome, serverOutcome, writeOutcome } from './format/write.mjs';
+import { reasoned, restoredOutcome, serverOutcome, writeOutcome } from './format/write.mjs';
 import { known, loadAll } from './extensions/store.mjs';
 import { inFolder } from './names.mjs';
 import { versions } from './program.mjs';
@@ -77,7 +77,7 @@ async function tidyPiece(piece, folder, names) {
 }
 
 const written = (r, c) => {
-  if (c.json) { c.answer(writeOutcome(advised(r))); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : 0; }
+  if (c.json) { c.answer(writeOutcome(advised(reasoned(r)))); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : 0; }
   const code = state(r);
   if (!r.error) { report(r.report); for (const f of r.files || []) if (f.report) report(f.report); say(seconds(r.seconds)); }
   for (const line of advice(r)) say(line);
@@ -145,7 +145,7 @@ function notLookedAt(failed, names) {
 
 /** The end of a job: its state, its pieces and how its files look now. */
 function said(r, c, request) {
-  if (c.json) { c.answer(writeOutcome(advised(r))); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : r['left-out'] ? part : 0; }
+  if (c.json) { c.answer(writeOutcome(advised(reasoned(r)))); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : r['left-out'] ? part : 0; }
   const code = state(r.pieces?.some(x => x.problems) ? { ...r, problems: undefined } : r);
   pieces(r.pieces);
   looks(r.verify, r.state);

@@ -24,6 +24,13 @@
            (p/merr (fn [e] (is (nil? e)) (p/resolved nil)))
            (p/fnly (fn [_ _] (done)))))))
 
+(deftest a-dry-run-with-nothing-to-write-says-so
+  (async done
+    (->> (write/finish [] {:dry true})
+         (p/fmap (fn [r] (is (= ["NOTHING TO CHANGE" []] [(:state r) (vec (:sends r))]))))
+         (p/merr (fn [e] (is (nil? e)) (p/resolved nil)))
+         (p/fnly (fn [_ _] (done))))))
+
 (deftest a-file-whose-update-would-be-refused-is-behind
   (async done
     (let [run pages/run! path disk/path-of rules work/rules

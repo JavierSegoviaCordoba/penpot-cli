@@ -27,6 +27,13 @@ test('a piece says that it was in Rust', t => {
   assert.deepEqual(piecesOf(rust).map(x => x.engine), [{ type: 'rust' }, undefined]);
 });
 
+test('a file that is already as its libraries says so, and not how long it took', t => {
+  const nothing = { ...piece('Shop'), did: { libraries: 0 } }, one = { ...piece('Shop'), did: { libraries: 1 } };
+  const [first, second] = lines(t, () => pieces([nothing, one]));
+  assert.match(first, /it has nothing to take from its libraries$/);
+  assert.match(second, / s$/);
+});
+
 test('what Rust should know ends with who mends it and the same command for a page', () => {
   assert.deepEqual(advice({ lacks: 'learn' }, ['update', 'Shop']), [
     'The Rust engine has to learn this. Report it: https://github.com/JavierSegoviaCordoba/penpot-cli/issues',

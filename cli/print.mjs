@@ -56,13 +56,14 @@ export function state(r) {
     if (w.parts?.length > 1) w.parts.forEach((x, i) => say(`  part ${i + 1}: ${size(x.mb)}, saved in ${x.seconds.toFixed(1)} s, the server hears ${x.hears.toFixed(1)} s after`));
   } else say(r.state === 'NOTHING TO CHANGE' ? 'NOTHING TO CHANGE: it is already so' : r.state);
   if (r.crash) say('the program ended before it could answer, but all was saved and read back');
-  if (r.job) say(`\`penpot-cli undo ${r.job}\` puts it back`);
+  if (r.job && r.state === 'SAVED') say(`\`penpot-cli undo ${r.job}\` puts it back`);
   return 0;
 }
 
+const took = x => (x.did?.libraries === 0 && !x.did.changes ? ': it has nothing to take from its libraries' : ` ${(x.seconds || 0).toFixed(1)} s`);
 export function pieces(list) {
   for (const x of list ?? []) {
-    say(`  ${(x.again === false ? 'as before' : x.state).padEnd(9)} ${x.piece} (${x.do}${x.name ? `, ${x.name}` : ''})${x.state === 'good' ? ` ${(x.seconds || 0).toFixed(1)} s` : `: ${x.why}`}${x.engine?.name === 'rust' ? ', in Rust' : ''}${x.stack ? `\n${x.stack}` : ''}`);
+    say(`  ${(x.again === false ? 'as before' : x.state).padEnd(9)} ${x.piece} (${x.do}${x.name ? `, ${x.name}` : ''})${x.state === 'good' ? took(x) : `: ${x.why}`}${x.engine?.name === 'rust' ? ', in Rust' : ''}${x.stack ? `\n${x.stack}` : ''}`);
     if (x.problems) problems(x.problems);
   }
 }
