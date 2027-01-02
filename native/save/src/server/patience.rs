@@ -22,14 +22,16 @@ fn is_silence(error: &anyhow::Error) -> bool {
 }
 
 impl Server {
-    /// Asks again for a minute while the server does not answer. What it does say, also that it is an error, is not asked again. Only for what changes nothing.
+    /// Asks again for a minute, and once at least, while the server does not answer. What it does say, also that it is an error, is not asked again. Only for what changes nothing.
     pub fn patient<T>(&self, ask: impl Fn() -> Result<T>) -> Result<T> {
         let began = self.clock.now();
+        let mut is_first = true;
         loop {
             match ask() {
-                Err(error) if is_silence(&error) && self.clock.now() - began <= PATIENCE => self.clock.sleep(AGAIN),
+                Err(error) if is_silence(&error) && (is_first || self.clock.since(began) <= PATIENCE) => self.clock.sleep(AGAIN),
                 answer => return answer,
             }
+            is_first = false;
         }
     }
 
@@ -39,7 +41,7 @@ impl Server {
         let began = self.clock.now();
         loop {
             let row = self.patient(|| self.row(project, id)).ok().flatten()?;
-            if row.revn() != revn || error.is_answer() || self.clock.now() - began > PATIENCE {
+            if row.revn() != revn || error.is_answer() || self.clock.since(began) > PATIENCE {
                 return Some(row);
             }
             self.clock.sleep(LOOK_AGAIN);

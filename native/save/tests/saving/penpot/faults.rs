@@ -25,6 +25,10 @@ pub enum Fault {
     ArrivesAndSays(u16),
     /// It does nothing, never answers, and from then on Penpot is down.
     GoesDown,
+    /// It does it, and from then on nobody says anything, not even that it is there.
+    DoesAndGoesSilent,
+    /// It does nothing, and from then on the same.
+    GoesSilent,
     /// Something happens just before it.
     Before(Meanwhile),
     /// Something happens just after it.

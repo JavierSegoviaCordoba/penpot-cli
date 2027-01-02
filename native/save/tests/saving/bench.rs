@@ -105,7 +105,14 @@ impl Bench {
             .current_dir(&self.folder)
             .env("PENPOT_CLI_SERVER", self.penpot.url())
             .env("PENPOT_CLI_HISTORY", self.folder.join("history"))
-            .env("PENPOT_CLI_TEST", format!("hurry,{hooks}"))
+            .env(
+                "PENPOT_CLI_TEST",
+                if hooks.contains("quick") {
+                    hooks.to_owned()
+                } else {
+                    format!("hurry,{hooks}")
+                },
+            )
             .env("TEMP", &self.folder)
             .env("TMP", &self.folder)
             .env("TMPDIR", &self.folder)
@@ -120,8 +127,9 @@ impl Bench {
     /// Runs it with something that breaks on purpose.
     pub fn broken(&self, command: &str, job: &Json, hooks: &str) -> Ended {
         let output = self.output(command, job, hooks);
-        let text = String::from_utf8(output.stdout).unwrap() + &String::from_utf8(output.stderr).unwrap();
-        assert!(!text.contains(SECRET), "it says the secret");
+        let [text, errors] = [output.stdout, output.stderr].map(|said| String::from_utf8(said).unwrap());
+        assert!(!text.contains(SECRET) && !errors.contains(SECRET), "it says the secret");
+        assert!(errors.is_empty() || hooks.contains("break-"), "it broke: {errors}");
         let lines: Vec<Json> = text
             .lines()
             .map(|line| serde_json::from_str(line).unwrap_or_else(|_| panic!("{text}")))

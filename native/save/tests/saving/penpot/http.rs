@@ -104,6 +104,14 @@ fn command(world: &Mutex<World>, name: &str, body: &[u8]) -> Option<(u16, String
             assert!(lock(world).arrives());
             Some((status, "it was saved meanwhile".into()))
         }
+        Some(fault @ (Fault::DoesAndGoesSilent | Fault::GoesSilent)) => {
+            if matches!(fault, Fault::DoesAndGoesSilent) {
+                work();
+            }
+            lock(world).is_silent = true;
+            for_ever();
+            None
+        }
         Some(Fault::GoesDown) => {
             lock(world).is_down = true;
             for_ever();
@@ -134,6 +142,9 @@ pub fn serve(stream: TcpStream, world: &Mutex<World>) -> Option<()> {
     let mut from = BufReader::new(stream);
     while let Some(Request { method, path, head, body }) = read(&mut from) {
         lock(world).asked.push(head);
+        if lock(world).is_silent {
+            for_ever();
+        }
         let (status, text) = match path.strip_prefix("/api/rpc/command/") {
             Some(name) => command(world, name, &body)?,
             None if lock(world).is_down => (502, String::new()),

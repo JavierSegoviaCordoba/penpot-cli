@@ -91,6 +91,13 @@ pub fn marks_of(marks: &serde_json::Map<String, serde_json::Value>) -> Value {
 /// Works out all of it. Nothing is sent.
 pub fn prepare_undo(writer: &mut Writer, downloads: &Downloads, job: Option<&str>, marks: &Value, is_dry: bool, about: About) -> Result<Undo> {
     let history = writer.history.clone();
+    // One that was cut in the middle goes back whole, and is not one to undo.
+    if let Some(cut) = job
+        .and_then(|job| history.record(job))
+        .filter(|record| record.state == Ending::Writing && !is_dry)
+    {
+        writer.return_cut_ones_of(&cut.files.iter().map(id_of).collect::<Result<Vec<_>>>()?)?;
+    }
     let record = chosen(&history, job)?;
     let is_touched = |entry: &&FileEntry| matches!(entry.state, FileState::Saved | FileState::NotBack);
     let files: Vec<_> = record.files.iter().filter(is_touched).rev().collect();

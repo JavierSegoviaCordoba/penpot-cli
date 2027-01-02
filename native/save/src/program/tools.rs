@@ -31,8 +31,11 @@ pub fn print(line: &Json) {
 
 impl Tools {
     pub fn open() -> Result<Self> {
-        let clock = if Hooks::from_environment().is_hurried() {
+        let hooks = Hooks::from_environment();
+        let clock = if hooks.is_hurried() {
             Clock::hurried()
+        } else if hooks.is_quick() {
+            Clock::quick()
         } else {
             Clock::real()
         };

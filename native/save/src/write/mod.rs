@@ -15,7 +15,7 @@ mod returning;
 mod send;
 mod together;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use penpot_sync_engine::cljs::{Uuid, random_id};
 use penpot_sync_engine::value::Value;
 use serde::Serialize;
@@ -23,6 +23,7 @@ use serde_json::{Map, Value as Json};
 
 pub use left::{Left, left};
 
+use crate::caught::caught;
 use crate::ending::{State, Stopped};
 use crate::history::{FileEntry, FileState, History, Record, now_text};
 use crate::hooks::Hooks;
@@ -160,25 +161,25 @@ impl<'a> Writer<'a> {
         self.history.put_record(&record)?;
         let began = std::time::Instant::now();
         let small: Vec<_> = ready.iter().map(|file| file.what.is_none() && file.touched < 9).collect();
-        let total = ready.len();
-        for (at, file) in ready.into_iter().enumerate() {
-            self.server.say(&format!("saving \"{}\", {} of {total}", file.name, at + 1));
-            if let Err(why) = self.write_one(&mut record, at, &file, at + 1 == total) {
-                let why = format!("{}: {why:#}", file.name);
-                drop(file);
-                return Err(self.end_back(record, &why));
-            }
-            self.presence.let_go(file.id);
-        }
-        if let Err(error) = self.mark_taken(taken) {
-            let why = format!("the library could not be marked as taken: {error:#}");
-            return Err(self.end_back(record, &why));
+        if let Err(why) = caught(|| self.write_files(&mut record, ready, taken)) {
+            return Err(self.end_back(record, &format!("{why:#}")));
         }
         let id = record.id.clone();
-        let written = self.close(record, &small, began.elapsed());
+        let written = caught(|| self.close(record, &small, began.elapsed()));
         drop(clock);
         // Its record stays as WRITING: the next write puts it back.
         written.map_err(|error| not_known(id, format!("it is saved, and the history could not say it: {error:#}")))
+    }
+
+    fn write_files(&mut self, record: &mut Record, ready: Vec<Ready>, taken: &[Taken]) -> Result<()> {
+        let total = ready.len();
+        for (at, file) in ready.into_iter().enumerate() {
+            self.server.say(&format!("saving \"{}\", {} of {total}", file.name, at + 1));
+            caught(|| self.write_one(record, at, &file, at + 1 == total)).map_err(|why| anyhow!("{}: {why:#}", file.name))?;
+            self.presence.let_go(file.id);
+        }
+        self.mark_taken(taken)
+            .map_err(|error| anyhow!("the library could not be marked as taken: {error:#}"))
     }
 
     fn mark_taken(&self, taken: &[Taken]) -> Result<()> {
@@ -191,7 +192,16 @@ impl<'a> Writer<'a> {
 
     /// Puts all of it back, and gives how it ended.
     fn end_back(&mut self, record: Record, why: &str) -> anyhow::Error {
-        match self.return_all(record, why) {
+        let id = record.id.clone();
+        let ended = caught(|| self.return_all(record, why)).map_err(|error| {
+            // One that says how it ended is enough.
+            if error.is::<Stopped>() {
+                error
+            } else {
+                not_known(id, format!("{why}, and going back failed: {error:#}"))
+            }
+        });
+        match ended {
             Ok(record) => Stopped {
                 job: Some(record.id),
                 ..record.state.stopped(record.why.unwrap_or_default())

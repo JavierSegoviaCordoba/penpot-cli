@@ -123,6 +123,18 @@ test('a save that ends without an answer is put back, and the history says how i
   assert.deepEqual([nothing.state, nothing.error], ['NOTHING WRITTEN', 'the program ended before it wrote anything: killed']);
 });
 
+test('a save that broke, and so did what puts it back, says what is left and how it goes back', async t => {
+  const save = (command, job, { history }) => {
+    if (command === 'finish') return { ended: 'it broke too' };
+    fs.mkdirSync(history, { recursive: true });
+    fs.writeFileSync(`${history}/${job.record.id}.json`, JSON.stringify({ ...job.record, state: 'WRITING', at: 'now', files: [['File 2', 'sent'], ['File 3', 'not yet']].map(([name, state]) => ({ name, state })) }));
+    return { ended: 'it broke' };
+  };
+  const r = await bench(t, { uses: { 2: [1], 3: [1] }, save }).run();
+  assert.equal(r.state, 'ROLLBACK FAILED');
+  assert.equal(r.error, `the program ended in the middle: it broke. It did not go back either: it broke too. What may have changed: "File 2". \`penpot-cli undo ${r.job}\` puts it back`);
+});
+
 test('what an undo put back is to take again, whatever the date of the server says', () => {
   const link = { id: 'l', syncedAt: '2030-01-02T00:00:00Z', modifiedAt: '2030-01-01T00:00:00Z' }, undo = { state: 'SAVED', undoes: 'a', at: '2030-01-03T00:00:00Z', files: [{ id: 'f' }] };
   assert.deepEqual(behind('f', [link], []), []);

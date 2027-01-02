@@ -4,11 +4,12 @@
 
 //! All the files of a write that were touched go back, the last one first.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use penpot_sync_engine::cljs::Uuid;
 
 use super::give_back::{Gone, Touched};
 use super::{Writer, not_known};
+use crate::caught::caught;
 use crate::ending::State;
 use crate::history::{FileEntry, FileState, Record};
 
@@ -66,9 +67,13 @@ impl Writer<'_> {
                 continue;
             }
             self.server.say(&format!("putting \"{}\" back", entry.name));
-            let gone = self
-                .return_one(&record.id, entry)
-                .unwrap_or_else(|error| Gone::Failed(format!("{error:#}")));
+            // After one that waited all its time, the others do not wait for a server that is down still.
+            let has_failed = ends.iter().any(|end: &End| matches!(end.gone, Gone::Failed(_)));
+            let gone = caught(|| {
+                ensure!(!has_failed || self.server.is_there(), "the server does not answer");
+                self.return_one(&record.id, entry)
+            })
+            .unwrap_or_else(|error| Gone::Failed(format!("{error:#}")));
             let name = entry.name.clone();
             ends.push(End { at, name, gone });
         }

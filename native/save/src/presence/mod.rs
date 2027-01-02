@@ -94,7 +94,7 @@ impl<'a> Presence<'a> {
             match clock.wait(&events, left) {
                 Ok(Event::Came(who)) if who == watcher => {
                     is_ours_there = true;
-                    limit = clock.now() - began + OTHERS;
+                    limit = clock.since(began) + OTHERS;
                 }
                 Ok(Event::Came(who)) => drop(seen.insert(who)),
                 Ok(Event::Left(who)) => drop(seen.remove(&who)),

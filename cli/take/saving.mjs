@@ -8,6 +8,6 @@ export async function saved(programs, command, job) {
   if (answer.ended === undefined) return savedOf(answer);
   if (job.dry) return { state: 'NOTHING WRITTEN', error: answer.ended };
   // What it left in the middle goes back.
-  await programs.save('finish', {});
-  return afterCrash(historyIn(programs.history).records().find(x => x.ask === job.record.ask), answer.ended);
+  const { ended, error } = await programs.save('finish', {});
+  return afterCrash(historyIn(programs.history).records().find(x => x.ask === job.record.ask), answer.ended, ended ?? error);
 }

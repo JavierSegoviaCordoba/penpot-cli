@@ -108,7 +108,7 @@ impl Writer<'_> {
             self.hooks.die("die-before-part", &place);
             let began = self.server.clock.now();
             let answer = self.give(file, n, part);
-            let seconds = (self.server.clock.now() - began).as_secs_f64();
+            let seconds = self.server.clock.since(began).as_secs_f64();
             self.hooks.die("die-after-part", &place);
             self.hooks.wait("wait-after-part", &place);
             match answer {
@@ -128,7 +128,7 @@ impl Writer<'_> {
             }
             let heard = self.server.clock.now();
             all.hears = self.hears_after(file.id, message);
-            let hears = (self.server.clock.now() - heard).as_secs_f64();
+            let hears = self.server.clock.since(heard).as_secs_f64();
             message.drop();
             all.sent.push(Sent {
                 mb: message.mb(),

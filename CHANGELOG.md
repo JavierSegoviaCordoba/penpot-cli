@@ -58,6 +58,8 @@ Nothing here is a release yet: the repository has no tags.
 
 - A write that failed and went back right could say that it could not go back, when it had moved a page or changed a colour of the library: what has no number of its own was counted as not put back.
 - A program that was stopped while the server received its save could say that all was as before, and the save arrived after it. `update` and `undo` close the way to it first.
+- A save with a server that said nothing more broke the program and could leave a file changed. Now it waits, goes back or says which files may have changed. A fault of the program itself in the
+  middle of a save ends in the same way, a request that got lost has a limit, and `undo` of a write that was cut puts it back.
 - Each renderer asked the system for 270 MB that it did not use. It starts with 16 and grows.
 - An update that works out again a boolean, or other drawing, was sometimes refused with "the page has something that its changes do not give": its lines were compared with bytes that mean nothing.
 - `fonts` reads only the texts of each file, so it takes seconds and not minutes in a folder with many big files.

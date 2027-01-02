@@ -41,6 +41,7 @@ impl Writer<'_> {
             writer.mark(record, at, |entry| drop(entry.more.insert("part".into(), part.into())))
         });
         self.hooks.die("die-after-write", n);
+        self.hooks.break_down("break-after-write", n);
         self.hooks.wait("wait-after-write", n);
         let sent = sent?;
         let began = self.server.clock.now();
@@ -49,7 +50,7 @@ impl Writer<'_> {
         let row = row.context("the server does not answer")?;
         let has_others = sent.others || row.revn() > file.revn + file.messages.len() as u64;
         self.read_back(file, &record.id, n, has_others)?;
-        let seconds = (self.server.clock.now() - began).as_secs_f64();
+        let seconds = self.server.clock.since(began).as_secs_f64();
         if !sent.hears && !is_last {
             bail!("after its save the server does not say who has a file open any more");
         }

@@ -25,6 +25,10 @@ impl Hooks {
         self.0.contains("hurry")
     }
 
+    pub fn is_quick(&self) -> bool {
+        self.0.contains("quick")
+    }
+
     pub fn has(&self, what: &str, place: impl std::fmt::Display) -> bool {
         !self.0.is_empty() && self.0.contains(&format!("{what}:{place}"))
     }
@@ -34,6 +38,11 @@ impl Hooks {
         if self.has(what, place) {
             std::process::exit(DEAD);
         }
+    }
+
+    /// A fault of the program itself.
+    pub fn break_down(&self, what: &str, place: impl std::fmt::Display) {
+        assert!(!self.has(what, place), "it was asked to break");
     }
 
     /// The program ends while the server works.

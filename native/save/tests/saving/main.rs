@@ -5,6 +5,7 @@
 //! Whole saves against a small Penpot of our own. Nothing waits for real: the time of the program goes a thousand times faster.
 
 mod bench;
+mod broken_program;
 mod penpot;
 mod sample;
 

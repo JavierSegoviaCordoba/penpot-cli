@@ -28,9 +28,18 @@ export function savedOf(answer) {
 }
 
 /** How a write ended when its program went away without an answer, from what the history says once it has gone back. */
-export function afterCrash(record, why) {
+/** Nobody put it back: which files may have our change, and how it goes back. */
+function leftInTheMiddle({ id: job, files = [] }, why, notBack) {
+  const names = files.filter(x => x.state === 'sent' || x.state === 'saved').map(x => `"${x.name}"`).join(', ');
+  const error = `the program ended in the middle: ${why}. It did not go back either${notBack ? `: ${notBack}` : ''}. What may have changed: ${names || 'nothing'}. \`penpot-cli undo ${job}\` puts it back`;
+  return { state: 'ROLLBACK FAILED', job, error };
+}
+
+/** `notBack`: why the program that puts it back gave no answer. */
+export function afterCrash(record, why, notBack) {
   if (!record) return { state: 'NOTHING WRITTEN', error: `the program ended before it wrote anything: ${why}` };
   const { state, id: job, files = [] } = record;
-  if (state !== 'SAVED' && state !== 'NOTHING TO CHANGE') return { state: state === 'WRITING' ? 'ROLLBACK FAILED' : state, job, error: `the program ended in the middle: ${record.why ?? why}` };
+  if (state === 'WRITING') return leftInTheMiddle(record, why, notBack);
+  if (state !== 'SAVED' && state !== 'NOTHING TO CHANGE') return { state, job, error: `the program ended in the middle: ${record.why ?? why}` };
   return { state, job, crash: true, written: files.map(x => ({ id: x.id, name: x.name, revn: x.now, version: x.version, mb: x.mb })) };
 }

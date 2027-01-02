@@ -6,6 +6,7 @@
 
 mod ahead;
 pub mod alive;
+mod caught;
 pub mod delta;
 pub mod ending;
 pub mod expected;

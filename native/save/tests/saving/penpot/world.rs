@@ -37,6 +37,8 @@ pub struct World {
     pub files: HashMap<Uuid, Kept>,
     pub faults: Faults,
     pub is_down: bool,
+    /// It takes what comes and never answers.
+    pub is_silent: bool,
     /// The saves of each one that it took: the file, the session and how many changes.
     pub saves: Vec<(Uuid, Option<Uuid>, usize)>,
     /// The libraries that were marked as taken, by file.
@@ -91,6 +93,7 @@ impl World {
             files: files.into_iter().map(keep).collect(),
             faults: Faults::default(),
             is_down: false,
+            is_silent: false,
             saves: Vec::new(),
             taken: Vec::new(),
             open: HashSet::new(),

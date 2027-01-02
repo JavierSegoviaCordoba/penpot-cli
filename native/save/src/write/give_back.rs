@@ -76,6 +76,7 @@ impl Writer<'_> {
     /// can say whose it is, it stays as it is and that is said.
     pub(super) fn give_back(&mut self, file: &Touched, delta: &Delta, parts: Option<&[Part]>) -> Result<Gone> {
         self.hooks.die("die-while-return", file.n);
+        self.hooks.break_down("break-while-return", file.n);
         let (mut now, mut todo) = self.look(file, delta)?;
         if file.is_unseen && todo.is_nothing() && revn(&now) == file.revn {
             let seen = self.close_the_way(file, delta, vern(&now))?;
