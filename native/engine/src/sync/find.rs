@@ -42,7 +42,7 @@ pub fn ref_shape<'a>(file: &'a File, component: &Component, shape: &Shape) -> Op
 }
 
 /// `find-ref-shape`, with the deleted components: the main of a layer in the first component above that has it.
-fn find_ref_shape<'a>(files: &'a Files, objects: &Objects, shape: &Shape) -> Option<Found<'a>> {
+pub fn find_ref_shape<'a>(files: &'a Files, objects: &Objects, shape: &Shape) -> Option<Found<'a>> {
     shape.shape_ref()?;
     parent_heads(objects, shape).into_iter().find_map(|head| {
         let (file, component) = component_of_head(files, head, true)?;

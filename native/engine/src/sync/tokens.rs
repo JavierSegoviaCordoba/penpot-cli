@@ -14,7 +14,7 @@ use crate::refused::Result;
 use crate::value::{Shape, Value};
 
 /// `shape-attr->token-attrs`, for the attributes that go to the copies.
-fn tokens_of(attribute: Keyword) -> &'static [Keyword] {
+pub fn tokens_of(attribute: Keyword) -> &'static [Keyword] {
     match attribute {
         kw::FILLS => &[kw::FILL],
         kw::STROKES => &[
@@ -69,6 +69,11 @@ fn allowed(copy: &Shape, main: &Shape, groups: &Value) -> Vec<Keyword> {
 
 /// `update-tokens`.
 pub fn update_tokens(changes: &mut Changes, copy: &Shape, main: &Shape, groups: &Value) -> Result<()> {
+    put_tokens(changes, copy, main, allowed(copy, main, groups))
+}
+
+/// `update-tokens`: only these ones go from a layer to the other.
+pub fn put_tokens(changes: &mut Changes, copy: &Shape, main: &Shape, tokens: Vec<Keyword>) -> Result<()> {
     let (of_main, of_copy) = (main.get(kw::APPLIED_TOKENS), copy.get(kw::APPLIED_TOKENS));
     if of_main == of_copy {
         return Ok(());
@@ -78,7 +83,7 @@ pub fn update_tokens(changes: &mut Changes, copy: &Shape, main: &Shape, groups: 
         _ => Arc::default(),
     };
     let mut updated = of_copy.clone();
-    for token in allowed(copy, main, groups) {
+    for token in tokens {
         let wanted = of_main.get(token);
         if &wanted == of_copy.get(token) {
             continue;

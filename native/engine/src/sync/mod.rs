@@ -11,21 +11,22 @@ mod clone;
 mod component;
 mod container;
 mod duplicate;
-mod find;
+pub(crate) mod find;
 mod flex;
-mod follow;
+pub(crate) mod follow;
 mod grid;
 mod instance;
 mod layers;
 mod outcome;
-mod place;
+pub(crate) mod place;
 mod same;
 mod text;
-mod tokens;
+pub(crate) mod tokens;
 
 pub use builder::Changes;
 pub use clone::remap_cells;
 pub use duplicate::{New, duplicate_main};
+pub(crate) use instance::OF_ITS_PLACE;
 pub use instance::{new_copy, new_copy_at};
 pub use outcome::{Outcome, frames, outcome};
 

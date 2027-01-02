@@ -24,7 +24,7 @@ use anyhow::{Context, Result};
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
-use penpot_sync_engine::cljs::use_numbered_ids;
+use penpot_sync_engine::cljs::{keep_these_ids_from_cells, use_numbered_ids};
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::transit::read_from;
 use penpot_sync_engine::value::{Pool, Value};
@@ -41,6 +41,7 @@ fn read(path: &Path, pool: &mut Pool) -> Result<Value> {
 
 fn main() -> Result<()> {
     use_numbered_ids();
+    keep_these_ids_from_cells();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [before, library, run, renderer, options @ ..] = &arguments[..] else {
         anyhow::bail!("say the file, the library, the folder of the run and the one of the renderer");

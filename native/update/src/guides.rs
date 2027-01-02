@@ -75,6 +75,11 @@ impl Guides {
         }
     }
 
+    /// Whether a board has some.
+    pub fn has(&self, board: Uuid) -> bool {
+        self.all.iter().any(|guide| guide.board == board)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.all.is_empty()
     }

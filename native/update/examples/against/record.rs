@@ -74,6 +74,11 @@ impl Record {
         self.0.iter().find(|commit| commit.part == SYNC).map_or(&[], |commit| &commit.changes)
     }
 
+    /// What the next step keeps.
+    pub fn kept(&self) -> impl Iterator<Item = &Commit> {
+        self.0.iter().take_while(|commit| KEPT.contains(&&*commit.part))
+    }
+
     fn take(&mut self, most: usize, is: impl Fn(&Commit) -> bool) -> Vec<Commit> {
         let until = self.0.iter().take(most).position(|commit| !is(commit));
         self.0.drain(..until.unwrap_or(most.min(self.0.len()))).collect()
