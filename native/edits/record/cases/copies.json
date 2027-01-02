@@ -1,0 +1,97 @@
+{
+  "steps": [
+    [
+      {"op": "board", "as": "$column", "name": "column", "page": "$first", "x": 1000, "y": 100, "width": 400, "height": 600, "tokens": {"color.card": "fill"}},
+      {"op": "layout", "id": "$column", "type": "flex", "layout": {"layout-flex-dir": "column", "layout-item-v-sizing": "auto", "layout-align-items": "start"}},
+      {"op": "board", "as": "$row", "name": "row", "to": "$column", "height": 80, "tokens": {"place.x": ["width"]}},
+      {"op": "layout", "id": "$row", "type": "flex", "layout": {"layout-flex-dir": "row", "layout-align-items": "center", "layout-gap": {"column-gap": 12}, "layout-padding": {"p1": 8, "p2": 16, "p3": 8, "p4": 16}}},
+      {"op": "text", "as": "$title", "name": "title", "to": "$row", "text": "John Doe", "growType": "auto-width", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14"},
+      {"op": "text", "as": "$notes", "name": "notes", "to": "$row", "text": "Some words that do not fit in one line of this board", "growType": "auto-height", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14"},
+      {"op": "rectangle", "as": "$dot", "name": "dot", "to": "$row", "width": 24, "height": 24, "fills": ["#336699"]},
+      {"op": "component", "id": "$row", "as": "$component", "name": "row"},
+      {"op": "board", "as": "$list", "name": "list", "page": "$first", "x": 1500, "y": 100, "width": 500, "height": 500},
+      {"op": "layout", "id": "$list", "type": "flex", "layout": {"layout-flex-dir": "column", "layout-item-v-sizing": "auto"}},
+      {"op": "copy", "component": "$component", "as": "$one", "to": "$list"},
+      {"op": "copy", "component": "$component", "as": "$two", "to": "$list"},
+      {"op": "board", "as": "$free", "name": "free", "page": "$first", "x": 2100, "y": 100, "width": 300, "height": 300},
+      {"op": "rectangle", "as": "$square", "name": "square", "to": "$free", "parentX": 20, "parentY": 30, "width": 50, "height": 40, "fills": ["#102030"], "constraints": {"h": "right", "v": "bottom"}},
+      {"op": "text", "as": "$label", "name": "label", "to": "$free", "parentX": 20, "parentY": 100, "text": "Jane Doe", "growType": "auto-width", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14"},
+      {"op": "copy", "component": "$component", "as": "$loose", "page": "$first", "x": 1500, "y": 800},
+      {"op": "board", "as": "$holder", "name": "holder", "page": "$first", "x": 1000, "y": 1000, "width": 500, "height": 300},
+      {"op": "copy", "component": "$component", "as": "$inner", "to": "$holder", "parentX": 10, "parentY": 10},
+      {"op": "board", "as": "$badge", "name": "badge", "to": "$holder", "parentX": 30, "parentY": 150, "width": 100, "height": 60, "fills": ["#FFEEDD"]},
+      {"op": "rectangle", "as": "$mark", "name": "mark", "to": "$badge", "parentX": 10, "parentY": 10, "width": 20, "height": 20, "fills": ["#336699"], "constraints": {"h": "left", "v": "top"}},
+      {"op": "component", "id": "$holder", "as": "$outer", "name": "holder"},
+      {"op": "copy", "component": "$outer", "as": "$deep", "page": "$first", "x": 1600, "y": 1000}
+    ],
+    [
+      {"op": "set", "id": "@loose/title", "hidden": true}
+    ],
+    [
+      {"op": "set", "id": "@loose/dot", "width": 40}
+    ],
+    [
+      {"op": "set", "id": "@loose/dot", "name": "spot"}
+    ],
+    [
+      {"op": "set", "id": "$loose", "x": 1550, "y": 820}
+    ],
+    [
+      {"op": "set", "id": "$loose", "layout": {"layout-item-v-sizing": "auto"}}
+    ],
+    [
+      {"op": "set", "id": "$loose", "width": 500}
+    ],
+    [
+      {"op": "set", "id": "@loose/notes", "layout": {"layout-item-h-sizing": "fill"}}
+    ],
+    [
+      {"op": "set", "id": "$row", "width": 700}
+    ],
+    [
+      {"op": "set", "id": "$row", "height": 90}
+    ],
+    [
+      {"op": "set", "id": "@deep/badge", "x": 1700}
+    ],
+    [
+      {"op": "set", "id": "@deep/mark", "width": 30, "height": 30}
+    ],
+    [
+      {"op": "set", "id": "$deep", "width": 600}
+    ],
+    [
+      {"op": "set", "id": "$deep", "x": 1610}
+    ],
+    [
+      {"op": "set", "id": "@deep/title", "tokens": {"color.card": "fill"}}
+    ],
+    [
+      {"op": "set", "id": "@deep/badge", "tokens": {"color.card": "fill"}}
+    ],
+    [
+      {"op": "set", "id": "@deep/row", "tokens": {"gap.md": "column-gap"}}
+    ],
+    [
+      {"op": "set", "id": "@deep/row", "layout": {"layout-gap": {"column-gap": 5}}}
+    ],
+    [
+      {"op": "set", "id": "$badge", "parentX": 50}
+    ],
+    [
+      {"op": "set", "id": "$holder", "width": 550, "height": 320}
+    ],
+    [
+      {"op": "set", "id": "$row", "tokens": {"gap.md": ["p1", "p3"]}}
+    ],
+    [
+      {"op": "set", "id": "$row", "layout": {"layout-padding": {"p1": 4}}}
+    ],
+    [
+      {"op": "remove", "id": "@loose/notes"}
+    ],
+    [
+      {"op": "remove", "id": "@deep/mark"}
+    ]
+  ]
+}

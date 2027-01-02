@@ -96,8 +96,13 @@ impl<'a, W: Watch> Session<'a, W> {
         }
     }
 
-    pub fn watch(&self) -> &W {
-        &self.watch
+    /// A name that an operation of before gave to something.
+    pub fn name(&mut self, name: String, id: Uuid) {
+        self.names.insert(name, id);
+    }
+
+    pub fn watch(&mut self) -> &mut W {
+        &mut self.watch
     }
 
     /// The file with the layers as they are now.

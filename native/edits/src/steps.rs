@@ -6,10 +6,8 @@
 
 use std::sync::Arc;
 
-use anyhow::{Context, Result, bail};
-use penpot_checks::keep::own_places::moved;
-use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
-use penpot_sync_engine::component::in_copy;
+use anyhow::{Context, Result};
+use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::model::{Container, ContainerId, Objects};
 use penpot_sync_engine::value::Value;
 use rustc_hash::FxHashSet;
@@ -20,28 +18,31 @@ use crate::watch::Watch;
 
 impl<W: Watch> Session<'_, W> {
     pub fn step(&mut self, operations: &[Operation]) -> Result<()> {
-        let before: Vec<Objects> = self.open.pages.iter().map(|page| page.objects.clone()).collect();
+        let layers = |session: &Self| -> Vec<Objects> { session.open.pages.iter().map(|page| page.objects.clone()).collect() };
+        let before = layers(self);
+        let mut wanted = Vec::new();
         for (number, operation) in operations.iter().enumerate() {
-            self.run(operation).with_context(|| format!("operation {}", number + 1))?;
+            let was = layers(self);
+            let done = self.run(operation).and_then(|()| self.give_back(&was, operation));
+            done.and_then(|()| self.still_asked(&mut wanted, operation))
+                .with_context(|| format!("operation {}{}", number + 1, self.label(operation)))?;
         }
-        self.end()?;
-        self.check_kept(&before, operations)
-    }
-
-    /// `keep-own-places!` and `keep-tokens!`, when they have something to do, and it is refused here.
-    fn check_kept(&self, before: &[Objects], operations: &[Operation]) -> Result<()> {
         let id = |id: &String| self.names.get(id).copied().or_else(|| Uuid::parse(id));
         let asked: FxHashSet<Uuid> = operations.iter().flat_map(Operation::layers).filter_map(id).collect();
-        let design = self.open.design()?;
-        for (was, page) in before.iter().zip(&self.open.pages) {
-            if !moved(was, &page.objects, &design, &asked).is_empty() {
-                bail!("a piece of a copy moves in its board, and to put it back is not done yet");
-            }
-            if loses_a_token(was, &page.objects) {
-                bail!("a layer loses a token that nobody took off, and to put it back is not done yet");
-            }
-        }
-        Ok(())
+        self.keep_tokens(&wanted)?;
+        self.keep_own_places(&before, &asked)?;
+        self.end()
+    }
+
+    /// What a person needs to find the layer of an operation that cannot be done.
+    fn label(&self, operation: &Operation) -> String {
+        let layers = operation.layers();
+        let Some(said) = layers.first() else { return String::new() };
+        let id = self.names.get(*said).copied().or_else(|| Uuid::parse(said));
+        let mut pages = self.open.pages.iter();
+        let layer = id.and_then(|id| pages.find_map(|page| page.objects.get(id)));
+        let name = layer.and_then(|layer| layer.get(kw::NAME).as_text().map(str::to_owned));
+        name.map_or_else(|| format!(", {said}"), |name| format!(", layer \"{name}\" ({said})"))
     }
 
     /// Opens every page that changed, as the program does at the end, and marks the components. `now`: in milliseconds.
@@ -63,18 +64,4 @@ impl<W: Watch> Session<'_, W> {
         }
         self.open.value()
     }
-}
-
-/// The layers of a copy follow the ones of their main, and lose what these lose.
-fn loses_a_token(before: &Objects, after: &Objects) -> bool {
-    let key = Keyword::new("applied-tokens");
-    let mut layers = after.ids().filter_map(|id| Some((before.get(id)?, after.get(id)?)));
-    layers.any(|(was, is)| {
-        if Arc::ptr_eq(was, is) || in_copy(is) {
-            return false;
-        }
-        let (was, is) = (was.get(key), is.get(key));
-        let mut names = was.as_map().into_iter().flat_map(|names| names.iter());
-        names.any(|(attribute, _)| is.as_map().is_none_or(|is| is.get(attribute.clone()).is_nil()))
-    })
 }

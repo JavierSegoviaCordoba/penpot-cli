@@ -63,7 +63,11 @@ impl<W: Watch> Session<'_, W> {
         self.write_letters(id, text)?;
         for (token, asked) in &text.tokens {
             let tokens = [(token.clone(), asked.clone())].into_iter().collect();
-            self.set(&Set { id: id.to_string(), tokens })?;
+            self.set(&Set {
+                id: id.to_string(),
+                tokens,
+                ..Set::default()
+            })?;
         }
         Ok(())
     }

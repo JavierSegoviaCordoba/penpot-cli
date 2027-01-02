@@ -12,6 +12,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use penpot_edits::{Alone, Session, operation::Operation};
+use penpot_renderer::booleans::draw_with;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
@@ -56,6 +57,7 @@ fn run(arguments: &[String]) -> Result<()> {
     let google = std::fs::read_to_string(renderer.join("google-fonts.json"))?;
     let (catalog, known) = (Catalog::read(&google, &[])?, known_fonts(&google)?);
     let code = clock.time("starting", || Code::open(renderer, &renderer.join("compiled")))?;
+    draw_with(renderer);
     let mut open = Open::new(files, id, Stage::new(&code, &catalog)?, Path::new(fonts))?;
     clock.time("opening the first page", || open.show())?;
 

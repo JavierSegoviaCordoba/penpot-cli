@@ -1,0 +1,39 @@
+{
+  "steps": [
+    [
+      {"op": "board", "as": "$column", "name": "column", "page": "$first", "x": 1000, "y": 100, "width": 400, "height": 600, "tokens": {"color.card": "fill"}},
+      {"op": "layout", "id": "$column", "type": "flex", "layout": {"layout-flex-dir": "column", "layout-item-v-sizing": "auto", "layout-align-items": "start"}},
+      {"op": "board", "as": "$row", "name": "row", "to": "$column", "height": 80, "tokens": {"place.x": ["width"]}},
+      {"op": "layout", "id": "$row", "type": "flex", "layout": {"layout-flex-dir": "row", "layout-align-items": "center", "layout-gap": {"column-gap": 12}, "layout-padding": {"p1": 8, "p2": 16, "p3": 8, "p4": 16}}},
+      {"op": "text", "as": "$title", "name": "title", "to": "$row", "text": "John Doe", "growType": "auto-width", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14"},
+      {"op": "text", "as": "$notes", "name": "notes", "to": "$row", "text": "Some words that do not fit in one line of this board", "growType": "auto-height", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14"},
+      {"op": "rectangle", "as": "$dot", "name": "dot", "to": "$row", "width": 24, "height": 24, "fills": ["#336699"]},
+      {"op": "component", "id": "$row", "as": "$component", "name": "row"},
+      {"op": "board", "as": "$list", "name": "list", "page": "$first", "x": 1500, "y": 100, "width": 500, "height": 500},
+      {"op": "layout", "id": "$list", "type": "flex", "layout": {"layout-flex-dir": "column", "layout-item-v-sizing": "auto"}},
+      {"op": "copy", "component": "$component", "as": "$one", "to": "$list"},
+      {"op": "copy", "component": "$component", "as": "$two", "to": "$list"},
+      {"op": "board", "as": "$free", "name": "free", "page": "$first", "x": 2100, "y": 100, "width": 300, "height": 300},
+      {"op": "rectangle", "as": "$square", "name": "square", "to": "$free", "parentX": 20, "parentY": 30, "width": 50, "height": 40, "fills": ["#102030"], "constraints": {"h": "right", "v": "bottom"}},
+      {"op": "text", "as": "$label", "name": "label", "to": "$free", "parentX": 20, "parentY": 100, "text": "Jane Doe", "growType": "auto-width", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14"}
+    ],
+    [{"op": "set", "id": "$notes", "layout": {"layout-item-h-sizing": "fill"}}],
+    [{"op": "set", "id": "$row", "layout": {"layout-item-h-sizing": "fill"}}],
+    [{"op": "set", "id": "$row", "layout": {"layout-item-v-sizing": "auto"}}],
+    [{"op": "set", "id": "$row", "layout": {"layout-gap": {"column-gap": 0}, "layout-padding": {"p4": 0}}}],
+    [{"op": "set", "id": "$row", "layout": {"layout-item-h-sizing": "fix"}, "width": 320}],
+    [{"op": "set", "id": "$dot", "height": 30}],
+    [{"op": "set", "id": "$notes", "layout": {"layout-item-h-sizing": "fix"}}],
+    [{"op": "set", "id": "$dot", "name": "mark"}],
+    [{"op": "set", "id": "$dot", "hidden": true}],
+    [{"op": "set", "id": "$dot", "hidden": false}],
+    [{"op": "set", "id": "$free", "x": 2200, "y": 150}],
+    [{"op": "set", "id": "$square", "x": 2230}],
+    [{"op": "set", "id": "$free", "width": 400, "height": 350}],
+    [{"op": "set", "id": "$label", "width": 30}],
+    [{"op": "set", "id": "$column", "layout": {"layout-align-items": "center"}}],
+    [{"op": "set", "id": "$one", "layout": {"layout-item-h-sizing": "fill"}}],
+    [{"op": "set", "id": "$two", "name": "second"}],
+    [{"op": "set", "id": "$list", "width": 450}]
+  ]
+}

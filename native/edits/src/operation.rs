@@ -45,6 +45,16 @@ impl Operation {
             Self::AddVariant(variant) => variant.id.iter().chain(&variant.as_name).collect(),
         }
     }
+
+    /// The tokens that it gives to its layers.
+    pub(crate) fn tokens(&self) -> impl Iterator<Item = (&String, &serde_json::Value)> {
+        let tokens = match self {
+            Self::Set(set) => Some(&set.tokens),
+            Self::Text(text) => Some(&text.tokens),
+            _ => None,
+        };
+        tokens.into_iter().flatten()
+    }
 }
 
 impl<W: Watch> Session<'_, W> {
@@ -70,6 +80,28 @@ pub struct Set {
     /// The name of each token, and the attributes that it gives: one, or a list.
     #[serde(default)]
     pub tokens: serde_json::Map<String, serde_json::Value>,
+    pub name: Option<String>,
+    pub hidden: Option<bool>,
+    /// As Penpot keeps it: `layout-item-h-sizing` and the others.
+    pub layout: Option<serde_json::Map<String, serde_json::Value>>,
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    /// The place in the page, and in the board where it is.
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub parent_x: Option<f64>,
+    pub parent_y: Option<f64>,
+}
+
+impl Set {
+    pub(crate) fn has_place(&self) -> bool {
+        [self.x, self.y, self.parent_x, self.parent_y].iter().any(Option::is_some)
+    }
+
+    pub(crate) fn says_nothing(&self) -> bool {
+        let sizes = self.width.or(self.height).is_some() || self.has_place();
+        self.tokens.is_empty() && self.name.is_none() && self.hidden.is_none() && self.layout.is_none() && !sizes
+    }
 }
 
 /// One more variant, as the one that is said, by its component or by a layer of it.

@@ -50,7 +50,7 @@ impl<W: Watch> Session<'_, W> {
         }
     }
 
-    fn component(&self, id: Uuid) -> Result<Value> {
+    pub(crate) fn component(&self, id: Uuid) -> Result<Value> {
         let components = self.open.file().data(kw::COMPONENTS);
         let component = components.as_map().map_or(Value::Nil, |components| components.get(id).clone());
         ensure!(
@@ -118,7 +118,7 @@ impl<W: Watch> Session<'_, W> {
     }
 
     /// The layers and the component go in one commit. The time of the component is written at the end.
-    fn commit_component(&mut self, id: Uuid, component: &Value, actions: Vec<Action>) -> Result<()> {
+    pub(crate) fn commit_component(&mut self, id: Uuid, component: &Value, actions: Vec<Action>) -> Result<()> {
         let file = self.open.files.get_mut(&self.open.id).context("the file is not there")?;
         Arc::make_mut(file).change_component(component)?;
         self.touched.insert(id);

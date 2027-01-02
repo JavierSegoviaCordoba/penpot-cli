@@ -61,7 +61,9 @@ impl Theirs {
         }
     }
 
-    pub fn end(&self, step: usize) {
+    pub fn end(&mut self, step: usize) {
+        // The next commit says it when this fails.
+        self.skip_same_lines().ok();
         println!(
             "   {} commits equal and {} different so far, {} in another order than the usual one, {} of Penpot left",
             self.equal,
@@ -80,10 +82,32 @@ impl Theirs {
         }
         Ok(())
     }
+
+    /// Penpot writes again the lines of a text that are where they were, and we do not.
+    fn skip_same_lines(&mut self) -> Result<()> {
+        while self.record.next().and_then(kind) == Some(By::Lines) {
+            let mut file = self.file.clone();
+            let commit = self.record.next().context("there is a commit")?;
+            let says_nothing = commit.apply(&mut file)?.iter().all(|change| {
+                let layer = |file: &File| match (change.container, change.action.layer()) {
+                    (ContainerId::Page(page), Some(id)) => file.page(page).and_then(|page| page.objects.get(id).cloned()),
+                    _ => None,
+                };
+                layer(&file).is_some() && layer(&file) == layer(&self.file)
+            });
+            if !says_nothing {
+                break;
+            }
+            self.record.take();
+        }
+        Ok(())
+    }
 }
 
 impl Watch for Theirs {
     fn turn(&mut self, waiting: &[Turn]) -> Turn {
+        // The next commit says it when this fails.
+        self.skip_same_lines().ok();
         let next = self.record.next().and_then(|commit| match commit.origin.as_str() {
             "touch-component" => Some(Turn::Components),
             _ => match kind(commit)? {
@@ -105,6 +129,9 @@ impl Watch for Theirs {
 
     fn committed(&mut self, commit: &Commit, open: &Open) -> Result<()> {
         self.skip_library()?;
+        if commit.by != By::Lines {
+            self.skip_same_lines()?;
+        }
         let theirs = self.record.take().context("Penpot has no more commits")?;
         let changes = theirs.apply(&mut self.file)?;
         if kind(&theirs).is_some_and(|by| by != commit.by && !matches!(commit.by, By::Edit | By::Font)) {

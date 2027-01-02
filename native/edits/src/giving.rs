@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! A layer that gets tokens: the operation `set`, with `token!` and `lay-out-around!` of the program.
+//! A layer that gets tokens: `token!` and `lay-out-around!` of the program.
 
 use anyhow::{Context, Result, bail};
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
@@ -13,7 +13,7 @@ use penpot_update::open::Leaf;
 use serde_json::Value as Json;
 
 use crate::commit::By;
-use crate::operation::Set;
+use crate::marked::{Way, mark};
 use crate::session::Session;
 use crate::watch::Watch;
 
@@ -37,7 +37,7 @@ const PLUGIN: [(&str, &str); 13] = [
 const MOST_IN_ORDER: usize = 8;
 
 /// `expand-token-attrs`
-fn attributes(asked: &Json) -> Result<Vec<Keyword>> {
+pub fn attributes(asked: &Json) -> Result<Vec<Keyword>> {
     let one = std::slice::from_ref(asked);
     let mut found: Vec<Keyword> = Vec::new();
     for name in asked.as_array().map_or(one, Vec::as_slice) {
@@ -77,20 +77,8 @@ fn moves(kind: &str) -> bool {
 }
 
 impl<W: Watch> Session<'_, W> {
-    pub(crate) fn set(&mut self, set: &Set) -> Result<()> {
-        if set.tokens.is_empty() {
-            bail!("no change given");
-        }
-        let id = self.layer(&set.id)?;
-        for (token, asked) in &set.tokens {
-            self.give(id, token, &attributes(asked)?)?;
-            self.settle()?;
-        }
-        Ok(())
-    }
-
     /// `token!`
-    fn give(&mut self, id: Uuid, token: &str, attributes: &[Keyword]) -> Result<()> {
+    pub(crate) fn give(&mut self, id: Uuid, token: &str, attributes: &[Keyword]) -> Result<()> {
         let mut kinds: Vec<(&str, Vec<Keyword>)> = Vec::new();
         for attribute in attributes {
             let kind = kind(*attribute);
@@ -121,9 +109,6 @@ impl<W: Watch> Session<'_, W> {
         let active = Active::of(&self.open.files, self.open.id, self.fonts)?.context("the file has no active theme, so its tokens have no value")?;
         let objects = self.open.now();
         let layer = objects.get(id).context("the layer is not there")?;
-        if layer.get(kw::SHAPE_REF).truthy() {
-            bail!("a token for a layer of a copy is not done yet");
-        }
         let parent = layer.parent_id().and_then(|parent| objects.get(parent));
         let given = Given::new(
             &self.open.files,
@@ -137,7 +122,10 @@ impl<W: Watch> Session<'_, W> {
         let group = self.history.new_group();
         let page = self.open.page;
         self.commit(By::Edit, group, |session| {
-            given.name(&mut session.open.pages[page].objects)?;
+            let objects = &mut session.open.pages[page].objects;
+            let before = objects.clone();
+            given.name(objects)?;
+            mark(&before, objects, &[id], Way::default())?;
             session.open.stage.update(&session.open.pages[page].objects)
         })?;
         let mut asked = None;

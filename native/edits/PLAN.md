@@ -13,8 +13,10 @@ its own, or that no recorded commit checks; **refused**, the work stops with the
 |---|---|---|---|
 | `token`, another value | `src/tokens.rs` | `:set-token`, `propagate-workspace-tokens` | proven |
 | `set` with `tokens` | `src/giving.rs` | `apply-token`, by kinds of values | proven |
+| `set` with `name`, `hidden`, `layout`, `width`, `height`, `x`, `y`, `parentX` and `parentY` | `src/setting.rs`, `src/arranging.rs`, `src/moving.rs` | `rename-shape-or-variant`, `update-shape-flags`, `update-layout`, `update-layout-child`, `update-dimensions`, `update-position` | proven |
+| `set` in a layer of a copy | `src/marked.rs`, `src/still.rs`, `src/untied.rs` | `set-shape-attr`, `calculate-ignore-tree-wasm`, `generate-unapply-tokens` | proven |
 | `text`, a new one, with its board, its font and its letters | `src/writing.rs`, `src/lettering.rs` | `createText`, `relocate-shapes`, `update-attrs` | proven |
-| `remove` | `src/removing.rs` | `delete-shapes`, `generate-delete-shapes`, `fix-hug-parents-sizing` | proven, and the last one ported |
+| `remove`, which hides the layer of a copy | `src/removing.rs` | `delete-shapes`, `generate-delete-shapes`, `fix-hug-parents-sizing` | proven, and the last one ported |
 | The copies of a layer that goes out of a main | `src/dangling.rs` | `propagated-copy-deletions` | proven |
 | `order` with `children` | `src/ordering.rs` | `reorder-children` | proven |
 | `add-variant`, with its `props` | `src/variants.rs`, `src/properties.rs`; `sync/duplicate.rs` of the engine | `add-new-variant`, `update-property-value`, `duplicate-component` | proven |
@@ -40,21 +42,32 @@ A real library edited in 7 ways, one of each operation and two tokens:
 | Compared | Commits or files | Equal | Different |
 |---|---:|---:|---:|
 | The layers of the pages after each commit, in the order of Penpot | 220 | 220 | 0 |
+| The same, in an invented file: `set` with each of its values | 50 | 50 | 0 |
+| The same, in an invented file: `set` and `remove` in copies and in their mains | 70 | 70 | 0 |
 | The whole file at the end, in the order of Penpot | 1 | 1, but for 41 ids of shadows, which Penpot makes at random | 0 |
 | The whole file at the end, in the order of here | 1 | 0 | numbers up to 0.012 points away, and the lines of one text of a deleted component |
+
+The order of Penpot is the one of its timers, so the same work twice does not leave the same numbers. The same 7 edits:
+
+| Compared | Numbers that differ | The farthest | Ids of shadows |
+|---|---:|---:|---:|
+| Penpot against Penpot, the second time | 22,109 | 0.0176 points | 41 |
+| Here, in its own order, against the first time | 24,940 | 0.0117 points | 41 |
+| Here, in its own order, against the second time | 39,129 | 0.0176 points | 41 |
 
 ## What is refused
 
 - Any other operation, and any other key of these ones.
-- `set` with something that is not `tokens`, in a layer of a copy, or with `stroke-width` for the four sides at once.
+- `set` with another value, `stroke-width` for the four sides at once, a board that has a grid, or a name with a path.
 - `text` in a grid, a group, a copy, or the board of some variants; with a weight that no text of the page has yet.
-- `remove` of a layer of a copy, which Penpot hides; of a main; of the last variant; out of a group, a boolean or a grid; of a board where
+- `remove` of a main; of the last variant; out of a group, a boolean or a grid; of a board where
   a flow or an interaction goes, or that has guides.
 - `order` with a place and not with all the `children`.
 - `add-variant` in a board that is not a flex.
-- After a step: a piece of a copy that moves in its board, or a layer that loses a token that nobody took off. The program in ClojureScript puts both back.
 
 ## To look at it
+
+`record/case.mjs` writes what Penpot does to an invented file with the operations of a case of `record/cases`, without a server.
 
 `examples/against` does the operations of a recorded run and compares the layers after each commit, in the order that Penpot had. It can write
 the file too, for `oracle.js files`, and work in its own order.

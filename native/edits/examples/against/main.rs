@@ -14,16 +14,18 @@ mod differences;
 mod record;
 mod theirs;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
 use penpot_edits::{Alone, Session, operation::Operation};
+use penpot_renderer::booleans::draw_with;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
-use penpot_sync_engine::cljs::use_these_ids;
+use penpot_sync_engine::cljs::{Uuid, use_these_ids};
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::value::Pool;
 use penpot_update::Open;
@@ -33,7 +35,10 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 struct Task {
-    steps: Vec<Step>,
+    /// The ones that are not done here can have operations that only Penpot knows.
+    steps: Vec<serde_json::Value>,
+    /// What operations of before called their layers.
+    names: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Deserialize)]
@@ -63,6 +68,7 @@ fn main() -> Result<()> {
     let google = std::fs::read_to_string(renderer.join("google-fonts.json"))?;
     let catalog = Catalog::read(&google, &[])?;
     let code = Code::open(renderer, &renderer.join("compiled"))?;
+    draw_with(renderer);
     let known = known_fonts(&google)?;
     let stage = Stage::new(&code, &catalog)?;
     let fonts = run.join("assets");
@@ -70,20 +76,26 @@ fn main() -> Result<()> {
     open.show()?;
 
     let task: Task = serde_json::from_str(&std::fs::read_to_string(run.join("task.json"))?)?;
-    let steps = || task.steps.iter().enumerate().take(last + 1).skip(first);
+    let steps = task.steps.into_iter().enumerate().take(last + 1).skip(first);
+    let steps = steps.map(|(number, step)| Ok((number, serde_json::from_value::<Step>(step)?)));
+    let steps = steps.collect::<Result<Vec<_>>>()?;
+    let names = task.names.unwrap_or_default().into_iter();
+    let names = names.filter_map(|(name, id)| Some((name, Uuid::parse(&id)?)));
     if !own_order {
         let mut session = Session::new(open, &known, theirs);
-        for (number, step) in steps() {
+        names.for_each(|(name, id)| session.name(name, id));
+        for (number, step) in &steps {
             let start = Instant::now();
             session.step(&step.ops).with_context(|| format!("step {number}"))?;
             println!("== step {number}: {:.1} s with the comparison", start.elapsed().as_secs_f64());
-            session.watch().end(number);
+            session.watch().end(*number);
         }
         return to.map_or(Ok(()), |to| write(&session.finish(0)?, to));
     }
     let to = to.context("say the new file")?;
     let mut session = Session::new(open, &known, Alone);
-    for (number, step) in steps() {
+    names.for_each(|(name, id)| session.name(name, id));
+    for (number, step) in &steps {
         session.step(&step.ops).with_context(|| format!("step {number}"))?;
     }
     write(&session.finish(0)?, to)?;

@@ -4,9 +4,10 @@
 
 //! Sets an attribute of a layer and says in a copy that its group was touched: `set-shape-attr` of `app.common.types.container`.
 
+use super::token_groups::token_groups;
 use crate::cljs::{Keyword, kw};
 use crate::component::{in_copy, sync_group, touch};
-use crate::refused::{Refused, Result};
+use crate::refused::Result;
 use crate::text::get_diff_type;
 use crate::value::{Rect, Shape, Value};
 
@@ -27,8 +28,13 @@ pub fn set(shape: &mut Shape, attribute: Keyword, value: &Value, ignore_touched:
     let counts = !(ignore_geometry && is_geometry);
 
     if in_copy(shape) && !ignore_touched && attribute != kw::POSITION_DATA && counts {
-        if attribute == kw::APPLIED_TOKENS {
-            return Err(Refused::new("the tokens of a copy change by hand in the middle of the update"));
+        let of_tokens = match attribute {
+            kw::APPLIED_TOKENS => token_groups(shape, value),
+            _ => Vec::new(),
+        };
+        if !of_tokens.is_empty() {
+            of_tokens.into_iter().for_each(|group| touch(shape, group));
+            shape.remove(kw::REMOTE_SYNCED);
         }
         if let Some(group) = changed {
             touch(shape, group);
