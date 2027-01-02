@@ -1,4 +1,4 @@
-;; The versions of the libraries are the ones of Penpot 2.20.0 (common/deps.edn and frontend/deps.edn): its code must run here as it runs there.
+;; The versions of the libraries are the ones of Penpot 2.20.2 (common/deps.edn and frontend/deps.edn): its code must run here as it runs there.
 {:source-paths ["src"
                 "test/unit"
                 "build/penpot/page"

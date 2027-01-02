@@ -1,13 +1,13 @@
 // What this program is made with: one version of Penpot, its renderer and the libraries that Penpot takes from git. Nothing else says a version of them but
 // package.json and shadow-cljs.edn. `npm run changes` looks for a newer one and says what it changes; it never writes here.
-export const penpot = { version: '2.20.2', commit: '4651a5962ffe83925d775d1b80af4e702e9fab81' };
+export const penpot = { version: '2.20.2', commit: '4bd90bcfb8142f2b44d18caf5ade98cab6e0c173' };
 
 // The renderer is Rust. Building it needs Emscripten and Skia, so it is taken as Penpot publishes it: the layer with the
 // exporter of its official image. A layer has the hash of its content as its name, so it cannot change.
 export const image = {
   repository: 'penpotapp/exporter',
   folder: '/opt/penpot/exporter',
-  layer: 'sha256:b39169bbaf889cb4f3f4ae1c252f3d4f4df16a41e0715f0a05e1532302caf16a',
+  layer: 'sha256:0df2d784845d9d60c98bc0a3457bf854a0c2d632ad6df6265c62c983135bedfc',
 };
 
 /** The folders of Penpot whose source is compiled. */

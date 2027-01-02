@@ -5,9 +5,9 @@ This is not an official Penpot project. Penpot is named here only to say what th
 
 This program is made with parts of Penpot (https://github.com/penpot/penpot, Copyright (c) KALEIDOS SUBSIDIARY SL, MPL 2.0):
 
-- `npm run build` downloads the source of Penpot 2.20.0 and compiles its shared code (common/), the parts of its exporter that load the renderer, and
+- `npm run build` downloads the source of Penpot 2.20.2 and compiles its shared code (common/), the parts of its exporter that load the renderer, and
   some functions of its page (frontend/). scripts/penpot says which ones. None of them is kept in this repository.
-- The renderer (render-wasm.js and render-wasm.wasm) is taken from the official image penpotapp/exporter 2.20.0. It contains Skia
+- The renderer (render-wasm.js and render-wasm.wasm) is taken from the official image penpotapp/exporter 2.20.2. It contains Skia
   (https://skia.org, BSD 3-Clause).
 - Some functions of src/penpot_cli are adapted from the events of Penpot's page, because there they need a browser. scripts/penpot/adapted.mjs has the source of each one.
 

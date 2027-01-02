@@ -9,7 +9,7 @@ It is not an official Penpot project.
 
 ## Install
 
-It needs Penpot 2.20.0. With another version it reads and does not write. To build it: Node 24, Java 21 and git.
+It needs Penpot 2.20.2. With another version it reads and does not write. To build it: Node 24, Java 21 and git.
 
 ```sh
 git clone https://github.com/JavierSegoviaCordoba/penpot-cli.git
