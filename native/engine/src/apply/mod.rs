@@ -6,6 +6,7 @@
 
 mod attribute;
 pub mod boolean;
+mod grids;
 mod groups;
 mod moving;
 mod parents;
@@ -13,6 +14,7 @@ mod places;
 mod token_groups;
 
 pub use attribute::close;
+pub use grids::{order_grid, settle_grids, writes_order};
 pub use parents::resize_parents;
 
 use crate::model::{Action, Objects, Operation};

@@ -26,7 +26,7 @@ pub fn ask(function: &str, args: &[Value]) -> super::Answer {
     Some(change_all(grid, layers, changes))
 }
 
-fn shape(value: &Value) -> Shape {
+pub fn shape(value: &Value) -> Shape {
     let mut shape = Shape::default();
     for (key, value) in value.as_map().expect("a layer").iter() {
         shape.set(key.as_keyword().expect("a name"), value.clone());

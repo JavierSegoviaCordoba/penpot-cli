@@ -8,6 +8,15 @@ use crate::cljs::{Keyword, kw};
 use crate::component::sync_group;
 use crate::value::{Shape, Value};
 
+/// `all-keys`. The width of a line goes side by side: `stroke-width` is not one of them.
+#[rustfmt::skip]
+const KNOWN: [&str; 39] = [
+    "x", "y", "r1", "r2", "r3", "r4", "fill", "stroke-color", "width", "height", "layout-item-min-w", "layout-item-max-w", "layout-item-min-h",
+    "layout-item-max-h", "row-gap", "column-gap", "p1", "p2", "p3", "p4", "m1", "m2", "m3", "m4", "stroke-width-top", "stroke-width-right",
+    "stroke-width-bottom", "stroke-width-left", "line-height", "rotation", "opacity", "shadow", "font-family", "font-size", "font-weight",
+    "letter-spacing", "text-case", "text-decoration", "typography",
+];
+
 /// `token-attr->shape-attr`
 fn attribute_of(token: Keyword) -> Keyword {
     match token.name() {
@@ -31,7 +40,7 @@ pub fn token_groups(shape: &Shape, now: &Value) -> Vec<Keyword> {
     let mut changed: Vec<Keyword> = names.filter_map(|(name, _)| name.as_keyword()).collect();
     changed.sort_unstable();
     changed.dedup();
-    changed.retain(|name| before.get(*name) != now.get(*name));
+    changed.retain(|name| KNOWN.contains(&name.name()) && before.get(*name) != now.get(*name));
     let kind = shape.kind();
     let mut groups: Vec<Keyword> = Vec::new();
     for group in changed.iter().filter_map(|name| sync_group(kind, attribute_of(*name))) {
@@ -65,6 +74,8 @@ mod tests {
         assert!(token_groups(&text, &given(&["opacity"])).is_empty());
         let groups = token_groups(&text, &given(&["opacity", "fill"]));
         assert_eq!(groups, [kw::FILL_GROUP, kw::CONTENT_GROUP, kw::TEXT_CONTENT_ATTRIBUTE]);
+        // What a token cannot be for does not count.
+        assert!(token_groups(&text, &given(&["opacity", "stroke-width", "name"])).is_empty());
         // Penpot has no group for a whole style.
         assert!(token_groups(&text, &given(&["opacity", "typography"])).is_empty());
     }

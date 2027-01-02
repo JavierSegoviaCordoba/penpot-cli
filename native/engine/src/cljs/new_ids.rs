@@ -5,7 +5,7 @@
 //! The ids of what is new: the ones of Penpot, unless a test chooses the counter.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
 
 use super::Uuid;
@@ -15,6 +15,7 @@ use super::time_ids::TimeIds;
 static MAKER: LazyLock<Mutex<TimeIds>> = LazyLock::new(|| Mutex::new(TimeIds::new()));
 static COUNTER: OnceLock<AtomicU64> = OnceLock::new();
 static CHOSEN: Mutex<VecDeque<Uuid>> = Mutex::new(VecDeque::new());
+static NOT_FOR_CELLS: AtomicBool = AtomicBool::new(false);
 
 /// Only for tests and for comparing with a recorded run: from now on, in the whole program, the new ids are 1, 2, 3…
 /// They are repeated in the next run, so nothing that has them can be saved.
@@ -32,11 +33,23 @@ pub fn forget_these_ids() {
     CHOSEN.lock().unwrap_or_else(PoisonError::into_inner).clear();
 }
 
+/// Only for comparing with a recorded run: the chosen ids are not for the cells of a grid. Penpot makes some that go away at once, so nobody knows their ids.
+pub fn keep_these_ids_from_cells() {
+    NOT_FOR_CELLS.store(true, Ordering::Relaxed);
+}
+
 /// `app.common.uuid/next`.
 pub fn next_id() -> Uuid {
-    if let Some(id) = CHOSEN.lock().unwrap_or_else(PoisonError::into_inner).pop_front() {
-        return id;
-    }
+    let chosen = CHOSEN.lock().unwrap_or_else(PoisonError::into_inner).pop_front();
+    chosen.unwrap_or_else(own_id)
+}
+
+/// `app.common.uuid/next` for a cell of a grid.
+pub fn next_cell_id() -> Uuid {
+    if NOT_FOR_CELLS.load(Ordering::Relaxed) { own_id() } else { next_id() }
+}
+
+fn own_id() -> Uuid {
     match COUNTER.get() {
         Some(last) => Uuid::numbered(last.fetch_add(1, Ordering::Relaxed) + 1),
         None => MAKER.lock().unwrap_or_else(PoisonError::into_inner).next(),

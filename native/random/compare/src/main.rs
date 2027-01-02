@@ -5,6 +5,7 @@
 //! Asks the engine what Penpot was asked, and says how many answers are the same. `penpot-random-compare <cases>...`, see ../../README.md.
 //! It ends with an error if one is different.
 
+mod applied;
 mod assets;
 mod boolean;
 mod cells;
@@ -28,6 +29,7 @@ type Answer = Option<Result<Value>>;
 
 fn ask(function: &str, args: &[Value]) -> Result<Value> {
     let answer = texts::ask(function, args)
+        .or_else(|| applied::ask(function, args))
         .or_else(|| assets::ask(function, args))
         .or_else(|| geometry::ask(function, args))
         .or_else(|| boolean::ask(function, args))

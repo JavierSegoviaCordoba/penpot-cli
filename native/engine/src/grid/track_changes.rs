@@ -7,7 +7,7 @@
 use super::assign::assign;
 use super::cells::{Area, Cells};
 use super::tracks::{Track, add, set_tracks, tracks};
-use crate::cljs::{kw, next_id};
+use crate::cljs::{kw, next_cell_id};
 use crate::model::Objects;
 use crate::refused::{Refused, Result};
 use crate::value::{Map, Shape, Value};
@@ -118,7 +118,7 @@ fn across(cells: &Cells, track: Track, number: f64) -> Result<Vec<(Map, f64, f64
 fn piece(cell: &Map, track: Track, from: f64, long: f64) -> Map {
     let (place, span) = track.attributes();
     let mut piece = cell.clone();
-    piece.set(kw::ID, next_id());
+    piece.set(kw::ID, next_cell_id());
     piece.set(kw::SHAPES, Value::vector(Vec::new()));
     piece.set(place, from);
     piece.set(span, long);

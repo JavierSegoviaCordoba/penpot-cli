@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use crate::cljs::{Keyword, Uuid, kw, next_id};
+use crate::cljs::{Keyword, Uuid, kw, next_cell_id};
 use crate::refused::{Refused, Result};
 use crate::value::{Map, Shape, Value};
 
@@ -216,7 +216,7 @@ impl Cells {
 /// A cell with `grid-cell-defaults`, and an id of its own.
 pub fn new_cell(area: &Area) -> Map {
     let mut cell = Map::default();
-    cell.set(kw::ID, next_id());
+    cell.set(kw::ID, next_cell_id());
     area.write(&mut cell);
     for key in [kw::POSITION, Keyword::new("align-self"), Keyword::new("justify-self")] {
         cell.set(key, kw::AUTO);
