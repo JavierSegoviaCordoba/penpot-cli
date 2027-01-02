@@ -11,6 +11,14 @@ const saved = x => ({ ...fileOf(x.id, x.name), revision: x.revn, version: versio
 const notes = r => [r.note, ...(r.written ?? []).map(x => x.note), r.crash && 'the program ended before it could answer, but all was saved and read back', r.dropped && `${r.dropped.length} old writes cannot be undone any more`].filter(Boolean);
 const leftOut = r => (r['left-out'] ? r.pieces.filter(x => x.state !== 'good').map(x => ({ piece: x.piece, why: x.why ?? '' })) : []);
 
+/** The error with the reasons of the pieces that failed, for who only reads that. The list of pieces has all of them. */
+export function reasoned(r) {
+  const bad = (r.pieces ?? []).filter(x => x.state === 'bad' && x.why && !r.error?.includes(x.why));
+  if (!r.error || !bad.length) return r;
+  const more = bad.length > 3 ? [`... and ${bad.length - 3} more`] : [];
+  return { ...r, error: [r.error, ...bad.slice(0, 3).map(x => `${x.piece}: ${x.why}`), ...more].join('\n') };
+}
+
 function wrong(r) {
   const error = errorOf(r.error, problemsOf(r.problems)), pieces = piecesOf(r.pieces), checks = checksOf(r.verify);
   // A job stays in the history, and `resume` runs it again; one that was only tried does not.

@@ -399,7 +399,7 @@
     (when-let [bad (seq (remove guard/known? allow))] (nothing! "--allow does not know " (pr-str bad) "; it has " (pr-str guard/kinds)))
     (if dry
       (p/let [{:keys [jobs problems]} (prepared jobs allow)]
-        {:state "DRY RUN" :problems problems :sends (mapv (fn [j] {:id (str (:id (:file j))) :name (:name (:file j)) :mb (:mb j) :parts (count (:bodies j)) :whole (:whole j)}) jobs)})
+        {:state (if (or (seq jobs) (seq problems)) "DRY RUN" "NOTHING TO CHANGE") :problems problems :sends (mapv (fn [j] {:id (str (:id (:file j))) :name (:name (:file j)) :mb (:mb j) :parts (count (:bodies j)) :whole (:whole j)}) jobs)})
       (write-all! jobs :allow allow :after after :record record))))
 
 (defn versions [{:keys [file]}]

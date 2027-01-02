@@ -44,7 +44,7 @@ change any day; this cannot without saying it.
 |---|---|---|
 | `saved` | Written, read back and equal | `job`, `files`, the details, `notes` |
 | `partly-saved` | With `--independent`: some pieces were left out | the same, and `leftOut: [{ piece, why }]` |
-| `nothing-to-change` | It was so already | the details, `leftOut` |
+| `nothing-to-change` | It was so already, also with `--dry` | the details, `leftOut` |
 | `dry-run` | With `--dry`: it can be written | `files`, the details, `leftOut` |
 | `would-be-refused` | With `--dry`: it cannot | `pieces`, `checks`, `error` |
 | `nothing-written` | It failed before writing | `error` |

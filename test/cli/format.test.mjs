@@ -10,7 +10,7 @@ import { format } from '../../cli/format/envelope.mjs';
 import { faultsOutcome } from '../../cli/format/faults.mjs';
 import { picturesOutcome } from '../../cli/format/pictures.mjs';
 import { historyOutcome, tokensOutcome, treeOutcome } from '../../cli/format/reading.mjs';
-import { restoredOutcome, serverOutcome, writeOutcome } from '../../cli/format/write.mjs';
+import { reasoned, restoredOutcome, serverOutcome, writeOutcome } from '../../cli/format/write.mjs';
 
 const root = path.join(import.meta.dirname, '..', '..');
 /** A null, or a field without a value, that JSON would leave out: neither can be in an answer. */
@@ -123,4 +123,11 @@ test('`version` says the format with no account nor server, so a program looks a
     const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')), { version: penpot } = JSON.parse(fs.readFileSync(path.join(root, 'build', 'program', 'penpot.json'), 'utf8'));
     assert.deepEqual([r.status, JSON.parse(r.stdout)], [0, { format, command: { type: 'version' }, outcome: { type: 'complete', version, penpot } }]);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('an error says why the first pieces failed, as some only read that', () => {
+  const failed = n => ({ piece: `piece ${n}`, state: 'bad', why: `reason ${n}` }), error = 'some pieces cannot be done';
+  assert.equal(reasoned({ error, pieces: [good, failed(1), waits] }).error, `${error}\npiece 1: reason 1`);
+  assert.equal(reasoned({ error, pieces: [1, 2, 3, 4, 5].map(failed) }).error, `${error}\npiece 1: reason 1\npiece 2: reason 2\npiece 3: reason 3\n... and 2 more`);
+  for (const same of [{ state: 'SAVED', pieces: [good] }, { error }, { error: 'it was reason 1', pieces: [failed(1)] }]) assert.equal(reasoned(same), same);
 });
