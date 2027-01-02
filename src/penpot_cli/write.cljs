@@ -116,20 +116,30 @@
 
 (defn- few [bad] (apply str (interpose ", " (map (fn [[_ n k]] (str n " " (pr-str k))) (take 5 bad)))))
 
+(defn undated "The data without when each colour and typography changed the last time: the server writes its own time." [data]
+  (reduce (fn [data k] (cond-> data (get data k) (update k update-vals #(dissoc % :modified-at)))) data [:colors :typographies]))
+
+(defn- there-already?
+  "Whether changes that say how something ends, as the order of the pages or a colour, leave the file as it is. `as-it-was?`: how two states are compared."
+  [as-it-was? now' changes]
+  (and (seq changes) (not-any? #(= :mod-obj (:type %)) changes) (as-it-was? (undated now') (undated (ch/process-changes now' (vec changes) false)))))
+
 (defn to-put-back
   "What an undo sends: everything that is not exactly as it was, also what is only a last decimal away. Marks of date alone do not count."
   [now' changes]
-  (remove (fn [{:keys [type id] :as c}] (and (= :mod-component type) (= (dissoc (get-in now' [:components id]) :modified-at) (dissoc c :type :modified-at)))) changes))
+  (let [left (remove (fn [{:keys [type id] :as c}] (and (= :mod-component type) (= (dissoc (get-in now' [:components id]) :modified-at) (dissoc c :type :modified-at)))) changes)]
+    (if (there-already? history/exact? now' left) [] left)))
 
 (defn open-changes
   "What of it is still not there once it was sent, but for the last decimals: whether it went back."
   [now' changes]
-  (remove (fn [{:keys [type id operations] :as c}]
-            (case type
-              :mod-obj (let [s (some (fn [p] (get-in p [:objects id])) (vals (:pages-index now')))] (every? #(or (= :position-data (:attr %)) (history/same? (:val %) (get s (:attr %)))) operations))
-              :mod-component (history/same? (dissoc (get-in now' [:components id]) :modified-at) (dissoc c :type :modified-at))
-              false))
-          changes))
+  (let [left (remove (fn [{:keys [type id operations] :as c}]
+                       (case type
+                         :mod-obj (let [s (some (fn [p] (get-in p [:objects id])) (vals (:pages-index now')))] (every? #(or (= :position-data (:attr %)) (history/same? (:val %) (get s (:attr %)))) operations))
+                         :mod-component (history/same? (dissoc (get-in now' [:components id]) :modified-at) (dissoc c :type :modified-at))
+                         false))
+                     changes)]
+    (if (there-already? (comp history/nothing? history/delta) now' left) [] left)))
 
 (defn- number-of [name default] (let [n (js/parseFloat (unchecked-get (.-env js/process) name))] (if (pos? n) n default)))
 

@@ -7,7 +7,7 @@
    [app.common.files.changes :as ch]
    [app.common.uuid :as uuid]
    [cljs.test :refer [async deftest is testing]]
-   [penpot-cli.example :as example :refer [file layer set-of]]
+   [penpot-cli.example :as example :refer [after file layer set-of]]
    [penpot-cli.fake-job :as fake-job]
    [penpot-cli.fake-server :as fake]
    [penpot-cli.guard :as guard]
@@ -66,6 +66,24 @@
           (p/let [r (fake/with there {["create-file-snapshot" 1] theirs! ["get-file" 1] :refuse} #(write! there [(set-of f :one {:name "Ours"})]))]
             (is (= "ROLLED BACK" (:state r)))
             (is (= ["Rect1" "Theirs"] [(name-of :one) (name-of :two)]))))))))
+
+(deftest what-went-back-is-not-called-a-failure
+  (async done
+    (in-turn done
+      (fn []
+        (let [old (assoc-in (colour) [:color :name] "Old") id (:id (:color old)) new (-> (assoc-in old [:color :name] "New") (assoc :type :mod-color))
+              back (fn [changes sent?]
+                     (let [start (file) f (assoc start :data (after start old)) there (fake/start f) end (ch/process-changes (:data f) changes false)]
+                       (when sent? (fake/save! there changes))
+                       (p/let [r (fake/with there {} #(give-back! {:id (:id f) :name "Shop" :revn 1 :n 0} (history/delta (:data f) end)))]
+                         (is (:ok r) (str (:why r)))
+                         (is (= (not sent?) (boolean (:was r))) "whether there was something to put back")
+                         (is (history/exact? (write/undated (:data f)) (write/undated (fake/data-of there)))))))]
+          (p/do (back [{:type :add-page :id (uuid/next) :name "Another"}] true)
+                (back [{:type :add-page :id (uuid/next) :name "Another"}] false)
+                (back [new] true)
+                (back [new] false)
+                (back [{:type :del-color :id id}] true)))))))
 
 (deftest a-version-does-not-take-away-what-somebody-else-saved
   (async done
