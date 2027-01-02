@@ -36,10 +36,8 @@
 (deftest what-it-cannot-do-fails-and-no-page-does-it
   (async done
     (->> (p/let [missing (asked-for "not-there" task)
-                 keeps   (asked-for node (assoc-in task [:steps 0 :keep] ["text"]))
-                 library (asked-for node (assoc task :verify {}) {:is-shared true})
                  dies    (asked-for node task)]
-           (doseq [[answer why lacks] [[missing #"not-there: it is not there" "build"] [keeps #"`keep`" "learn"] [library #"a library too" "learn"] [dies #"ended in the middle \(1\): " "learn"]]]
+           (doseq [[answer why lacks] [[missing #"not-there: it is not there" "build"] [dies #"ended in the middle \(1\): " "learn"]]]
              (is (nil? (:task answer)) "no page was asked")
              (let [{:keys [failed engine]} (first (:rows answer))]
                (is (re-find why failed))

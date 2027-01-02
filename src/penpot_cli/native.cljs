@@ -81,21 +81,17 @@
     (if why (lacking why "learn")
         (let [changes (disk/fresh "native-changes")
               the-job (job/job task (mapv disk/path-of (sort-by (comp str :id) others)) {:fonts folder :renderer (beside "renderer") :verify (when (:verify task) (verify-file (:verify task)))} (fonts/team team))]
-          (->> (p/let [done (asked! the-job {:file (get-in task [:given id]) :changes changes} id) secs (log/secs t0)]
+          (->> (p/let [done (asked! the-job (job/wanted task changes) id) secs (log/secs t0)]
                  (log/log! "native" (:name f) (:peak-mb done) "MB" (pr-str (:parts done)))
                  (-> (as-page task done changes (cons f libraries)) (assoc :seconds secs) (assoc-in [:rows 0 :seconds] secs)))
                (p/fnly (fn [_ _] (disk/drop! changes))))))))
 
 (defn need "How much memory a file of that many bytes takes in the program: measured, 120 MB and twice its size. The library and the rest are little beside what the queue leaves free." [bytes] (+ 1.5e8 (* 2.5 bytes)))
 
-(defn- unfit "Why it is not asked at all." [task f]
-  ;; what was wrong already in a library is said too, and it only looks at the file as it ends
-  (if (and (:verify task) (:is-shared f)) "the file is a library too, and its faults are looked at" (job/why-not task)))
-
 (defn- update!
   "One update, when there is room for it in the memory."
   [task f there]
-  (if-let [why (unfit task f)] (lacking why "learn")
+  (if-let [why (job/why-not task)] (lacking why "learn")
           (p/let [wrong (version/wrong (program))]
             (if wrong (lacking (str "the program in Rust cannot be used, " (program) ": " wrong) "build")
                 (p/let [{r :value} (queue/add! (need (disk/bytes-of (:id f))) (fn [_] (if (turn/gone?) {:failed "the one who asked has gone"} (work task f there))))] r)))))
