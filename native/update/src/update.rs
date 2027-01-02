@@ -117,7 +117,10 @@ pub fn update(open: &mut Open, ask: &Ask, clock: &mut Clock, watch: &mut impl Wa
     })?;
     watch.after(Step::TokensLaidOut, open)?;
 
-    on_purpose.carried = clock.time("what is kept", || open.carry(&before, ask.keep))?.into_iter().collect();
+    on_purpose.carried = clock
+        .time("what is kept", || open.carry(&before, ask.keep, ask.fonts))?
+        .into_iter()
+        .collect();
     open.follow_own(Synced::default())?;
     on_purpose.aligned = clock.time("alignments", || open.align_again(&before))?.into_iter().collect();
     open.follow_own(Synced::default())?;

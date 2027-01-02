@@ -1,0 +1,359 @@
+{
+ "steps": [
+  [
+   {
+    "op": "board",
+    "as": "$free",
+    "name": "free",
+    "width": 300,
+    "height": 300,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 1000,
+    "y": 100
+   },
+   {
+    "op": "board",
+    "as": "$row",
+    "name": "row",
+    "width": 300,
+    "height": 60,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 1400,
+    "y": 100
+   },
+   {
+    "op": "layout",
+    "id": "$row",
+    "type": "flex",
+    "layout": {
+     "layout-gap": {
+      "column-gap": 8,
+      "row-gap": 8
+     }
+    }
+   },
+   {
+    "op": "rectangle",
+    "as": "$free0",
+    "name": "free0",
+    "to": "$free",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ],
+    "parentX": 10,
+    "parentY": 10
+   },
+   {
+    "op": "rectangle",
+    "as": "$free1",
+    "name": "free1",
+    "to": "$free",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ],
+    "parentX": 50,
+    "parentY": 10
+   },
+   {
+    "op": "rectangle",
+    "as": "$free2",
+    "name": "free2",
+    "to": "$free",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ],
+    "parentX": 90,
+    "parentY": 10
+   },
+   {
+    "op": "rectangle",
+    "as": "$free3",
+    "name": "free3",
+    "to": "$free",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ],
+    "parentX": 130,
+    "parentY": 10
+   },
+   {
+    "op": "rectangle",
+    "as": "$row0",
+    "name": "row0",
+    "to": "$row",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$row1",
+    "name": "row1",
+    "to": "$row",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$row2",
+    "name": "row2",
+    "to": "$row",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$row3",
+    "name": "row3",
+    "to": "$row",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$lined",
+    "name": "lined",
+    "to": "$free",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ],
+    "parentX": 200,
+    "parentY": 200,
+    "strokes": [
+     {
+      "strokeColor": "#112233",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "strokeAlignment": "inner"
+     }
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$bare",
+    "name": "bare",
+    "to": "$free",
+    "width": 30,
+    "height": 30,
+    "fills": [
+     "#336699"
+    ],
+    "parentX": 240,
+    "parentY": 240
+   },
+   {
+    "op": "board",
+    "as": "$field",
+    "name": "field",
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 1000,
+    "y": 500
+   },
+   {
+    "op": "component",
+    "id": "$field",
+    "as": "$comp",
+    "name": "Forms / field"
+   },
+   {
+    "op": "to-variants",
+    "component": "$comp",
+    "as": "$fields"
+   },
+   {
+    "op": "property",
+    "component": "$comp",
+    "add": "size"
+   },
+   {
+    "op": "add-variant",
+    "component": "$comp",
+    "as": "$large",
+    "props": {
+     "size": "large"
+    }
+   },
+   {
+    "op": "copy",
+    "component": "$large",
+    "page": "$first",
+    "x": 1400,
+    "y": 700,
+    "as": "$copy"
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$free1",
+    "at": "front"
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$free1",
+    "at": "back"
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$free1",
+    "at": "forward"
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$free1",
+    "at": "backward"
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$free3",
+    "index": 0
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$free0",
+    "index": 2
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$row1",
+    "at": "front"
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$row1",
+    "at": "back"
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$row1",
+    "at": "forward"
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$row1",
+    "at": "backward"
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$row3",
+    "index": 0
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$row0",
+    "index": 2
+   }
+  ],
+  [
+   {
+    "op": "order",
+    "id": "$row",
+    "index": 0
+   }
+  ],
+  [
+   {
+    "op": "property",
+    "component": "$comp",
+    "remove": "size"
+   }
+  ],
+  [
+   {
+    "op": "property",
+    "component": "$comp",
+    "add": "tone"
+   }
+  ],
+  [
+   {
+    "op": "property",
+    "component": "$comp",
+    "remove": 0
+   }
+  ],
+  [
+   {
+    "op": "token",
+    "set": "base",
+    "name": "line.thin",
+    "type": "borderWidth",
+    "value": "2"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$lined",
+    "tokens": {
+     "line.thin": "stroke-width"
+    }
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$bare",
+    "tokens": {
+     "line.thin": [
+      "stroke-width"
+     ]
+    }
+   }
+  ]
+ ]
+}

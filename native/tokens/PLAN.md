@@ -12,6 +12,8 @@ States: **proven**, recorded answers of Penpot go through it and are the same; *
 | Cases | Equal | Different | Refused |
 |---|---:|---:|---:|
 | Values of invented tokens (`tests/values`) | 223 | 0 | 0 |
+| Tokens whose names have a part that the libraries take as theirs (`tests/names`) | 997 | 0 | 0 |
+| The numbers of invented expressions (`tests/expressions`) | 669 | 0 | 0 |
 | Small invented files, written in their layers (`tests/layers`) | 21 | 0 | 0 |
 | Changes of the tokens of a library (`tests/changes.rs`) | 11 | 0 | 0 |
 
@@ -23,7 +25,7 @@ compares every layer of the file each time that it wrote the tokens.
 | Part | Here | In Penpot, under `frontend/src/app/main` | State |
 |---|---|---|---|
 | The sets that are on, of the file or of its source | `src/library.rs` | `data/helpers.cljs` 42 to 56; `get-tokens-in-active-sets`, `common/src/app/common/files/tokens.cljc` 756 | proven |
-| The 30 functions of the values | `src/resolve.rs`, `src/parse`, `src/dictionary`, `src/math`, `src/color` | `data/style_dictionary.cljs` 59 to 609 | proven |
+| The 30 functions of the values | `src/resolve.rs`, `src/names.rs`, `src/parse`, `src/dictionary`, `src/math`, `src/color` | `data/style_dictionary.cljs` 59 to 609 | proven |
 | Which value goes where, and in which order | `src/write/collect.rs`, `src/order` | `data/workspace/tokens/propagation.cljs` 35 to 128 | proven |
 | The colour of the page | `src/write/active.rs` | the same, 138 | proven |
 | The whole page | `src/write/mod.rs` | the same, 167 and 234 | proven |
@@ -60,6 +62,8 @@ look at the guides, and an update never limits itself to some layers.
 - The signs `/`, `[` and `]` around the name of a font are taken off, as the quotes are.
 - A token that takes the name of a later one in its set is lost, and the later one takes its place.
 - A weight is left in the text twice, as `:font-weight` and as `:weight`.
+- A token with a part of its name called as something that every object of JavaScript has (`a.toString`) is lost. With a part called `value` that is not the
+  first one all its group is, and with `$value` or `$type` all the tokens are.
 - A shadow gets another id each time, so its layers always change.
 
 ## What is refused
@@ -67,3 +71,11 @@ look at the guides, and an update never limits itself to some layers.
 - An attribute that takes no token, which makes Penpot fail.
 - A limit of a size in a board with a grid. A text with an old colour and fills in the binary form, which Penpot does not write.
 - A token whose value is not worked out as Penpot does (see `src/unknown.rs`), only when a layer has it. What makes Penpot fail as a whole is refused as a whole.
+- In an expression: a random number, the text of a function, the functions and the objects of JavaScript (`[1].at`, `constructor 5`), half of a character,
+  the sine of more than half a million quarters of a turn, and what takes more than a million steps or 200 functions inside of others.
+- A name that Penpot does not let a token have. One with `__proto__`, tokens that begin with `value` and others with `type`, and one that is
+  put below another and takes a key of it (`a` and then `a.type`).
+- A token that refers to a group with something called `value`, which gets an object of JavaScript.
+- A key that is not a word and a kind of value that JSON does not have, which only a damaged file has.
+
+The power of two numbers is the one of the system, here and in the browser: its last bit is not always the same (7 of 20,000).

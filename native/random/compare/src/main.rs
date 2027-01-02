@@ -12,6 +12,7 @@ mod cells;
 mod counts;
 mod geometry;
 mod layout;
+mod lines;
 mod same;
 mod shrink;
 mod texts;
@@ -34,7 +35,8 @@ fn ask(function: &str, args: &[Value]) -> Result<Value> {
         .or_else(|| geometry::ask(function, args))
         .or_else(|| boolean::ask(function, args))
         .or_else(|| cells::ask(function, args))
-        .or_else(|| layout::ask(function, args));
+        .or_else(|| layout::ask(function, args))
+        .or_else(|| lines::ask(function, args));
     answer.unwrap_or_else(|| panic!("nobody answers to {function}"))
 }
 

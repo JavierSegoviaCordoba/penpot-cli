@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use anyhow::{Context, Result, bail};
 use penpot_edits::{By, Commit, Turn, Watch};
 use penpot_sync_engine::cljs::Uuid;
-use penpot_sync_engine::model::{Action, ContainerId, File, Objects};
+use penpot_sync_engine::model::{Action, Change, ContainerId, File, Objects};
 use penpot_update::Open;
 use rustc_hash::FxHashSet;
 
@@ -22,8 +22,12 @@ pub struct Theirs {
     file: File,
     record: Record,
     groups: HashMap<u32, Option<Uuid>>,
+    /// The numbers of the commits that the page made only because of its timers.
+    by_chance: Vec<usize>,
     pub equal: usize,
     pub different: usize,
+    /// The ones whose numbers are as far as two runs of the page.
+    pub nearly: usize,
     /// When the order was not the usual one.
     pub other_order: usize,
 }
@@ -53,12 +57,15 @@ fn only(objects: &Objects, ids: &[Uuid]) -> Objects {
 
 impl Theirs {
     pub fn new(file: File, record: Record) -> Self {
+        let said = std::env::var("BY_CHANCE").unwrap_or_default();
         Self {
             file,
             record,
             groups: HashMap::new(),
+            by_chance: said.split(',').filter_map(|number| number.parse().ok()).collect(),
             equal: 0,
             different: 0,
+            nearly: 0,
             other_order: 0,
         }
     }
@@ -70,8 +77,9 @@ impl Theirs {
             self.skip_nothing().ok();
         }
         println!(
-            "   {} commits equal and {} different so far, {} in another order than the usual one, {} of Penpot left",
+            "   {} commits equal, {} nearly equal and {} different so far, {} in another order than the usual one, {} of Penpot left",
             self.equal,
+            self.nearly,
             self.different,
             self.other_order,
             self.record.left(step)
@@ -103,6 +111,28 @@ impl Theirs {
             };
             layer(&file).is_some() && layer(&file) == layer(&self.file)
         }))
+    }
+
+    /// The page measures some texts once more when its timers go that way, and the boards around change by less than a hundredth. What comes after it
+    /// depends on that, so the number of the commit has to be said in `BY_CHANCE` and it is done here too.
+    fn is_one_more_measure(&self, ours: &Commit) -> Result<Option<usize>> {
+        let Some(next) = self.record.next().filter(|next| next.moves) else {
+            return Ok(None);
+        };
+        let mut file = self.file.clone();
+        let changes = next.apply(&mut file)?;
+        let mut all = Differences::default();
+        for change in &changes {
+            let (ContainerId::Page(page), Action::Modify { id, .. }) = (change.container, &change.action) else {
+                return Ok(None);
+            };
+            if ours.layers.iter().any(|(_, known)| known == id) {
+                return Ok(None);
+            }
+            let layer = |file: &File| file.page(page).map(|page| only(&page.objects, &[*id])).unwrap_or_default();
+            compare(&layer(&self.file), &layer(&file), &mut all);
+        }
+        Ok(all.is_noise().then_some(next.number))
     }
 
     /// Penpot writes again the order of a grid and the cells that it has, and we do not when its boards are laid out.
@@ -154,6 +184,13 @@ impl Watch for Theirs {
         turn
     }
 
+    fn by_chance(&mut self) -> Result<Option<Vec<Change>>> {
+        match self.record.next() {
+            Some(next) if self.by_chance.contains(&next.number) => next.apply(&mut self.file.clone()).map(Some),
+            _ => Ok(None),
+        }
+    }
+
     fn joins_rewritten(&mut self) -> bool {
         let next = self.record.next();
         next.is_none_or(|commit| kind(commit) != Some(By::Texts) || !commit.alone)
@@ -166,6 +203,9 @@ impl Watch for Theirs {
         }
         if !commit.layers.is_empty() {
             self.skip_nothing()?;
+        }
+        if let Some(number) = self.is_one_more_measure(commit)? {
+            bail!("commit {number} of Penpot is one more measure of its texts: say BY_CHANCE={number}, after the ones of before and a comma");
         }
         let theirs = self.record.take().context("Penpot has no more commits")?;
         let changes = theirs.apply(&mut self.file)?;
@@ -197,6 +237,11 @@ impl Watch for Theirs {
         }
         if all.is_none() {
             self.equal += 1;
+        } else if all.is_noise() {
+            self.nearly += 1;
+            if std::env::var_os("SHOW").is_some() {
+                println!("commit {} {:?}: nearly equal, {all}", theirs.number, commit.by);
+            }
         } else {
             self.different += 1;
             println!(

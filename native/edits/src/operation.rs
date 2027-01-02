@@ -11,6 +11,7 @@ use serde::Deserialize;
 use crate::asked::{New, Own, Set, tidy_set};
 use crate::gridding::Where;
 use crate::linking::Link;
+use crate::ordering::At;
 use crate::pathing::Path;
 use crate::plugin_data::PluginData;
 use crate::property::Property;
@@ -59,10 +60,12 @@ pub enum Operation {
         #[serde(default)]
         ids: Vec<String>,
     },
-    /// All the layers of a board, in another order.
+    /// All the layers of a board in another order, or a layer in another place of its own.
     Order {
         id: String,
-        children: Vec<String>,
+        children: Option<Vec<String>>,
+        index: Option<usize>,
+        at: Option<At>,
     },
     /// A layer again, over itself.
     Duplicate {
@@ -159,7 +162,7 @@ impl<W: Watch> Session<'_, W> {
             Operation::Cell(cell) => self.cell(cell)?,
             Operation::Remove { ids, .. } if !ids.is_empty() => self.remove(ids)?,
             Operation::Remove { id, .. } => self.remove(id.as_slice())?,
-            Operation::Order { id, children } => self.order(id, children)?,
+            Operation::Order { id, children, index, at } => self.put_in_order(id, children.as_deref(), *index, *at)?,
             Operation::Duplicate { id, as_name } => self.duplicate_layer(id, as_name.as_deref())?,
             Operation::AddVariant(variant) => self.add_variant(variant)?,
             Operation::Component { id, ids, as_name, name } => {

@@ -18,6 +18,7 @@ const SYNC: &str = "event sync-file";
 const SWAPPED: &str = "swapped pieces in their place";
 pub const LAYING_OUT: &str = "laying out a page again";
 const KEPT: [&str; 3] = ["keep", "keep the alignment", "update"];
+const FOLLOW: &str = "follow";
 const TOKENS: &str = "event propagate-workspace-tokens";
 
 #[derive(Deserialize)]
@@ -67,11 +68,18 @@ impl Record {
                 changes: changes.collect::<Result<_, _>>()?,
             })
         });
-        Ok(Self(commits.collect::<Result<_>>()?))
+        // One that only has guides would look like the end of a step.
+        let has_layers = |commit: &Result<Commit>| commit.as_ref().map_or(true, |commit| !commit.changes.is_empty());
+        Ok(Self(commits.filter(has_layers).collect::<Result<_>>()?))
     }
 
     pub fn first(&self) -> &[Change] {
         self.0.iter().find(|commit| commit.part == SYNC).map_or(&[], |commit| &commit.changes)
+    }
+
+    /// What the next step keeps.
+    pub fn kept(&self) -> impl Iterator<Item = &Commit> {
+        self.0.iter().take_while(|commit| KEPT.contains(&&*commit.part))
     }
 
     fn take(&mut self, most: usize, is: impl Fn(&Commit) -> bool) -> Vec<Commit> {
@@ -105,13 +113,19 @@ impl Record {
                 let last = self.0.iter().rposition(|commit| commit.part == SWAPPED);
                 self.take(last.map_or(0, |last| last + 1), |_| true)
             }
-            Step::Followed => self.take(usize::MAX, |commit| commit.part != TOKENS),
+            // A file without tokens has no commit of them, and what comes next is of other steps.
+            Step::Followed => self.take(usize::MAX, |commit| commit.part == FOLLOW),
             Step::Tokens => self.take(usize::MAX, |commit| {
                 commit.part == TOKENS && commit.origin.ends_with("update-shapes-buffer")
             }),
             Step::TokensLaidOut => self.take(usize::MAX, |commit| commit.part == TOKENS),
             Step::Kept => self.take(usize::MAX, |commit| KEPT.contains(&&*commit.part)),
-            Step::PageOpened(_) => self.take_of(page, "opening another page"),
+            Step::PageOpened(_) => {
+                // When it is laid out again is because some layers followed once more.
+                let mut taken = self.take(usize::MAX, |commit| commit.part == FOLLOW);
+                taken.extend(self.take_of(page, "opening another page"));
+                taken
+            }
             Step::PageLaidOut(_) => self.take_of(page, LAYING_OUT),
             Step::Drawings(_) => self.take_of(page, "drawings in their frame"),
             Step::End => self.take(usize::MAX, |_| true),

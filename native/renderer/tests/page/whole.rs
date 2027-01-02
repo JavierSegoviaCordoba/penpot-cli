@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use penpot_renderer::page::{Page, Stage, lay_out_page};
+use penpot_renderer::page::{Page, Stage, lay_out_boards, lay_out_page};
 use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::geom::apply_transform;
 use penpot_sync_engine::model::{Objects, tree};
@@ -103,4 +103,14 @@ fn what_was_before_in_the_renderer_changes_nothing() {
     let between = laid_out(&mut stage, &other).objects;
     assert_ne!(layers(&first), layers(&between));
     assert_eq!(layers(&laid_out(&mut stage, &page).objects), layers(&first));
+}
+
+#[test]
+fn the_root_lays_out_nothing() {
+    let objects = page();
+    let mut stage = stage(&objects);
+    stage.load(&objects).unwrap();
+    let mut page = Changing { objects, layouts: 0 };
+    lay_out_boards(&mut stage, &mut page, &[Uuid::ZERO]).unwrap();
+    assert_eq!(page.layouts, 0);
 }

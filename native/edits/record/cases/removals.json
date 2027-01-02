@@ -1,0 +1,701 @@
+{
+ "steps": [
+  [
+   {
+    "op": "board",
+    "as": "$card",
+    "name": "card",
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 1000,
+    "y": 100
+   },
+   {
+    "op": "layout",
+    "id": "$card",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$card_label",
+    "name": "card_label",
+    "to": "$card",
+    "text": "John Doe",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "component",
+    "id": "$card",
+    "as": "$comp_card",
+    "name": "Cards / card"
+   },
+   {
+    "op": "board",
+    "as": "$inner",
+    "name": "inner",
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 1000,
+    "y": 200
+   },
+   {
+    "op": "layout",
+    "id": "$inner",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$inner_label",
+    "name": "inner_label",
+    "to": "$inner",
+    "text": "Inside",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "component",
+    "id": "$inner",
+    "as": "$comp_inner",
+    "name": "Cards / inner"
+   },
+   {
+    "op": "board",
+    "as": "$outer",
+    "name": "outer",
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 1000,
+    "y": 300
+   },
+   {
+    "op": "layout",
+    "id": "$outer",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "copy",
+    "component": "$comp_inner",
+    "to": "$outer",
+    "as": "$nested"
+   },
+   {
+    "op": "component",
+    "id": "$outer",
+    "as": "$comp_outer",
+    "name": "Cards / outer"
+   },
+   {
+    "op": "copy",
+    "component": "$comp_card",
+    "page": "$first",
+    "x": 1400,
+    "y": 100,
+    "as": "$copy0"
+   },
+   {
+    "op": "copy",
+    "component": "$comp_inner",
+    "page": "$first",
+    "x": 1400,
+    "y": 200,
+    "as": "$copy1"
+   },
+   {
+    "op": "copy",
+    "component": "$comp_outer",
+    "page": "$first",
+    "x": 1400,
+    "y": 300,
+    "as": "$copy2"
+   },
+   {
+    "op": "copy",
+    "component": "$comp_outer",
+    "page": "$second",
+    "x": 1400,
+    "y": 400,
+    "as": "$copy3"
+   },
+   {
+    "op": "board",
+    "as": "$field",
+    "name": "field",
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 1000,
+    "y": 500
+   },
+   {
+    "op": "layout",
+    "id": "$field",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$field_label",
+    "name": "field_label",
+    "to": "$field",
+    "text": "Field",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "component",
+    "id": "$field",
+    "as": "$comp_field",
+    "name": "Forms / field"
+   },
+   {
+    "op": "to-variants",
+    "component": "$comp_field",
+    "as": "$fields"
+   },
+   {
+    "op": "copy",
+    "component": "$comp_field",
+    "page": "$first",
+    "x": 1400,
+    "y": 700,
+    "as": "$copyf"
+   },
+   {
+    "op": "board",
+    "as": "$start",
+    "name": "start",
+    "width": 300,
+    "height": 300,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 2000,
+    "y": 100
+   },
+   {
+    "op": "board",
+    "as": "$goal",
+    "name": "goal",
+    "width": 300,
+    "height": 300,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 2400,
+    "y": 100
+   },
+   {
+    "op": "board",
+    "as": "$last",
+    "name": "last",
+    "width": 300,
+    "height": 300,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 2800,
+    "y": 100
+   },
+   {
+    "op": "board",
+    "as": "$button",
+    "name": "button",
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "to": "$start",
+    "parentX": 20,
+    "parentY": 20
+   },
+   {
+    "op": "layout",
+    "id": "$button",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "link",
+    "id": "$button",
+    "event": "click",
+    "action": {
+     "type": "navigate-to",
+     "destination": "$goal"
+    }
+   },
+   {
+    "op": "link",
+    "id": "$button",
+    "event": "mouse-enter",
+    "action": {
+     "type": "navigate-to",
+     "destination": "$last"
+    }
+   },
+   {
+    "op": "link",
+    "id": "$button",
+    "event": "click",
+    "action": {
+     "type": "open-url",
+     "url": "https://example.com"
+    }
+   },
+   {
+    "op": "board",
+    "as": "$button2",
+    "name": "button2",
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "to": "$goal",
+    "parentX": 20,
+    "parentY": 20
+   },
+   {
+    "op": "layout",
+    "id": "$button2",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "link",
+    "id": "$button2",
+    "event": "click",
+    "action": {
+     "type": "navigate-to",
+     "destination": "$last"
+    }
+   },
+   {
+    "op": "rectangle",
+    "as": "$a1",
+    "name": "a1",
+    "page": "$first",
+    "x": 3200,
+    "y": 100,
+    "width": 40,
+    "height": 40,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$a2",
+    "name": "a2",
+    "page": "$first",
+    "x": 3300,
+    "y": 140,
+    "width": 40,
+    "height": 40,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$a3",
+    "name": "a3",
+    "page": "$first",
+    "x": 3260,
+    "y": 300,
+    "width": 40,
+    "height": 40,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "group",
+    "ids": [
+     "$a1",
+     "$a2",
+     "$a3"
+    ],
+    "name": "three",
+    "as": "$three"
+   },
+   {
+    "op": "rectangle",
+    "as": "$b1",
+    "name": "b1",
+    "page": "$first",
+    "x": 3500,
+    "y": 100,
+    "width": 40,
+    "height": 40,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$b2",
+    "name": "b2",
+    "page": "$first",
+    "x": 3600,
+    "y": 140,
+    "width": 40,
+    "height": 40,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "group",
+    "ids": [
+     "$b1",
+     "$b2"
+    ],
+    "name": "pair",
+    "as": "$pair"
+   },
+   {
+    "op": "rectangle",
+    "as": "$m1",
+    "name": "m1",
+    "page": "$first",
+    "x": 3800,
+    "y": 100,
+    "width": 80,
+    "height": 80,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$m2",
+    "name": "m2",
+    "page": "$first",
+    "x": 3820,
+    "y": 120,
+    "width": 40,
+    "height": 40,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$m3",
+    "name": "m3",
+    "page": "$first",
+    "x": 3840,
+    "y": 140,
+    "width": 90,
+    "height": 90,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "mask",
+    "ids": [
+     "$m1",
+     "$m2",
+     "$m3"
+    ],
+    "name": "masked",
+    "as": "$masked"
+   },
+   {
+    "op": "rectangle",
+    "as": "$u1",
+    "name": "u1",
+    "page": "$first",
+    "x": 4000,
+    "y": 100,
+    "width": 80,
+    "height": 80,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$u2",
+    "name": "u2",
+    "page": "$first",
+    "x": 4040,
+    "y": 140,
+    "width": 80,
+    "height": 80,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$u3",
+    "name": "u3",
+    "page": "$first",
+    "x": 4080,
+    "y": 180,
+    "width": 80,
+    "height": 80,
+    "fills": [
+     "#336699"
+    ]
+   },
+   {
+    "op": "boolean",
+    "ids": [
+     "$u1",
+     "$u2",
+     "$u3"
+    ],
+    "type": "union",
+    "name": "union",
+    "as": "$union"
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$a3"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$b1"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$b2"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$m1"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$u3"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$last"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$goal"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$start"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$card"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$nested"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$inner"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$fields.second.main"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$field"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$outer"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "remove",
+    "ids": [
+     "$u1",
+     "$u2"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "board",
+    "as": "$again",
+    "name": "again",
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ],
+    "page": "$first",
+    "x": 1000,
+    "y": 100
+   },
+   {
+    "op": "layout",
+    "id": "$again",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$again_label",
+    "name": "again_label",
+    "to": "$again",
+    "text": "Again",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "component",
+    "id": "$again",
+    "as": "$comp_again",
+    "name": "Cards / card"
+   }
+  ]
+ ]
+}

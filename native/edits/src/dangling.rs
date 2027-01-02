@@ -13,16 +13,19 @@ use penpot_tokens::order::{SMALL, of_value};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 /// Each page, by its place, with the layers that go out of it: the copies of the ones that go from the main, and the copies of these.
-/// `gone`: the layer `id` with everything inside.
-pub fn dangling_copies(pages: &[(Uuid, &Objects)], page: usize, id: Uuid, gone: &FxHashSet<Uuid>) -> Vec<(usize, Vec<Uuid>)> {
+/// `gone`: everything that goes out of `page`.
+pub fn dangling_copies(pages: &[(Uuid, &Objects)], page: usize, gone: &[Uuid]) -> Vec<(usize, Vec<Uuid>)> {
     let objects = pages[page].1;
-    let parents = parent_ids(objects, id);
-    if !parents.iter().filter_map(|id| objects.get(*id)).any(|parent| is_main(parent)) {
+    let mut scheduled: FxHashSet<Uuid> = gone.iter().copied().collect();
+    // `mutilates-main?`: the main where it was stays.
+    let stays = |id: &Uuid| !scheduled.contains(id) && objects.get(*id).is_some_and(|parent| is_main(parent));
+    let leaves_a_main = |id: &Uuid| parent_ids(objects, *id).iter().any(stays);
+    let leaving = walk(gone.iter().copied(), |id| id.hash_code());
+    let mut dangling = walk(leaving.into_iter().filter(leaves_a_main), |id| id.hash_code());
+    if dangling.is_empty() {
         return Vec::new();
     }
     let copies = copies(pages);
-    let mut scheduled = gone.clone();
-    let mut dangling = walk(std::iter::once(id).chain(children_ids(objects, id)), |id| id.hash_code());
     let mut found: Vec<(usize, Vec<Uuid>)> = Vec::new();
     while !dangling.is_empty() {
         let hits = dangling.iter().flat_map(|id| copies.get(id).into_iter().flatten().copied());
@@ -60,7 +63,7 @@ fn copies(pages: &[(Uuid, &Objects)]) -> FxHashMap<Uuid, Vec<(usize, Uuid)>> {
 }
 
 /// A set as ClojureScript walks it.
-fn walk<T: Copy + Eq + std::hash::Hash>(items: impl Iterator<Item = T>, hash: impl Fn(&T) -> i32) -> Vec<T> {
+pub fn walk<T: Copy + Eq + std::hash::Hash>(items: impl Iterator<Item = T>, hash: impl Fn(&T) -> i32) -> Vec<T> {
     let mut seen = FxHashSet::default();
     let items: Vec<T> = items.filter(|item| seen.insert(*item)).collect();
     let hashed = items.len() > SMALL;
@@ -97,8 +100,7 @@ mod tests {
         layer(&mut others, 21, 0, Some(11), &[22]);
         layer(&mut others, 22, 21, Some(12), &[]);
         let pages = [(Uuid::numbered(100), &mains), (Uuid::numbered(101), &others)];
-        let gone = [Uuid::numbered(2)].into_iter().collect();
-        let found = dangling_copies(&pages, 0, Uuid::numbered(2), &gone);
+        let found = dangling_copies(&pages, 0, &[Uuid::numbered(2)]);
         assert_eq!(found, [(0, vec![Uuid::numbered(12)]), (1, vec![Uuid::numbered(22)])]);
     }
 }

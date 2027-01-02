@@ -61,8 +61,9 @@ impl Open<'_> {
             });
         let is_text = |id: &Uuid| objects.get(*id).is_some_and(|layer| layer.kind() == Some(kw::TEXT));
         self.texts.extend(layers.filter(is_text));
-        self.stage.load(objects)?;
+        // A text that is given before its new font is measured with another one.
         self.bring_fonts()?;
+        self.stage.load(&self.pages[self.page].objects)?;
         Ok(Synced { boards, texts })
     }
 
@@ -76,7 +77,7 @@ impl Open<'_> {
                 ids.extend(&texts);
                 lay_out_boards(stage, &mut layers, &ids)?;
             } else {
-                ids.retain(|id| layers.objects.contains(*id));
+                ids.retain(|id| *id != Uuid::ZERO && layers.objects.contains(*id));
                 let tree = reflow(layers.objects, &ids).context("a page that is not open")?;
                 layers.follow(&ids, &tree)?;
             }

@@ -7,11 +7,13 @@
 use anyhow::{Context, Result, bail};
 use penpot_sync_engine::cljs::{Keyword, Uuid};
 use penpot_sync_engine::component::has_any_layout;
-use penpot_sync_engine::model::tree;
-use penpot_tokens::write::Given;
+use penpot_sync_engine::model::{Objects, tree};
+use penpot_sync_engine::refused;
+use penpot_tokens::write::{Given, Written};
 use serde_json::Value as Json;
 
 use crate::commit::By;
+use crate::history::Group;
 use crate::marked::{Way, mark};
 use crate::session::Session;
 use crate::watch::Watch;
@@ -33,6 +35,9 @@ const PLUGIN: [(&str, &str); 13] = [
     ("font-families", "font-family"),
 ];
 
+/// `per-side-stroke-width-keys`
+const SIDES: [&str; 4] = ["stroke-width-top", "stroke-width-right", "stroke-width-bottom", "stroke-width-left"];
+
 const MOST_IN_ORDER: usize = 8;
 
 /// `expand-token-attrs`
@@ -41,13 +46,19 @@ pub fn attributes(asked: &Json) -> Result<Vec<Keyword>> {
     let mut found: Vec<Keyword> = Vec::new();
     for name in asked.as_array().map_or(one, Vec::as_slice) {
         let name = name.as_str().context("the attributes of a token are names")?;
-        if name == "stroke-width" {
-            bail!("a token for the four sides of a line is not done yet: say them one by one");
-        }
         let name = PLUGIN.iter().find(|(plugin, _)| *plugin == name).map_or(name, |(_, own)| *own);
         let name = Keyword::new(name);
         if !found.contains(&name) {
             found.push(name);
+        }
+    }
+    let line = Keyword::new("stroke-width");
+    if found.contains(&line) {
+        found.retain(|name| *name != line);
+        for side in SIDES.map(Keyword::new) {
+            if !found.contains(&side) {
+                found.push(side);
+            }
         }
     }
     if found.len() > MOST_IN_ORDER {
@@ -127,10 +138,21 @@ impl<W: Watch> Session<'_, W> {
             mark(&before, objects, &[id], Way::default())?;
             session.open.stage.update(&session.open.pages[page].objects)
         })?;
+        let parts = given.parts();
+        if parts.is_empty() {
+            self.write_given(group, |current, objects| given.write(&active, current, objects))?;
+        }
+        for part in parts {
+            self.write_given(group, |current, objects| given.write_part(part, &active, current, objects))?;
+        }
+        self.show_values(page)
+    }
+
+    fn write_given(&mut self, group: Group, write: impl FnOnce(&Objects, &mut Objects) -> refused::Result<Written>) -> Result<()> {
+        let page = self.open.page;
         let mut asked = None;
         self.commit(By::Edit, group, |session| {
-            let written = session.put_values(page, |current, objects| given.write(&active, current, objects))?;
-            asked = Some(written);
+            asked = Some(session.put_unseen(page, write)?);
             Ok(())
         })?;
         let asked = asked.context("the token was not written")?;
@@ -158,12 +180,14 @@ impl<W: Watch> Session<'_, W> {
         Ok(id)
     }
 
-    /// `goto!`
+    /// `goto!`. The page writes the lines of its texts a while later, and by then it is another one: it does not find them, and they stay as they
+    /// were.
     pub(crate) fn go_to(&mut self, page: usize) -> Result<()> {
         if page == self.open.page {
             return Ok(());
         }
-        self.end()?;
+        self.settle()?;
+        self.open.texts.clear();
         let group = self.history.new_group();
         self.commit(By::Lines, group, |session| session.open.go_to(page))?;
         self.heard.clear();

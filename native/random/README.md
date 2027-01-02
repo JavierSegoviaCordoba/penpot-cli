@@ -13,6 +13,7 @@ node run.mjs applied                # what a copy says that was touched when a l
 node run.mjs geometry               # moving and resizing layers, and the constraints of what is inside
 node run.mjs layout                 # boards with a flex layout or a grid, one inside of another, when some of their layers change
 node run.mjs cells                  # the cells of a grid when its columns, its rows, its cells and its layers change
+node run.mjs lines                  # the lines of a path, as bytes and as the list that files had before
 node run.mjs boolean                # the outline of booleans, and the sine and the cosine that turn them
 ```
 

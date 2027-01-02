@@ -5,7 +5,7 @@
 //! The file of Penpot after each step, from the commits of its page.
 
 use anyhow::{Context, Result};
-use penpot_sync_engine::cljs::Uuid;
+use penpot_sync_engine::cljs::{Uuid, use_these_ids};
 use penpot_sync_engine::model::{Action, Change, File};
 use penpot_sync_engine::transit::{read, write};
 use penpot_sync_engine::value::{Pool, Value};
@@ -78,6 +78,12 @@ impl Watch for Theirs {
             }
             let theirs = &next.page(id).context("a page is not in the file of Penpot")?.objects;
             timers::find(open, theirs)?;
+        }
+        if step == Step::TokensLaidOut {
+            // The head of a component that is swapped has the id of before.
+            let objects = open.now();
+            let new = self.record.kept().flat_map(|commit| added(&commit.changes));
+            use_these_ids(new.filter(|id| !objects.contains(*id)));
         }
         if self.follow {
             open.replace(self.file.clone(), |_| false)?;

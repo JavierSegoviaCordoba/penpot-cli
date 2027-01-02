@@ -6,6 +6,7 @@
 
 use anyhow::Result;
 use penpot_sync_engine::cljs::Uuid;
+use penpot_sync_engine::model::Change;
 use penpot_update::Open;
 
 use crate::commit::Commit;
@@ -37,6 +38,11 @@ pub trait Watch {
     /// The layers of the page are already as the commit leaves them.
     fn committed(&mut self, _commit: &Commit, _open: &Open) -> Result<()> {
         Ok(())
+    }
+
+    /// Something that the page did now only because of its timers, and that has to be here too so that what comes after it can be compared.
+    fn by_chance(&mut self) -> Result<Option<Vec<Change>>> {
+        Ok(None)
     }
 
     /// A component is marked as changed now, and its copies come after it.

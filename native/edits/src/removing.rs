@@ -8,16 +8,12 @@ use anyhow::{Context, Result, bail};
 use penpot_sync_engine::apply::resize_parents;
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::component::in_copy;
-use penpot_sync_engine::model::tree::{children_ids, parent_ids, with_children_ids};
-use penpot_sync_engine::model::{Action, Change, ContainerId, Objects};
-use penpot_sync_engine::value::{Shape, Value};
-use rustc_hash::FxHashSet;
+use penpot_sync_engine::model::Objects;
+use penpot_sync_engine::model::tree::parent_ids;
 
 use crate::commit::By;
-use crate::dangling::dangling_copies;
 use crate::marked::{Way, mark};
 use crate::session::Session;
-use crate::sizing::collapsed;
 use crate::watch::Watch;
 
 impl<W: Watch> Session<'_, W> {
@@ -65,63 +61,22 @@ impl<W: Watch> Session<'_, W> {
 
     /// `delete-shapes`
     fn remove_layer(&mut self, id: Uuid) -> Result<()> {
-        let page = self.open.page;
-        let objects = self.open.now();
-        let parents = parent_ids(objects, id);
-        let mut changes = Vec::new();
-        self.take_out(page, &[id], false, &mut changes)?;
-        let gone: FxHashSet<Uuid> = with_children_ids(objects, id).into_iter().collect();
-        let pages: Vec<(Uuid, &Objects)> = self.open.pages.iter().map(|page| (page.id, &page.objects)).collect();
-        for (at, roots) in dangling_copies(&pages, page, id, &gone) {
-            self.take_out(at, &roots, true, &mut changes)?;
-        }
+        let parents = parent_ids(self.open.now(), id);
+        let gone = self.deletion(id)?;
+        self.leave_data(&gone)?;
         let group = self.history.new_group();
-        self.commit_changes(By::Edit, group, &changes)?;
+        self.commit_changes(By::Edit, group, &gone.changes)?;
+        // A group that was left empty went too.
+        let parents: Vec<Uuid> = parents.into_iter().filter(|id| self.open.now().contains(*id)).collect();
         self.fix_sizes(&parents)?;
         self.lay_out_later(None, parents);
-        Ok(())
-    }
-
-    /// `generate-delete-shapes`, for what only takes layers away.
-    fn take_out(&self, page: usize, ids: &[Uuid], untouched: bool, changes: &mut Vec<Change>) -> Result<()> {
-        let objects = &self.open.pages[page].objects;
-        let container = ContainerId::Page(self.open.pages[page].id);
-        let chosen: FxHashSet<Uuid> = ids.iter().copied().collect();
-        let is_inside = |id: &Uuid| parent_ids(objects, *id).iter().any(|parent| chosen.contains(parent));
-        let roots: Vec<Uuid> = ids.iter().copied().filter(|id| ids.len() == 1 || !is_inside(id)).collect();
-        let mut inside: Vec<Uuid> = roots.iter().flat_map(|id| children_ids(objects, *id)).collect();
-        inside.reverse();
-        check(objects, &roots, &inside)?;
-        self.check_page(page, &roots)?;
-        let inside = inside.into_iter().map(|id| (id, true));
-        for (id, ignore_touched) in inside.chain(roots.into_iter().map(|id| (id, untouched))) {
-            let action = Action::Delete { id, ignore_touched };
-            changes.push(Change { container, action });
-        }
-        Ok(())
-    }
-
-    /// What the page itself says of the layers that go.
-    fn check_page(&self, page: usize, roots: &[Uuid]) -> Result<()> {
-        let page = self.in_page(self.open.pages[page].id);
-        for (list, key) in [("flows", "starting-frame"), ("guides", "frame-id")] {
-            let list = page.get(Keyword::new(list));
-            let mut boards = list
-                .as_map()
-                .into_iter()
-                .flat_map(|map| map.iter())
-                .map(|(_, one)| one.get(Keyword::new(key)));
-            if boards.any(|board| board.as_uuid().is_some_and(|board| roots.contains(&board))) {
-                bail!("taking away a board where a flow starts, or that has a guide, is not done yet");
-            }
-        }
         Ok(())
     }
 
     /// `fix-hug-parents-sizing`
     pub(crate) fn fix_sizes(&mut self, parents: &[Uuid]) -> Result<()> {
         self.update(parents, &[], |parent, objects| {
-            let sides = collapsed(objects, parent);
+            let sides = penpot_update::hugging::collapsed(objects, parent);
             sides.into_iter().for_each(|side| parent.set(side, Keyword::new("fix")));
             Ok(())
         })
@@ -145,35 +100,4 @@ fn is_inside_copy(objects: &Objects, id: Uuid) -> bool {
         .iter()
         .filter_map(|id| objects.get(*id))
         .any(|parent| in_copy(parent))
-}
-
-fn is_kind(shape: &Shape, kind: &str) -> bool {
-    shape.kind().is_some_and(|known| known.name() == kind)
-}
-
-/// Refuses what takes more with it than the layers.
-fn check(objects: &Objects, roots: &[Uuid], inside: &[Uuid]) -> Result<()> {
-    for id in roots {
-        for parent in parent_ids(objects, *id).iter().filter_map(|id| objects.get(*id)) {
-            if is_kind(parent, "group") || is_kind(parent, "bool") {
-                bail!("taking a layer out of a group is not done yet");
-            }
-            if parent.get(Keyword::new("is-variant-container")).truthy() && parent.children().iter().all(|child| roots.contains(child)) {
-                bail!("taking away all the variants is not done yet");
-            }
-        }
-    }
-    let mut gone = roots.iter().chain(inside).filter_map(|id| objects.get(*id));
-    if gone.any(|layer| layer.get(kw::MAIN_INSTANCE).truthy()) {
-        bail!("taking away the main of a component is not done yet");
-    }
-    let goes = |interaction: &Value| {
-        let destination = interaction.get(Keyword::new("destination")).as_uuid();
-        destination.is_some_and(|id| roots.contains(&id))
-    };
-    let mut layers = objects.ids().filter_map(|id| objects.get(id));
-    if layers.any(|layer| layer.get(kw::INTERACTIONS).items().is_some_and(|all| all.iter().any(goes))) {
-        bail!("taking away a board where an interaction goes is not done yet");
-    }
-    Ok(())
 }

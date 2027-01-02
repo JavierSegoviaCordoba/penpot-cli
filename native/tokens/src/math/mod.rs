@@ -6,6 +6,7 @@
 
 pub mod calc;
 pub mod eval;
+mod maths;
 mod split;
 
 use penpot_sync_engine::refused::Result;

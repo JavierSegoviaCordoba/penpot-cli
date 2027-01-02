@@ -5,6 +5,7 @@
 //! `=` of two contents of a text as ClojureScript works it out. It is not the one of `Value` in one thing: a vector is equal to fills
 //! with the same things, but those fills are not equal to the vector, so it matters which one is at the left.
 
+use crate::geom::{path_as_written, write_plain_path};
 use crate::refused::{Refused, Result};
 use crate::value::{Map, Value};
 
@@ -14,7 +15,8 @@ pub fn equal(a: &Value, b: &Value) -> Result<bool> {
         (Value::Vector(a) | Value::List(a), Value::Vector(b) | Value::List(b)) => items(a, b),
         // `equiv-sequential` takes anything that is sequential at the right; `-equiv` of `Fills`, only other fills.
         (Value::Vector(a) | Value::List(a), Value::Fills(b)) => items(a, b.to_plain().items().unwrap_or_default()),
-        (Value::Vector(_) | Value::List(_), Value::Path(_)) => Err(Refused::new("a list is compared with the lines of a path")),
+        // The same with the lines of a path.
+        (Value::Vector(a) | Value::List(a), Value::Path(_)) => items(a, &write_plain_path(&path_as_written(b)?)),
         (Value::Map(a), Value::Map(b)) => maps(a, b),
         (Value::Tagged(tagged), _) | (_, Value::Tagged(tagged)) => Err(Refused::new(format!("a value of the type {} is compared", tagged.0))),
         _ => Ok(a == b),

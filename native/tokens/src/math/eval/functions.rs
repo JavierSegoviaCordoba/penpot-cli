@@ -2,15 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! The functions that an expression may call. `libm` has the same ones that browsers use; what is left of a difference goes away with the four decimals.
+//! The functions of numbers that an expression may call.
 
 use penpot_sync_engine::cljs::js::round;
 use penpot_sync_engine::geom::sine_cosine;
 
-use super::Stop;
 use crate::js::number;
+use crate::math::maths;
 
-/// `Math.pow`: without a number where C gives 1.
+/// `Math.pow`: without a number where C gives 1. V8 asks the system for it too, so its last bit is not the same in every computer.
 pub fn power(a: f64, b: f64) -> f64 {
     if b.is_nan() || a.abs() == 1.0 && b.is_infinite() {
         f64::NAN
@@ -19,64 +19,39 @@ pub fn power(a: f64, b: f64) -> f64 {
     }
 }
 
-fn factorial(n: f64) -> Result<f64, Stop> {
-    gamma(n + 1.0)
-}
-
-fn gamma(n: f64) -> Result<f64, Stop> {
-    if !n.is_finite() || n.fract() != 0.0 {
-        return Err(Stop::Unported("the factorial of a number that is not whole"));
-    }
-    if n <= 0.0 || n > 171.0 {
-        return Ok(f64::INFINITY);
-    }
-    let (mut result, mut value) = (n - 1.0, n - 2.0);
-    while value > 1.0 {
-        result *= value;
-        value -= 1.0;
-    }
-    Ok(if result == 0.0 { 1.0 } else { result })
-}
-
-pub fn unary(name: &str, n: f64) -> Result<f64, Stop> {
-    Ok(match name {
+/// The functions of a number.
+pub fn unary(name: &str, n: f64) -> f64 {
+    match name {
         "-" => -n,
-        "+" => n,
-        "!" => factorial(n)?,
         "sin" => sine_cosine(n).0,
         "cos" => sine_cosine(n).1,
         "tan" => libm::tan(n),
         "asin" => libm::asin(n),
         "acos" => libm::acos(n),
         "atan" => libm::atan(n),
-        "sinh" => libm::sinh(n),
-        "cosh" => libm::cosh(n),
-        "tanh" => libm::tanh(n),
-        "asinh" => libm::asinh(n),
-        "acosh" => libm::acosh(n),
-        "atanh" => libm::atanh(n),
+        "sinh" => maths::sinh(n),
+        "cosh" => maths::cosh(n),
+        "tanh" => maths::tanh(n),
+        "asinh" => maths::asinh(n),
+        "acosh" => maths::acosh(n),
+        "atanh" => maths::atanh(n),
         "sqrt" => n.sqrt(),
-        "cbrt" => libm::cbrt(n),
-        "log" | "ln" => libm::log(n),
+        "cbrt" => maths::cbrt(n),
+        "log" | "ln" => maths::log(n),
         "log2" => libm::log2(n),
-        "lg" | "log10" => libm::log10(n),
+        "lg" | "log10" => maths::log10(n),
         "expm1" => libm::expm1(n),
-        "log1p" => libm::log1p(n),
-        "exp" => libm::exp(n),
+        "log1p" => maths::log1p(n),
+        "exp" => maths::exp(n),
         "abs" => n.abs(),
         "ceil" => n.ceil(),
         "floor" => n.floor(),
         "round" => round(n),
         "trunc" => n.trunc(),
-        "sign" => {
-            if n == 0.0 || n.is_nan() {
-                n
-            } else {
-                n.signum()
-            }
-        }
-        _ => return Err(Stop::Unported("a function")),
-    })
+        "sign" if n != 0.0 && !n.is_nan() => n.signum(),
+        // `+`, and the sign of nothing
+        _ => n,
+    }
 }
 
 /// `value.toString().split('e')`, and another exponent.
@@ -86,7 +61,7 @@ fn shifted(value: f64, by: f64) -> f64 {
     number::number(&format!("{digits}e{}", number::to_text(exponent + by)))
 }
 
-fn round_to(value: f64, digits: f64) -> f64 {
+pub fn round_to(value: f64, digits: f64) -> f64 {
     if digits == 0.0 {
         return round(value);
     }
@@ -96,26 +71,36 @@ fn round_to(value: f64, digits: f64) -> f64 {
     shifted(round(shifted(value, digits)), -digits)
 }
 
-pub fn call(name: &str, given: &[f64]) -> Result<f64, Stop> {
-    let several = |start: f64, f: fn(f64, f64) -> f64| {
-        if given.iter().any(|n| n.is_nan()) {
+/// The least, or with `most` the most: without a number when one of them is not, and -0 is less than 0.
+pub fn limit(given: impl Iterator<Item = f64>, most: bool) -> f64 {
+    let start = if most { f64::NEG_INFINITY } else { f64::INFINITY };
+    given.fold(start, |a, b| {
+        if a.is_nan() || b.is_nan() {
             f64::NAN
+        } else if (b.total_cmp(&a).is_gt()) == most {
+            b
         } else {
-            given.iter().copied().fold(start, f)
+            a
         }
-    };
-    Ok(match (name, given) {
-        ("min", _) => several(f64::INFINITY, f64::min),
-        ("max", _) => several(f64::NEG_INFINITY, f64::max),
-        ("pow", [a, b, ..]) => power(*a, *b),
-        ("atan2", [a, b, ..]) => libm::atan2(*a, *b),
-        ("hypot" | "pyt", _) => several(0.0, libm::hypot),
-        ("fac", [n, ..]) => factorial(*n)?,
-        ("gamma", [n, ..]) => gamma(*n)?,
-        ("roundTo", [value]) => round(*value),
-        ("roundTo", [value, digits, ..]) => round_to(*value, *digits),
-        ("random", _) => return Err(Stop::Unported("a random number")),
-        (_, [n, ..]) => return unary(name, *n),
-        _ => return Err(Stop::Unported("a function without what it needs")),
     })
+}
+
+/// `Math.hypot` of V8, with what each sum loses.
+pub fn hypot(given: &[f64]) -> f64 {
+    if given.iter().any(|n| n.is_infinite()) {
+        return f64::INFINITY;
+    }
+    let most = limit(given.iter().map(|n| n.abs()).chain([0.0]), true);
+    if most.is_nan() || most == 0.0 {
+        return most;
+    }
+    let (mut sum, mut lost) = (0.0, 0.0);
+    for n in given {
+        let n = n.abs() / most;
+        let more = n * n - lost;
+        let next = sum + more;
+        lost = (next - sum) - more;
+        sum = next;
+    }
+    f64::sqrt(sum) * most
 }

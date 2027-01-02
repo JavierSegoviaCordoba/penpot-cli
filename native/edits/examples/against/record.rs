@@ -29,6 +29,8 @@ pub struct Commit {
     pub stacked: bool,
     /// Whether the components do not follow it.
     pub alone: bool,
+    /// Whether the page says that its layers only move, also when they do not.
+    pub moves: bool,
     pub group: Option<Uuid>,
     redo: Vec<Value>,
 }
@@ -60,6 +62,7 @@ impl Commit {
         let mut changes = Vec::new();
         for change in &self.redo {
             match change.get(kw::TYPE).as_keyword().map(Keyword::name) {
+                Some("del-component") => file.delete_component(change.get(kw::ID).as_uuid().context("no component")?)?,
                 Some("set-token") => set_token(file, change)?,
                 Some("add-component" | "mod-component") => file.change_component(change)?,
                 Some("set-flow" | "set-guide" | "mod-page") => {}
@@ -121,6 +124,7 @@ impl Record {
             step: line.step,
             stacked: commit.get(Keyword::new("stack-undo?")).truthy(),
             alone: commit.get(Keyword::new("skip-component-sync?")).truthy(),
+            moves: commit.get(Keyword::new("translation?")).truthy(),
             group: commit.get(Keyword::new("undo-group")).as_uuid(),
             redo: commit.get(Keyword::new("redo")).items().unwrap_or_default().to_vec(),
         });
@@ -147,7 +151,8 @@ impl Record {
     pub fn new_ids(&self) -> Vec<Uuid> {
         let of = |commit: &Commit, kind: &str| {
             let is = |change: &&Value| change.get(kw::TYPE).as_keyword().map(Keyword::name) == Some(kind);
-            let new = commit.redo.iter().filter(is);
+            let goes = |change: &&Value| kind == "set-flow" && change.get(Keyword::new("params")).is_nil();
+            let new = commit.redo.iter().filter(is).filter(|change| !goes(change));
             new.filter_map(|change| change.get(kw::ID).as_uuid()).collect::<Vec<_>>()
         };
         let commits = self.0.iter();

@@ -23,10 +23,10 @@ pub fn needed(objects: &Objects, layer: &Shape) -> Option<Value> {
     Some(layer.get(kw::CONTENT)).filter(|content| in_bool && !content.is_nil())
 }
 
-/// The lines of the layer that the renderer is using.
+/// The lines of the layer that the renderer is using. Penpot fails too when they are a list: only its bytes know how to be written.
 pub fn give(renderer: &mut Renderer, lines: &Value) -> Result<()> {
     let Value::Path(bytes) = lines else {
-        anyhow::bail!("the lines of a vector are not in the form of Penpot 2.20");
+        anyhow::bail!("the lines of a vector are a list, and Penpot cannot draw them");
     };
     renderer.call("start_shape_path_buffer", &[])?;
     for part in bytes.chunks(MOST_BYTES) {

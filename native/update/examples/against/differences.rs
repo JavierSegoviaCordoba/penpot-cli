@@ -122,6 +122,13 @@ impl Differences {
     pub fn is_none(&self) -> bool {
         self.attributes.is_empty()
     }
+
+    /// Whether only numbers are different, and by less than two runs of the page in the same file: up to 0.0176 were measured.
+    #[allow(dead_code)]
+    pub fn is_noise(&self) -> bool {
+        let layers = |name: &&str| matches!(*name, "missing" | "not there");
+        !self.attributes.keys().any(layers) && self.attributes.values().all(|(_, most, _)| *most < 0.02)
+    }
 }
 
 pub fn compare(ours: &Objects, theirs: &Objects, all: &mut Differences) {

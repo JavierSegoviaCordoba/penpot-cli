@@ -16,6 +16,7 @@ pub mod grid;
 pub mod model;
 pub mod path;
 pub mod refused;
+pub mod swap;
 pub mod sync;
 pub mod text;
 pub mod transit;

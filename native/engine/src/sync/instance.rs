@@ -15,7 +15,7 @@ use crate::refused::{Refused, Result};
 use crate::value::{Point, Shape, Value};
 
 /// `swap-keep-attrs`: what is of the place of the main and not of the component.
-const OF_ITS_PLACE: [&str; 12] = [
+pub(crate) const OF_ITS_PLACE: [&str; 12] = [
     "layout-item-margin",
     "layout-item-margin-type",
     "layout-item-h-sizing",

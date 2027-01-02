@@ -102,25 +102,42 @@ fn near_cosine(x: f64, tail: f64) -> f64 {
     (1.0 - part) - ((0.5 * z - part) - (z * r - x * tail))
 }
 
-/// `__ieee754_rem_pio2`: how many quarters of a turn there are, and what is left in two parts.
+/// How many bits are lost when `rest` is what is left of `whole`.
+fn lost(whole: f64, rest: f64) -> u32 {
+    (high(whole) >> 20).saturating_sub(high(rest) >> 20)
+}
+
+/// `__ieee754_rem_pio2`: how many quarters of a turn there are, and what is left in two parts. It is for angles of less than half a million quarters.
 fn without_quarters(x: f64) -> (i64, f64, f64) {
     const FIRST: f64 = 1.570_796_326_734_125_6;
     const FIRST_TAIL: f64 = 6.077_100_506_506_192e-11;
     const SECOND: f64 = 6.077_100_506_303_966e-11;
     const SECOND_TAIL: f64 = 2.022_266_248_795_950_6e-21;
+    const THIRD: f64 = 2.022_266_248_711_166_5e-21;
+    const THIRD_TAIL: f64 = 8.478_427_660_368_9e-32;
     let size = x.abs();
-    let quarters = if high(x) < 0x4002_d97c {
+    let is_one = high(x) < 0x4002_d97c;
+    let quarters = if is_one {
         1.0
     } else {
         (size * std::f64::consts::FRAC_2_PI + 0.5).floor()
     };
     let mut rest = size - quarters * FIRST;
     let mut tail = quarters * FIRST_TAIL;
-    if high(quarters * std::f64::consts::FRAC_PI_2) == high(x) {
-        let before = rest;
-        let taken = quarters * SECOND;
-        rest = before - taken;
-        tail = quarters * SECOND_TAIL - ((before - rest) - taken);
+    let next = |rest: &mut f64, tail: &mut f64, part: f64, part_tail: f64| {
+        let before = *rest;
+        let taken = quarters * part;
+        *rest = before - taken;
+        *tail = quarters * part_tail - ((before - *rest) - taken);
+    };
+    let is_near = high(quarters * std::f64::consts::FRAC_PI_2) == high(x);
+    if is_one && is_near {
+        next(&mut rest, &mut tail, SECOND, SECOND_TAIL);
+    } else if (is_near || quarters >= 32.0) && lost(x, rest - tail) > 16 {
+        next(&mut rest, &mut tail, SECOND, SECOND_TAIL);
+        if lost(x, rest - tail) > 49 {
+            next(&mut rest, &mut tail, THIRD, THIRD_TAIL);
+        }
     }
     let first = rest - tail;
     let second = (rest - first) - tail;
@@ -140,6 +157,7 @@ mod tests {
         // Node 24.
         assert_eq!(sine_cosine(3.0543261909900767), (0.0871557427476582, -0.9961946980917455));
         assert_eq!(sine_cosine(0.0), (0.0, 1.0));
+        assert_eq!(sine_cosine(355.0), (-3.014_435_335_948_845e-5, -0.999_999_999_545_659));
         assert_eq!(direction(99.0, -1.4375823064424378e-17), 90.0);
         assert_eq!(radians(180.0), std::f64::consts::PI);
     }

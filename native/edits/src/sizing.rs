@@ -52,15 +52,6 @@ fn children<'a>(objects: &'a Objects, parent: &Shape) -> Vec<&'a Shape> {
         .collect()
 }
 
-/// `change-h-sizing?` and `change-v-sizing?`, for a board that loses or hides a child.
-pub fn collapsed(objects: &Objects, parent: &Shape) -> Vec<Keyword> {
-    let children = children(objects, parent);
-    if children.iter().all(|child| is_absolute(child)) || !has_any_layout(parent) {
-        return Vec::new();
-    }
-    sides_of_parent(parent, &children)
-}
-
 /// `change-h-sizing?` and `change-v-sizing?` of a board that has no other layers than these, which can be none.
 pub fn collapsed_by(objects: &Objects, parent: &Shape) -> Vec<Keyword> {
     if !has_any_layout(parent) {
@@ -106,18 +97,6 @@ mod tests {
         parent.set(kw::LAYOUT_ITEM_H_SIZING, keyword(width));
         parent.set(kw::SHAPES, Value::vector(vec![ids[1].into(), ids[2].into()]));
         (objects, parent)
-    }
-
-    #[test]
-    fn a_board_stops_following_children_that_fill_it() {
-        let collapsed = |direction, width| {
-            let (objects, parent) = board(direction, width);
-            collapsed(&objects, &parent)
-        };
-        assert_eq!(collapsed("row", "auto"), [kw::LAYOUT_ITEM_H_SIZING]);
-        assert!(collapsed("row", "fix").is_empty());
-        // In a column only when all of them fill it.
-        assert!(collapsed("column", "auto").is_empty());
     }
 
     #[test]
