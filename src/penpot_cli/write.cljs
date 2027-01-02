@@ -116,8 +116,13 @@
 
 (defn- few [bad] (apply str (interpose ", " (map (fn [[_ n k]] (str n " " (pr-str k))) (take 5 bad)))))
 
+(defn to-put-back
+  "What an undo sends: everything that is not exactly as it was, also what is only a last decimal away. Marks of date alone do not count."
+  [now' changes]
+  (remove (fn [{:keys [type id] :as c}] (and (= :mod-component type) (= (dissoc (get-in now' [:components id]) :modified-at) (dissoc c :type :modified-at)))) changes))
+
 (defn open-changes
-  "What is left to put back: marks of date alone do not count."
+  "What of it is still not there once it was sent, but for the last decimals: whether it went back."
   [now' changes]
   (remove (fn [{:keys [type id operations] :as c}]
             (case type
@@ -146,7 +151,7 @@
   (p/let [_ (test-hook! :die-while-return n)
           f (read-whole id)
           {:keys [changes conflicts]} (history/back (:data f) delta)
-          todo (vec (open-changes (:data f) changes))
+          todo (vec (to-put-back (:data f) changes))
           sent  (if lists (count (take-while #(history/there? (:data f) delta %) lists)) 1) ; one message is there whole, or there is nothing to put back
           alone (= (:revn f) (+ revn sent))
           ours (and lists version alone (seq todo) (empty? conflicts))
@@ -154,7 +159,7 @@
           seen (:revn f)
           f    (if ours (read-whole id) f)
           {:keys [changes conflicts]} (if ours (history/back (:data f) delta) {:changes changes :conflicts conflicts})
-          todo (if ours (vec (open-changes (:data f) changes)) todo)]
+          todo (if ours (vec (to-put-back (:data f) changes)) todo)]
     (swap! files/in-memory dissoc id)
     (cond
       (and (empty? todo) (empty? conflicts)) {:name name :ok true :was (= revn (:revn f))}

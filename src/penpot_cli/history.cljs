@@ -192,8 +192,8 @@
             (let [x (get a k) y (get b k) z (get c k)]
               (cond (= z x) [t bad]
                     (= z y) [(if (nil? x) (dissoc t k) (assoc t k x)) bad] ; nobody touched it: the very same value comes back
-                    (and (some? x) (some? z) (not= x y) (same? z x)) [t bad]
-                    (or (as-saved? z y) (= k :position-data)) [(if (nil? x) (dissoc t k) (assoc t k x)) bad]
+                    (or (as-saved? z y) (= k :position-data)) [(if (nil? x) (dissoc t k) (assoc t k x)) bad] ; also when `x` is as near: what is put back is exact
+                    (and (some? x) (some? z) (same? z x)) [t bad]
                     (= k :plugin-data) (let [[l odd] (back-data x y z nil)] [(assoc t k l) (cond-> bad (seq odd) (conj k))])
                     (= k :shapes) (if-let [l (back-list x y z)] [(assoc t k l) bad] [t (conj bad k)])
                     :else [t (conj bad k)])))
