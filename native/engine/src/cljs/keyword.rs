@@ -117,7 +117,7 @@ known! {
     FRAME "frame" GROUP "group" BOOL "bool" SVG_RAW "svg-raw" PATH "path" TEXT "text" FLEX "flex" GRID "grid" AUTO "auto" FIX "fix" FILL "fill"
     AUTO_WIDTH "auto-width" AUTO_HEIGHT "auto-height" LEFT "left" RIGHT "right" TOP "top" BOTTOM "bottom" LEFTRIGHT "leftright"
     TOPBOTTOM "topbottom" CENTER "center" SCALE "scale" SVG_VIEWBOX "svg-viewbox" ROW "row" COLUMN "column" ROW_SPAN "row-span"
-    COLUMN_SPAN "column-span" POSITION "position" MANUAL "manual"
+    COLUMN_SPAN "column-span" POSITION "position" MANUAL "manual" AREA "area" AREA_NAME "area-name"
 
     DATA "data" PAGES "pages" PAGES_INDEX "pages-index" COMPONENTS "components" COLORS "colors" TYPOGRAPHIES "typographies"
     OBJECTS "objects" DELETED "deleted" MAIN_INSTANCE_ID "main-instance-id" MAIN_INSTANCE_PAGE "main-instance-page"

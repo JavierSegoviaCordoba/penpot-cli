@@ -7,6 +7,7 @@
 
 mod assets;
 mod boolean;
+mod cells;
 mod counts;
 mod geometry;
 mod layout;
@@ -30,6 +31,7 @@ fn ask(function: &str, args: &[Value]) -> Result<Value> {
         .or_else(|| assets::ask(function, args))
         .or_else(|| geometry::ask(function, args))
         .or_else(|| boolean::ask(function, args))
+        .or_else(|| cells::ask(function, args))
         .or_else(|| layout::ask(function, args));
     answer.unwrap_or_else(|| panic!("nobody answers to {function}"))
 }

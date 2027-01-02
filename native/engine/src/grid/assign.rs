@@ -6,25 +6,18 @@
 
 use rustc_hash::FxHashSet;
 
-use super::cells::{Area, Cells, shapes};
-use super::tracks::{Track, add, tracks};
+use super::cells::{Area, Cells, by_rows, shapes};
+use super::tracks::{Track, add, default_track, tracks};
 use crate::cljs::{Uuid, kw};
 use crate::component::is_absolute;
 use crate::model::Objects;
-use crate::refused::{Refused, Result};
+use crate::refused::Result;
 use crate::value::{Map, Shape, Value};
 
 pub fn assign(grid: &mut Shape, objects: &Objects) -> Result<()> {
     let absolute = |id: &Uuid| objects.get(*id).is_some_and(|shape| is_absolute(shape));
-    let by_rows = grid.get(kw::LAYOUT_GRID_DIR).as_keyword() == Some(kw::ROW);
-    let mut cells = Cells::of(grid)?;
-
-    // `check-deassigned-cells`.
-    let inside: FxHashSet<Uuid> = grid.children().iter().copied().filter(|id| !absolute(id)).collect();
-    cells.keep_shapes(|shape| shape.as_uuid().is_some_and(|id| inside.contains(&id)));
-    let order = cells.sorted(by_rows)?;
-    reassign_positions(&mut cells, &order)?;
-    position_auto(&mut cells, &order)?;
+    let by_rows = by_rows(grid);
+    let mut cells = positions(grid, objects)?;
 
     let with_cell: FxHashSet<Uuid> = cells.iter().flat_map(|(_, cell)| shapes(cell)).filter_map(Value::as_uuid).collect();
     let without: Vec<Uuid> = grid
@@ -35,9 +28,6 @@ pub fn assign(grid: &mut Shape, objects: &Objects) -> Result<()> {
         .collect();
     if !without.is_empty() {
         add_tracks(grid, &mut cells, without.len(), by_rows)?;
-        if cells.overlap()? {
-            return Err(Refused::new("two cells of a grid are in the same place"));
-        }
         let free: Vec<Value> = cells.sorted(by_rows)?.into_iter().filter(|id| is_free(&cells, id)).collect();
         for (id, shape) in free.iter().zip(without) {
             cells.change(id, |cell| {
@@ -50,6 +40,25 @@ pub fn assign(grid: &mut Shape, objects: &Objects) -> Result<()> {
     Ok(())
 }
 
+/// `assign-cell-positions`: only for the layers that have a cell, and no cell is new.
+pub fn assign_positions(grid: &mut Shape, objects: &Objects) -> Result<()> {
+    let cells = positions(grid, objects)?;
+    grid.set(kw::LAYOUT_GRID_CELLS, cells.into_value());
+    Ok(())
+}
+
+fn positions(grid: &Shape, objects: &Objects) -> Result<Cells> {
+    let mut cells = Cells::of(grid)?;
+    // `check-deassigned-cells`.
+    let absolute = |id: &Uuid| objects.get(*id).is_some_and(|shape| is_absolute(shape));
+    let inside: FxHashSet<Uuid> = grid.children().iter().copied().filter(|id| !absolute(id)).collect();
+    cells.keep_shapes(|shape| shape.as_uuid().is_some_and(|id| inside.contains(&id)));
+    let order = cells.sorted(by_rows(grid))?;
+    reassign_positions(&mut cells, &order)?;
+    position_auto(&mut cells, &order)?;
+    Ok(cells)
+}
+
 fn is_free(cells: &Cells, id: &Value) -> bool {
     cells.get(id).is_some_and(|cell| shapes(cell).is_empty())
 }
@@ -58,7 +67,7 @@ fn is_free(cells: &Cells, id: &Value) -> bool {
 fn add_tracks(grid: &mut Shape, cells: &mut Cells, needed: usize, by_rows: bool) -> Result<()> {
     for track in [Track::Column, Track::Row] {
         if tracks(grid, track)?.is_empty() {
-            add(grid, cells, track)?;
+            add(grid, cells, track, None, default_track())?;
         }
     }
     let free = cells.iter().filter(|(_, cell)| shapes(cell).is_empty()).count();
@@ -68,7 +77,7 @@ fn add_tracks(grid: &mut Shape, cells: &mut Cells, needed: usize, by_rows: bool)
         (Track::Row, Track::Column)
     };
     let more = needed.saturating_sub(free).div_ceil(tracks(grid, across)?.len());
-    (0..more).try_for_each(|_| add(grid, cells, track))
+    (0..more).try_for_each(|_| add(grid, cells, track, None, default_track()))
 }
 
 fn position(cell: &Map) -> Option<crate::cljs::Keyword> {

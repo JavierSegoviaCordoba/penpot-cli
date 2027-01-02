@@ -13,5 +13,5 @@ mod time_ids;
 mod uuid;
 
 pub use keyword::{Keyword, kw};
-pub use new_ids::{next_id, random_id, use_numbered_ids, use_these_ids};
+pub use new_ids::{forget_these_ids, next_id, random_id, use_numbered_ids, use_these_ids};
 pub use uuid::Uuid;

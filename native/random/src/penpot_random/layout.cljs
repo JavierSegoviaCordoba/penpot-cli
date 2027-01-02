@@ -37,7 +37,7 @@
   (spaces (assoc s :layout :flex :layout-flex-dir (one-of [:row :column :row :column :row-reverse :column-reverse]) :layout-wrap-type (one-of [:nowrap :wrap])
                  :layout-justify-content (one-of contents) :layout-align-content (one-of contents) :layout-align-items (one-of [:start :center :end :stretch nil]))))
 
-(defn- track []
+(defn track []
   (case (below 5) 0 {:type :fixed :value (* 3 (length))} 1 {:type :percent :value (below 110)} 2 {:type :auto} 3 {:type :auto :value nil}
         {:type :flex :value (one-of [1 1 1 2 0.5 3 0])}))
 (defn- cells "Without any that is over another one, and seldom out of the grid." [columns rows shapes]
@@ -51,7 +51,7 @@
                  (assoc out (cell-id n)
                         {:id (cell-id n) :row (inc r) :column (inc c) :row-span (if out? 4 h) :column-span w :position :auto :shapes (vec (take some shapes))
                          :align-self (one-of [:auto :auto nil :start :center :end :stretch]) :justify-self (one-of [:auto :auto nil :start :center :end :stretch])}))))))
-(defn- grid [s]
+(defn grid [s]
   (let [side #(if (chance 2) 0 (inc (below (if (> (count (:shapes s)) 5) 5 3)))) columns (side) rows (side)]
     (spaces (assoc s :layout :grid :layout-grid-dir (one-of [:row :column]) :layout-grid-columns (vec (repeatedly columns track)) :layout-grid-rows (vec (repeatedly rows track))
                    :layout-grid-cells (cells columns rows (:shapes s))

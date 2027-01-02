@@ -11,6 +11,7 @@ node run.mjs assets                 # 1,000 rounds with each of the seeds 1 to 4
 node run.mjs assets 2500 5 6 7 8    # other rounds and seeds; a seed always gives the same things
 node run.mjs geometry               # moving and resizing layers, and the constraints of what is inside
 node run.mjs layout                 # boards with a flex layout or a grid, one inside of another, when some of their layers change
+node run.mjs cells                  # the cells of a grid when its columns, its rows, its cells and its layers change
 node run.mjs boolean                # the outline of booleans, and the sine and the cosine that turn them
 ```
 

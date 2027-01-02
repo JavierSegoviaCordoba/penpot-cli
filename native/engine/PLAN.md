@@ -3,7 +3,7 @@
 It gives the changes that Penpot 2.20.0 works out when a file takes the update of a library: what `generate-sync-file-changes` of
 `app.common.logic.libraries` returns. Progress is counted here.
 
-**254 functions, 6,095 lines of Clojure. State: 238 proven, 14 ported, 2 refused, 0 to do.**
+**270 functions, 6,523 lines of Clojure. State: 256 proven, 12 ported, 2 refused, 0 to do.**
 
 The flex layout and the one of the grids (`src/flex`) give the same as Penpot with the random boards of `native/random`, one inside of another,
 with layers without a place and boards without layers.
@@ -324,8 +324,24 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 | `reassign-positions` | 1150 | 34 | proven |
 | `position-auto-shapes` | 1184 | 26 | proven |
 | `assign-cells` | 1226 | 58 | proven |
-| `add-grid-column` | 820 | 6 | ported |
-| `add-grid-row` | 826 | 6 | ported |
+| `add-grid-column` | 820 | 6 | proven |
+| `add-grid-row` | 826 | 6 | proven |
+| `assign-cell-positions` | 1210 | 7 | proven |
+| `add-grid-track` | 764 | 56 | proven |
+| `remove-grid-column` | 964 | 19 | proven |
+| `remove-grid-row` | 983 | 18 | proven |
+| `remove-cell-areas` | 687 | 44 | proven |
+| `remove-cell-areas-after` | 731 | 31 | proven |
+| `reorder-grid-tracks` | 1001 | 16 | proven |
+| `swap-track-content` | 1017 | 20 | proven |
+| `reorder-grid-track` | 1037 | 22 | proven |
+| `free-cell-push` | 1284 | 32 | proven |
+| `free-cell-shapes` | 1335 | 15 | proven |
+| `push-into-cell` | 1350 | 28 | proven |
+| `create-cells` | 1378 | 14 | proven |
+| `resize-cell-area` | 1392 | 82 | proven |
+| `get-cell-by-index` | 1523 | 6 | proven |
+| `reorder-grid-children` | 1550 | 18 | proven |
 
 ### `geom/shapes/transforms.cljc`
 

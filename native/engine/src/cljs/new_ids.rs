@@ -27,6 +27,11 @@ pub fn use_these_ids(ids: impl IntoIterator<Item = Uuid>) {
     CHOSEN.lock().unwrap_or_else(PoisonError::into_inner).extend(ids);
 }
 
+/// Only for comparing with many recorded answers: the ids that nobody took are not for the next one.
+pub fn forget_these_ids() {
+    CHOSEN.lock().unwrap_or_else(PoisonError::into_inner).clear();
+}
+
 /// `app.common.uuid/next`.
 pub fn next_id() -> Uuid {
     if let Some(id) = CHOSEN.lock().unwrap_or_else(PoisonError::into_inner).pop_front() {
