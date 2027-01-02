@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { makeIfPossible } from './native-program.mjs';
 import { prepare } from './native-renderer.mjs';
 import { penpot } from './penpot/pins.mjs';
 import { bring, vendor } from './vendor.mjs';
@@ -23,4 +24,6 @@ if (path.resolve(process.argv[1]) === import.meta.filename) {
   for (const name of ['program.js', 'page.js']) mendImports(path.join(root, 'build', 'program', name));
   fs.cpSync(path.join(vendor, 'renderer'), path.join(root, 'build', 'program', 'renderer'), { recursive: true });
   fs.writeFileSync(path.join(root, 'build', 'program', 'penpot.json'), JSON.stringify(penpot) + '\n');
+  const without = makeIfPossible();
+  if (without) console.log(without);
 }

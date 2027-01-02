@@ -13,6 +13,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:native": "node scripts/native-program.mjs",
     "changes": "node scripts/changes.mjs",
     "pins": "node scripts/update.mjs",
     "test": "node scripts/test.mjs",
