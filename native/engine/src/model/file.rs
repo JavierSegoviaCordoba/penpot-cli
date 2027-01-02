@@ -270,11 +270,7 @@ impl File {
             layers.for_each(|shape| self.copies.add(shape, container.id));
             self.with_objects.push((container, true));
             change.set(kw::OBJECTS, Value::Map(kept.into()));
-        } else if let Some((_, deleted)) = self
-            .with_objects
-            .iter_mut()
-            .find(|(place, _)| place.id == ContainerId::Component(id))
-        {
+        } else if let Some((_, deleted)) = self.with_objects.iter_mut().find(|(place, _)| place.id == ContainerId::Component(id)) {
             *deleted = true;
         }
         let marked = Component {
