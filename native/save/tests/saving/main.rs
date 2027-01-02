@@ -11,6 +11,7 @@ mod sample;
 mod cut_saves;
 mod failed_saves;
 mod open_files;
+mod parted_saves;
 mod plain_saves;
 mod somebody_else;
 mod undoing;

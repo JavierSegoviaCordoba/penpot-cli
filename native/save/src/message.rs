@@ -10,6 +10,7 @@ use anyhow::Result;
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::value::Value;
 
+use crate::hooks::Hooks;
 use crate::server;
 use crate::state::State;
 use crate::workspace::Workspace;
@@ -33,6 +34,8 @@ pub struct Desk {
     pub workspace: Workspace,
     /// The bytes where a save is cut.
     pub most: u64,
+    /// Only for the proofs.
+    pub is_never_cut: bool,
 }
 
 fn from_environment(name: &str) -> Option<f64> {
@@ -46,6 +49,7 @@ impl Desk {
             session,
             workspace,
             most: most as u64,
+            is_never_cut: Hooks::from_environment().has("no-cut", 1),
         }
     }
 

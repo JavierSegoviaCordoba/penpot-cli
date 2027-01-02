@@ -13,6 +13,7 @@ pub mod fingerprint;
 pub mod history;
 mod hooks;
 pub mod message;
+mod parts;
 mod presence;
 pub mod program;
 pub mod ready;

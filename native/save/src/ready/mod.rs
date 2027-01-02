@@ -148,7 +148,7 @@ pub fn prepare(wanted: Wanted, desk: &Desk) -> Result<Prepared> {
         return Ok(Prepared::Nothing);
     }
     let changes = sent(&before, &after, &delta, given, now)?;
-    let cut = messages::cut(&before, &after, &changes, files, desk)?;
+    let cut = messages::cut(&before, &after, &changes, desk, desk.is_never_cut)?;
     let at = desk.workspace.fresh("delta");
     server::write(&delta.to_value(), &at)?;
     let touched: FxHashSet<Uuid> = changes.iter().filter_map(|change| change.get(kw::ID).as_uuid()).collect();
