@@ -2,12 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! Another component in the place of a copy of the open page, with the values of its tokens and the size of its texts: `swapComponent` of a plugin, and what
+//! Another component in the place of a copy of the open page, with the values of its tokens: `swapComponent` of a plugin, and what
 //! the page does after it.
 
 use anyhow::{Context, Result};
 use penpot_checks::plain::base_name;
-use penpot_renderer::page::resize_texts;
 use penpot_sync_engine::apply::apply;
 use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::model::Objects;
@@ -21,7 +20,8 @@ use crate::stopped::Stopped;
 use crate::tokens::Asked;
 
 impl Open<'_> {
-    /// `chosen`: a copy of the component that goes in the place of `copy`. The page lays out later what comes back.
+    /// `chosen`: a copy of the component that goes in the place of `copy`. The page waits for the swaps that come together, and then lays out what comes back and
+    /// measures its texts.
     pub fn exchange(&mut self, copy: Uuid, chosen: &Shape, fonts: &Fonts) -> Result<Asked> {
         let id = |key| chosen.get(key).as_uuid().context("a copy does not say its component");
         let asked = Swap {
@@ -45,7 +45,7 @@ impl Open<'_> {
         let active = Active::of(&self.files, self.id, fonts)?;
         let mut later = Asked {
             boards: swapped.boards,
-            texts: Vec::new(),
+            texts: swapped.texts,
         };
         if let Some(active) = active {
             let current = self.now().clone();
@@ -55,10 +55,9 @@ impl Open<'_> {
             later.texts.extend(written.texts);
         }
         self.bring_fonts()?;
-        let (stage, mut layers) = self.split(self.page);
+        let (stage, layers) = self.split(self.page);
         // `update` is for the same layers in the same places.
         stage.load(layers.objects)?;
-        resize_texts(stage, &mut layers, &swapped.texts)?;
         Ok(later)
     }
 
