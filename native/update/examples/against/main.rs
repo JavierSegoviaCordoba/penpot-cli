@@ -31,7 +31,7 @@ use penpot_sync_engine::value::{Pool, Value};
 use penpot_update::carrying::Keep;
 use penpot_update::clock::Clock;
 use penpot_update::faults::{Said, Verify};
-use penpot_update::fonts::known_fonts;
+use penpot_update::fonts::{draw_booleans, known_fonts};
 use penpot_update::{Ask, Open, update};
 
 fn read(path: &Path, pool: &mut Pool) -> Result<Value> {
@@ -55,10 +55,11 @@ fn main() -> Result<()> {
     let mut theirs = theirs::Theirs::new(file.clone(), record::Record::read(run)?, asked("theirs"));
     let files: Files = [file, library].into_iter().map(|file| (file.id, Arc::new(file))).collect();
 
-    let catalog = Catalog::read(&std::fs::read_to_string(renderer.join("google-fonts.json"))?, &[])?;
+    let catalog = Arc::new(Catalog::read(&std::fs::read_to_string(renderer.join("google-fonts.json"))?, &[])?);
     let code = Code::open(renderer, &renderer.join("compiled"))?;
     let known = known_fonts(&std::fs::read_to_string(renderer.join("google-fonts.json"))?)?;
     let fonts = run.join("assets");
+    draw_booleans(renderer, &catalog, &fonts);
     let mut open = Open::new(files.clone(), id, Stage::new(&code, &catalog)?, &fonts)?;
     let taken: Vec<_> = (!asked("tokens")).then_some(library_id).into_iter().collect();
     let rules = Verify::new(&Said::default())?;

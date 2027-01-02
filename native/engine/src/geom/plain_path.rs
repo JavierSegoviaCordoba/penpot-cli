@@ -19,13 +19,19 @@ pub type Written = (u16, [Option<f64>; 6]);
 fn command(segment: &Value) -> Result<u16> {
     let command = segment.get(Keyword::new("command")).as_keyword();
     let place = command.and_then(|command| (1..).zip(COMMANDS).find(|(_, known)| command.name() == *known));
-    place.map(|(place, _)| place).ok_or_else(|| Refused::new("a path has a line that Penpot does not know"))
+    place
+        .map(|(place, _)| place)
+        .ok_or_else(|| Refused::new("a path has a line that Penpot does not know"))
 }
 
 fn params(segment: &Value) -> Result<[Option<f64>; 6]> {
     let given = segment.get(Keyword::new("params"));
     let Some(map) = given.as_map() else {
-        return if given.is_nil() { Ok([None; 6]) } else { Err(Refused::new("a path has a line without its points")) };
+        return if given.is_nil() {
+            Ok([None; 6])
+        } else {
+            Err(Refused::new("a path has a line without its points"))
+        };
     };
     let mut found = [None; 6];
     for (key, value) in map.iter() {

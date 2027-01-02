@@ -1,0 +1,25 @@
+{
+  "library": [
+    {"op": "board", "as": "$badge", "name": "badge", "page": "$first", "x": 3000, "y": 500, "width": 120, "height": 120, "fills": ["#FAFAFA"]},
+    {"op": "rectangle", "as": "$square", "name": "square", "to": "$badge", "parentX": 10, "parentY": 10, "width": 60, "height": 60, "fills": ["#663399"]},
+    {"op": "ellipse", "as": "$hole", "name": "hole", "to": "$badge", "parentX": 30, "parentY": 30, "width": 60, "height": 50, "fills": ["#339966"]},
+    {"op": "boolean", "ids": ["$square", "$hole"], "type": "difference", "as": "$ring", "name": "ring"},
+    {"op": "component", "id": "$badge", "as": "$badges", "name": "Badge"},
+    {"op": "board", "as": "$sign", "name": "sign", "page": "$first", "x": 3000, "y": 800, "width": 240, "height": 100, "fills": ["#FAFAFA"]},
+    {"op": "rectangle", "as": "$plate", "name": "plate", "to": "$sign", "parentX": 10, "parentY": 10, "width": 200, "height": 60, "fills": ["#336699"]},
+    {"op": "text", "as": "$words", "name": "words", "to": "$sign", "text": "John Doe", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14", "parentX": 30, "parentY": 20, "fills": ["#112233"]},
+    {"op": "boolean", "ids": ["$plate", "$words"], "type": "difference", "as": "$cut", "name": "cut"},
+    {"op": "component", "id": "$sign", "as": "$signs", "name": "Sign"}
+  ],
+  "file": [
+    {"op": "copy", "component": "$badges", "library": "$library", "as": "$one", "page": "$first", "x": 3300, "y": 500},
+    {"op": "copy", "component": "$badges", "library": "$library", "as": "$other", "page": "$first", "x": 3600, "y": 500, "width": 180},
+    {"op": "copy", "component": "$signs", "library": "$library", "as": "$third", "page": "$first", "x": 3300, "y": 800}
+  ],
+  "changed": [
+    {"op": "set", "id": "$hole", "parentX": 40, "width": 40},
+    {"op": "set", "id": "$square", "corners": 12},
+    {"op": "set", "id": "$plate", "height": 70},
+    {"op": "set", "id": "$words", "fontSize": "20"}
+  ]
+}
