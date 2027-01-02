@@ -18,9 +18,16 @@ test('the new program takes the place of the one of before, and nothing else is 
   assert.deepEqual(fs.readdirSync(path.dirname(to)), ['program']);
 });
 
-test('without Rust, or when it cannot be built, the build goes on and says how to have it', () => {
-  assert.equal(cargo('there-is-no-such-command'), undefined);
-  assert.match(makeIfPossible({ version: () => undefined }), /there is no Rust here.*npm run build:native/);
-  assert.match(makeIfPossible({ version: () => 'cargo 1', build() { throw new Error('it is too old\nand more'); } }), /it is too old: /);
-  assert.equal(makeIfPossible({ version: () => 'cargo 1', build() {} }), undefined);
+test('without Rust, or when it cannot be built, the build goes on, says how to have it and leaves no old program', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-native-')), at = path.join(folder, 'program');
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  for (const [how, said] of [
+    [{ version: () => undefined }, /there is no Rust here.*npm run build:native/],
+    [{ version: () => 'cargo 1', build() { throw new Error('it is too old\nand more'); } }, /it is too old: /],
+  ]) {
+    fs.writeFileSync(at, 'of another build');
+    assert.match(makeIfPossible({ ...how, at }), said);
+    assert.deepEqual(fs.readdirSync(folder), []);
+  }
+  assert.equal(makeIfPossible({ version: () => 'cargo 1', build() {}, at }), undefined);
 });

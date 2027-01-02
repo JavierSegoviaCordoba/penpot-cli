@@ -41,15 +41,16 @@
      :end (fn [w _ {:keys [dry]}] (when ends (ends)) (when-not dry (reset! saved (into {} (map (fn [[_ f]] [(:name f) (pages-of f)])) (:now w)))) {:state (if dry "DRY RUN" "SAVED")})}))
 
 (defn- page-process
-  "Does the steps as worker.cljs: one whose `:after` failed is not tried. `fails?` says of an operation whether it does; `tried` takes the ones that were tried."
+  "Does the steps as worker.cljs: one whose `:after` failed is not tried. `fails?` says of an operation whether it does, or {:engine ...}, that its row has too; `tried` takes the ones that were tried."
   [fails? tried]
   (fn [task & [_]]
     (p/let [{:keys [steps]} (task)]
       {:read 0.1 :open 0.1
        :rows (reduce (fn [rows {:keys [ops after] :as step}]
-                       (let [bad (some (fn [i] (when (some (rows i) [:failed :skipped]) i)) after) named (or (:named (first ops)) "update")]
+                       (let [bad (some (fn [i] (when (some (rows i) [:failed :skipped]) i)) after) named (or (:named (first ops)) "update")
+                             fails (when-not bad (swap! tried conj named) (fails? named step))]
                          (conj rows (cond bad {:skipped bad}
-                                          (do (swap! tried conj named) (fails? named step)) {:failed (str named " cannot be done")}
+                                          fails (merge {:failed (str named " cannot be done")} (when (map? fails) fails))
                                           :else {:redo [{:type :add-page :id (uuid/next) :name named}]}))))
                      [] steps)})))
 

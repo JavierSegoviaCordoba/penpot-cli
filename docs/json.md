@@ -59,7 +59,7 @@ The details:
 |---|---|
 | `files` | file, `revision`, `version` and `parts`, in how many it was sent. In a `dry-run`, only the file |
 | `fixed`, `left` | The ids of the faults that `fix` wrote, and of the ones that a person has to choose |
-| `pieces` | `{ name, do, automatic, end }`. `end` is `good`, `bad` `{ why, problems }` or `not-tried` `{ why }`. One that is `automatic` comes with another one. One that took libraries has `engine`: `rust`, or `page` with `why` the program in Rust did not do it; nothing when a page was asked for |
+| `pieces` | `{ name, do, automatic, end }`. `end` is `good`, `bad` `{ why, problems }` or `not-tried` `{ why }`. One that is `automatic` comes with another one. One that the program in Rust did, or had to do, has `engine` `{ type: "rust" }` |
 | `checks` | How each file looks after it: `{ file, right, faults, moved, resized }` |
 | `names` | The ids of the layers that `do` gave a name with `as` |
 | `returned` | What a `script` returned, or nothing |

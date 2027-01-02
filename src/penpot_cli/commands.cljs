@@ -30,7 +30,7 @@
           _ (p/let [f (files/read-file id)] (when-not dry (files/seems-free! f)))
           {:keys [w rows]} (doors/work-out [(-> (dissoc asked :cmd :dry :ask) (assoc :path kind :do kind))] {:dry dry})
           bad (filterv #(not= "good" (:state %)) rows)
-          _ (when (seq bad) (throw (ex-info (str/join "; " (distinct (map :why bad))) {:state "NOTHING WRITTEN" :problems (into [] (mapcat :problems) bad) :stack (some :stack bad)})))
+          _ (when (seq bad) (throw (ex-info (str/join "; " (distinct (map :why bad))) {:state "NOTHING WRITTEN" :problems (into [] (mapcat :problems) bad) :stack (some :stack bad) :lacks (some (comp :lacks :engine) bad)})))
           t1 (log/now) compute (log/secs t0)
           end (doors/end-of w (when-not (= "edit" kind) kind) {:dry dry :allow allow :record {:name kind :ask ask}})
           of (fn [id] (work/report (get-in w [:first id]) (get-in w [:first id :data]) (get-in w [:now id :data]) (get-in w [:redo id]) (or (:ops asked) (:edits asked))))]
@@ -55,7 +55,7 @@
           _ (when left (write/nothing! "what \"" job "\" changed is not kept any more, so it cannot be undone layer by layer. A version of the whole file can come back, and what was changed after it goes too:\n  " (str/join "\n  " left)))
           rows (p/all (mapv (fn [{:keys [id n name]}]
                               (p/let [f (files/read-file (uuid/uuid id)) {:keys [changes conflicts]} (history/back (:data f) (history/read-delta job n) false marks)]
-                                {:file f :redo (vec (write/open-changes (:data f) changes)) :bad (map #(assoc % :file name) conflicts)}))
+                                {:file f :redo (vec (write/to-put-back (:data f) changes)) :bad (map #(assoc % :file name) conflicts)}))
                             files))
           bad (into [] (mapcat :bad) rows)
           _ (when (seq bad) (write/stop! "NOTHING WRITTEN" (str (count bad) " things were changed by somebody after it") {:problems bad}))

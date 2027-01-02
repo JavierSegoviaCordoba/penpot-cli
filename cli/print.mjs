@@ -67,13 +67,6 @@ export function pieces(list) {
   }
 }
 
-/** What the program in Rust did not take, one line for each file with the reason; only one for all when there is no program. */
-export function takenBy(list) {
-  const page = (list ?? []).filter(x => x.engine?.name === 'page'), missing = page.find(x => x.engine.missing);
-  if (missing) say(`NOTE: ${missing.engine.why}, so a page of Penpot took the libraries, slower`);
-  for (const x of page.filter(x => !x.engine.missing)) say(`  NOT IN RUST ${x.name}: ${x.engine.why}`);
-}
-
 /** How the files are after a job. A job can be saved and its files have faults: that is said in the last line, not only in a list. */
 export function looks(list, how) {
   for (const x of list ?? []) {

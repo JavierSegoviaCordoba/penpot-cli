@@ -13,6 +13,8 @@ If it is wrong, `penpot-cli undo` puts the last write back, and `penpot-cli hist
 
 - **Change the component, not its copies.** The change goes to all the files that use it, in the same write.
 - **A file behind its library takes no change** until `penpot-cli update`. `penpot-cli status --all` says which ones are.
+- **`The Rust engine has to learn this` is a fault of penpot-cli, not of the design.** Nothing was written. Tell the person what it says and where to report it, and ask before running the command
+  with `--engine page` that it gives: it is slower and does the same.
 - **When it refuses, read what it says.** It is a text, a token or a layer that nobody asked to change. `--allow` is for a change that you want, and the
   narrow one: `--allow "layers:Old banner"` and not `--allow layers`.
 - **Do not write in a file that somebody has open.** With a session it is refused; with a token nobody says it.

@@ -35,6 +35,11 @@
                                      (is (not= (:pid a) (:pid c))))))
          (p/fmap (fn [_] (done))))))
 
+(deftest the-same-file-asked-for-twice-at-once-has-two-answers
+  (async done
+    (->> (with-program (fn [ask] (p/let [l (p/all [(ask "five" "same") (ask "five" "same") (ask "five" "same")])] (is (= ["same" "same" "same"] (map :file l))))))
+         (p/fmap (fn [_] (done))))))
+
 (deftest what-a-dead-process-had-is-asked-once-more
   (async done
     (->> (with-program (fn [ask] (p/let [[a b] (p/all [(ask "three" "dies once") (ask "three" "beside")])] (is (= ["dies once" "beside"] (map :file [a b]))))))

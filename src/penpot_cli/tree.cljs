@@ -106,7 +106,7 @@
   "Puts the answer of a page process in the job."
   [{:keys [look put] :as doors} {:keys [w] :as st} {:keys [file steps]} answer]
   (p/let [f0 (look w file) name' (:name f0)
-          row (fn [{:keys [piece own step]} m] (merge {:piece (if own (str name' ": update") (:path piece)) :do (if own "update" (:do piece)) :file (str file) :name name' :own own} (when-let [engine (and step (:engine answer))] {:engine engine}) m))
+          row (fn [{:keys [piece own]} m] (merge {:piece (if own (str name' ": update") (:path piece)) :do (if own "update" (:do piece)) :file (str file) :name name' :own own} m))
           rows (if (:failed answer) (repeat {:failed (:failed answer) :stack (:stack answer)}) (:rows answer))]
     (let [st (loop [st st l steps rows rows]
                (if-let [{:keys [piece libs bad nothing waits] :as s} (first l)]
@@ -117,7 +117,7 @@
                    bad     (recur (update st :rows conj (row s {:state "bad" :why bad :seconds 0 :def piece})) (next l) rows)
                    nothing (recur (update st :rows conj (row s {:state "good" :did {:libraries 0} :seconds 0})) (next l) rows)
                    :else
-                   (let [{:keys [failed skipped problems stack redo asked declared returned foreign seconds]} (first rows)]
+                   (let [{:keys [failed skipped problems stack redo asked declared returned foreign seconds engine]} (first rows) row (fn [s m] (row s (cond-> m engine (assoc :engine engine))))]
                      (recur (cond
                               skipped (update st :rows conj (row s (not-tried piece (or (:path (:piece (nth (filterv :step steps) skipped))) (str name' ": update")))))
                               failed (update st :rows conj (row s {:state "bad" :why failed :problems problems :stack stack :seconds seconds :def piece}))
@@ -186,7 +186,7 @@
                 again? (or (boolean (:dry opts)) (not-any? #(= "script" (:do %)) asked))]
           ;; never a binding of `p/let`, that would wait for its end before the next one starts
           (p/recur (-> st (assoc-in [:running file] {:file file :item now :steps steps :paths paths
-                                                     :end (p/fmap (fn [r] [file r]) (if (seq asked) (native/run! make {:file (str file) :size size :again? again? :there #(look w (uuid/uuid %))}) (p/resolved {:rows []})))})
+                                                     :end (p/fmap (fn [r] [file r]) (if (seq asked) (native/run! make {:file (str file) :size size :again? again? :updates? (boolean (some #(= "update" (:do %)) asked)) :there #(look w (uuid/uuid %))}) (p/resolved {:rows []})))})
                        (update :queue (fn [q] (cond-> (into [] (remove #(identical? % x)) q) later (add-item later)))))))))))
 
 (defn work-out

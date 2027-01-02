@@ -59,7 +59,7 @@
       (swap! running assoc-in [job :bye]
              (js/setTimeout (fn [] (when (and (identical? child (get-in @running [job :child])) (empty? (get-in @running [job :asked]))) (swap! running dissoc job) (.end (.-stdin child)))) rest-time)))))
 
-(defn- once [program job {:keys [file] :as wanted} id]
+(defn- give! [program job {:keys [file] :as wanted} id]
   (let [^js child (or (get-in @running [job :child]) (start! program job)) end (p/deferred) mark #js {:kill (fn [] (.kill child))}]
     (js/clearTimeout (get-in @running [job :bye]))
     (swap! pages/working assoc mark {:file id :at (js/Date.now) :heard (js/Date.now) :step "update, in Rust"})
@@ -67,6 +67,10 @@
            {:end end :child mark :clock (js/setTimeout (fn [] (over! job child {:why (str "it did not end in " (/ limit 1000) " s")}) (.kill child)) limit)})
     (.write (.-stdin child) (str (json wanted) "\n"))
     (p/fnly (fn [_ _] (bye! job)) end)))
+
+(defn- once "An answer names its file, so the same file asked for twice waits until the one before has its own." [program job {:keys [file] :as wanted} id]
+  (if-let [{before :end} (get-in @running [job :asked file])] (p/mcat (fn [_] (once program job wanted id)) before)
+          (give! program job wanted id)))
 
 (defn ask!
   "Gives a file to the process of `job`, that starts if there is none. `wanted`: {:file :changes}, paths; `id`: which file that is. Resolves to its answer, or to {:why}.

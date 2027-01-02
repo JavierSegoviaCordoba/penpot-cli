@@ -3,6 +3,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { account } from './account.mjs';
 import { commands, groups } from './commands.mjs';
+import { option } from './engine.mjs';
 import { commandsOf } from './extensions/commands.mjs';
 import { installed } from './extensions/store.mjs';
 import { inFolder, names } from './names.mjs';
@@ -13,7 +14,7 @@ import { program } from './program.mjs';
 
 const folder = { design: ['folder', 'reads the files of that folder, `files.json` and what it says, and asks nothing to a server. See docs/design-folder.md'] };
 const common = { json: ['', 'the whole answer, for programs'], server: ['address', 'another one than the last of `login`'], help: ['', 'this'] };
-const writing = { dry: ['', 'says what it would do and writes nothing'], allow: ['kinds', 'things that nobody asked for and may happen: texts, tokens, layers, order, components, names, hidden, sizes, outside, content, links; or only "layers:Name" and "content:Text"'], page: ['name', 'where to look for the layer, when several have its name'] };
+const writing = { dry: ['', 'says what it would do and writes nothing'], allow: ['kinds', 'things that nobody asked for and may happen: texts, tokens, layers, order, components, names, hidden, sizes, outside, content, links; or only "layers:Name" and "content:Text"'], page: ['name', 'where to look for the layer, when several have its name'], ...option };
 
 const optionsOf = command => ({ ...command.options, ...(command.writes && writing), ...(command.folder && folder), ...common });
 

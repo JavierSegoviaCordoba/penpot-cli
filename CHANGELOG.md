@@ -6,8 +6,8 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Added
 
-- A program in Rust takes the changes of the libraries, in seconds and many files at once. What it does not know yet, a page of Penpot does as before, for that file only, and it is said why. `--engine page`, or
-  `PENPOT_CLI_ENGINE=page`, is the way of before for all. `npm run build` makes it if there is a Rust. See the README.
+- A program in Rust takes the changes of the libraries, in seconds and many files at once. What it does not know yet fails, nothing of the job is written, and the end says where to report it and the
+  same command with `--engine page`, the way of before. `PENPOT_CLI_ENGINE=page` is that for every command. `npm run build` makes it if there is a Rust. See the README.
 - `plugin-data` with `value: null` takes the name of the plugin off the layer too, when it was its last data: in JSON it hid the data of a plugin whose name is written the same there.
 - `was` in the operation `plugin-data`: the value that was read. If somebody changed it meanwhile, nothing is written.
 - `fixes --json`: each fault has its `kind`, as `{ "type": "without-token", "property": "color" }`, so a program does not look for words in its text. See `docs/json.md`.
@@ -54,6 +54,7 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- `undo`, and what puts back a save that fails, leave every number exactly as it was: what had moved less than 0.001 of a pixel stayed where the write left it.
 - `duplicate-page` left the layers of both pages with the same ids, as Penpot does, so a change by id was of two layers. Each layer of the new page has its own, and the
   links, the cells, the guides, the flows and the data of the plugins that named a layer of the page name the new one. A page that was duplicated before keeps its ids.
 - `switch` and `swap` keep what the copy says of a layer that the new component has too, also when its value is the same there: the tokens, the data of the plugins, the name

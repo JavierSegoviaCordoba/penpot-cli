@@ -70,15 +70,17 @@
               open' (p/merr #(p/resolved {:closed (ex-message %)}) (p/do (open ids dry)))
               _     (when (:closed open') (fail (str/replace (:closed open') #"^refused: " "") {}))
               opts  {:dry dry :first (:first request) :verify (not (false? (:verify request)))}
-              {:keys [w rows later left refused]} (->> (p/do (if alone? (branches/work-out doors pieces opts) (compute pieces opts)))
+              {:keys [w rows later left refused lacks]} (->> (p/do (if alone? (branches/work-out doors pieces opts) (compute pieces opts)))
                                                        ;; a file that cannot be read, or that somebody has open
-                                                       (p/merr (fn [e] (if (str/starts-with? (str (ex-message e)) "refused: ") (p/resolved {:refused (ex-message e)}) (p/rejected e)))))
-              _     (when refused (fail (str/replace refused #"^refused: " "") {}))
+                                                       (p/merr (fn [e] (if (str/starts-with? (str (ex-message e)) "refused: ") (p/resolved {:refused (ex-message e) :lacks (:lacks (ex-data e))}) (p/rejected e)))))
+              _     (when refused (fail (str/replace refused #"^refused: " "") (if lacks {:lacks lacks} {})))
               without (when (seq left) (failure (concat rows left) true))
               place (into {} (map-indexed (fn [i p] [(:path p) i])) pieces)
-              all   (if (seq left) (vec (sort-by #(get place (:piece %) 1e9) (concat rows left))) rows)]
-        (if (or (empty? rows) (some #(not= "good" (:state %)) rows))
-          (fail (failure all (boolean (seq left))) {:pieces (clean all)})
+              all   (if (seq left) (vec (sort-by #(get place (:piece %) 1e9) (concat rows left))) rows)
+              ;; what the engine should know how to do is not left out, as a piece that is wrong: nothing is saved until it is mended, or until a page is asked for
+              lacks (some (comp :lacks :engine) all)]
+        (if (or lacks (empty? rows) (some #(not= "good" (:state %)) rows))
+          (fail (failure all (boolean (seq left))) (cond-> {:pieces (clean all)} lacks (assoc :lacks lacks)))
           (p/let [t1    (now)
                   looks (when-not (false? (:verify request)) (p/loop [todo (keys (:first w)) out []] (if-let [f (first todo)] (p/let [v (verify w (str f))] (p/recur (next todo) (conj out v))) out)))
                   odd   (filterv #(not= "RIGHT" (:state %)) looks)

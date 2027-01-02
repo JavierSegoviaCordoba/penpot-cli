@@ -1,10 +1,11 @@
-;; The program in Rust (native/update) instead of a page process, to take the changes of a library in a file. PENPOT_CLI_ENGINE says who does it, and only its
-;; work is another one: what it gives goes through the same guard, the same save and the same look back. What it cannot do, a page process does, and it is said why.
+;; The program in Rust (native/update) takes the changes of the libraries in a file. What it gives goes through the same guard, the same save and the same look back as
+;; what a page process does. What it does not know how to do fails, with the reason, so that it is mended: a page does it only when PENPOT_CLI_ENGINE asks for a page.
 (ns penpot-cli.native
   (:refer-clojure :exclude [run!])
   (:require
    ["node:fs" :as fs]
    ["node:path" :as path]
+   [clojure.string :as str]
    [app.common.files.tokens :as cfo]
    [app.common.transit :as t]
    [app.common.uuid :as uuid]
@@ -14,6 +15,9 @@
    [penpot-cli.native-fonts :as fonts]
    [penpot-cli.native-job :as job]
    [penpot-cli.native-process :as process]
+   [penpot-cli.native-reason :as reason]
+   [penpot-cli.native-steps :as steps]
+   [penpot-cli.native-version :as version]
    [penpot-cli.pages :as pages]
    [penpot-cli.queue :as queue]
    [penpot-cli.turn :as turn]
@@ -29,7 +33,7 @@
           (contains? #{nil "" "rust"} asked) (beside (if (= "win32" (.-platform js/process)) "penpot-update.exe" "penpot-update"))
           :else (path/resolve asked))))
 
-(defn ready? "Whether it is there and nobody asks for a page." [] (boolean (some-> (program) fs/existsSync)))
+(defn asked? "Whether the libraries are for it: nobody asks for a page." [] (some? (program)))
 
 (defonce ^:private said (atom nil)) ; [what a design says of itself, its file]: the same one for all the files of a job
 (defn- verify-file [verify]
@@ -54,41 +58,54 @@
           more? (when (= :missing (:kind done)) (fonts/bring-missing! (:refused done)))]
     (if more? (asked! the-job wanted id) done)))
 
+(defn- lacking
+  "The answer when it cannot do what it should: `lacks` is \"learn\", it is not done or it failed, or \"build\", it is not there or it is another one. Whoever reads it is told what to do (cli/engine.mjs)."
+  [why lacks]
+  {:rows [{:step 0 :failed why :engine {:name "rust" :lacks lacks}}]})
+
+(defn- as-page
+  "Its answer as the one of a page process. What its guard stops is nobody's lack: a page would stop it too."
+  [task done changes files]
+  (if-let [why (or (:why done) (:refused done))]
+    (if (= :guard (:kind done)) {:rows [{:step 0 :failed (str/replace why #"^refused: " "") :problems (:problems done) :engine {:name "rust"}}]}
+        (lacking (reason/named why files) "learn"))
+    (let [r (job/rows task (t/decode-str (fs/readFileSync changes "utf8")) done)]
+      (if (:why r) (lacking (:why r) "learn") (assoc-in r [:rows 0 :engine] {:name "rust"})))))
+
 (defn- work
-  "The task done by the program: an answer as the one of a page process, or {:why}."
-  [task there]
-  (p/let [id   (:file task) f (there id) taken (into #{} (map uuid/uuid) (:libraries (first (:steps task)))) libraries (with-libraries f taken there)
+  "One update done by the program, in the file `f`, as the answer of a page process."
+  [task f there]
+  (p/let [id (:file task) t0 (log/now) taken (into #{} (map uuid/uuid) (:libraries (first (:steps task)))) libraries (with-libraries f taken there)
           others (remove #(taken (:id %)) libraries) team (get @files/font-variants (:id f))
           {:keys [folder why]} (fonts/folder-for (cons f libraries) team)]
-    (if why {:why why}
-        (let [changes (disk/fresh "native-changes") t0 (log/now)
+    (if why (lacking why "learn")
+        (let [changes (disk/fresh "native-changes")
               the-job (job/job task (mapv disk/path-of (sort-by (comp str :id) others)) {:fonts folder :renderer (beside "renderer") :verify (when (:verify task) (verify-file (:verify task)))} (fonts/team team))]
-          (->> (p/let [done (asked! the-job {:file (get-in task [:given id]) :changes changes} id)]
-                 (if-let [why (or (:why done) (:refused done))] {:why why}
-                         (let [r (job/rows task (t/decode-str (fs/readFileSync changes "utf8")) done)]
-                           (log/log! "native" (:name f) (:peak-mb done) "MB" (pr-str (:parts done)))
-                           (cond-> r (:rows r) (-> (assoc-in [:rows 0 :seconds] (log/secs t0)) (assoc :seconds (log/secs t0)))))))
+          (->> (p/let [done (asked! the-job {:file (get-in task [:given id]) :changes changes} id) secs (log/secs t0)]
+                 (log/log! "native" (:name f) (:peak-mb done) "MB" (pr-str (:parts done)))
+                 (-> (as-page task done changes (cons f libraries)) (assoc :seconds secs) (assoc-in [:rows 0 :seconds] secs)))
                (p/fnly (fn [_ _] (disk/drop! changes))))))))
 
 (defn need "How much memory a file of that many bytes takes in the program: measured, 120 MB and twice its size. The library and the rest are little beside what the queue leaves free." [bytes] (+ 1.5e8 (* 2.5 bytes)))
 
 (defn- unfit "Why it is not asked at all." [task f]
   ;; what was wrong already in a library is said too, and it only looks at the file as it ends
-  (if (and (:verify task) (:is-shared f)) "the file is a library too" (job/why-not task)))
+  (if (and (:verify task) (:is-shared f)) "the file is a library too, and its faults are looked at" (job/why-not task)))
 
-(defn- missing "How to have it, in one line." []
-  (str "the program in Rust that takes the libraries is not in " (program) " (`npm run build:native` in the repository builds it, or `--engine page` if you do not want it)"))
+(defn- update!
+  "One update, when there is room for it in the memory."
+  [task f there]
+  (if-let [why (unfit task f)] (lacking why "learn")
+          (p/let [wrong (version/wrong (program))]
+            (if wrong (lacking (str "the program in Rust cannot be used, " (program) ": " wrong) "build")
+                (p/let [{r :value} (queue/add! (need (disk/bytes-of (:id f))) (fn [_] (if (turn/gone?) {:failed "the one who asked has gone"} (work task f there))))] r)))))
 
 (defn run!
-  "As `pages/run!`, for a page. `there`: gives a file of the task as the job has it now, by its id. An answer has :engine, who did it, unless a page was asked for: {:name \"rust\"}, or
-  {:name \"page\" :why} and, when there is no program, :missing; and :was-file, the file itself: of many files only the last ones stay in memory, and to read it again takes as long as to update it."
-  [make {:keys [there file] :as opts}]
-  (if-not (program) (pages/run! make opts)
-          (p/let [task (if (fn? make) (make) make) f (there file) page (fn [why & [more]] (p/fmap #(assoc % :engine (merge {:name "page" :why why} more)) (pages/run! task opts)))]
-            (if-let [why (when (ready?) (unfit task f))] (page why)
-                    (p/let [{r :value} (if-not (ready?) {:value {:missing (missing)}} (->> (queue/add! (need (disk/bytes-of (:id f))) (fn [_] (if (turn/gone?) {:gone true} (work task there))))
-                                            (p/merr (fn [e] (p/resolved {:value {:why (ex-message e)}})))))]
-                      (cond (:missing r) (page (:missing r) {:missing true})
-                            (:gone r) {:failed "the one who asked has gone"}
-                            (:why r) (page (:why r))
-                            :else (assoc r :engine {:name "rust"} :was-file f)))))))
+  "As `pages/run!`, for a page. `updates?`: whether some step takes libraries; without one it is all for a page process. `there`: gives a file of the task as the job has it now, by its
+  id. A row of an update has :engine, {:name \"rust\"} and, when it could not do it, :lacks. The answer has :was-file, the file itself: of many files only the last ones stay in memory,
+  and to read it again takes as long as to update it."
+  [make {:keys [there file updates?] :as opts}]
+  (if-not (and updates? (asked?)) (pages/run! make opts)
+          (p/let [task (if (fn? make) (make) make) f (there file)
+                  r    (steps/run! task f (fn [part now] (if (steps/update? (first (:steps part))) (update! part now there) (pages/run! part opts))))]
+            (assoc r :was-file f))))

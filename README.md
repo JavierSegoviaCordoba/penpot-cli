@@ -218,10 +218,22 @@ When the design cannot carry the marks, a JSON file named by `PENPOT_CLI_RULES` 
 A program in Rust (`native/update`) takes the changes of a library in a file, and the new values of its tokens, in seconds. Only the work in the middle is its own: the
 guard, the version of before, the save, the look back and `undo` are the ones of any other write.
 
-What it does not know yet, a page of Penpot in a process does, for that file only, and it is said with the reason: `NOT IN RUST Screens: it has ...`. When the program is not
-there, a page does all of it and one line says so. `npm run build` makes it if there is a [Rust](https://rustup.rs), and `npm run build:native` makes only it.
+What it does not know how to do fails, and it is not given to another engine behind your back: that is how it is known what is left to mend. Nothing of the job is saved, in any
+file, also with `--independent`, and all the files that stopped it are said at once, with the layer or the component and the reason. So it is when the program is not there, is of another build or
+breaks. The end says where to report it and the same command for the other engine, ready to be copied:
 
-`--engine page`, in `update`, `run` and `resume`, is the way of before there was a program in Rust: a page for each file. `PENPOT_CLI_ENGINE=page` says it for every command.
+```
+The Rust engine has to learn this. Report it: https://github.com/JavierSegoviaCordoba/penpot-cli/issues
+Meanwhile, the slow way does it: penpot-cli update Shop --engine page
+```
+
+`--engine page`, in `status` and in every command that writes, is the way of before there was a program in Rust: a page of Penpot in a process for each file.
+`PENPOT_CLI_ENGINE=page` says it for every command. The other changes, as `do` or `text`, are always done by a page; a file of a job that takes a library and is changed too has its library from Rust and
+the rest from the page.
+
+`npm run build` makes the program if there is a [Rust](https://rustup.rs) of the version in `native/update/Cargo.toml` or newer, and `npm run build:native` makes only it.
+
+Its result is the one of the page, number by number, with what the page itself does not repeat left out: see [docs/engine.md](docs/engine.md).
 
 ## Memory
 

@@ -16,8 +16,8 @@ import { restoredOutcome, serverOutcome, writeOutcome } from './format/write.mjs
 import { known, loadAll } from './extensions/store.mjs';
 import { inFolder } from './names.mjs';
 import { versions } from './program.mjs';
-import { option } from './engine.mjs';
-import { Refusal, exits, looks, part, pieces, report, say, state, table, takenBy } from './print.mjs';
+import { advice, advised, option } from './engine.mjs';
+import { Refusal, exits, looks, part, pieces, report, say, state, table } from './print.mjs';
 
 const slashes = file => path.resolve(file).replaceAll('\\', '/');
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) { throw new Refusal(`${file}: ${error.message}`); } };
@@ -26,7 +26,7 @@ const list = text => (text || '').split(',').map(x => x.trim()).filter(Boolean);
 const pairs = text => text && Object.fromEntries(list(text).map(x => { const i = x.indexOf('='); if (i < 1) throw new Refusal(`"${x}" is not property=value`); return [x.slice(0, i), x.slice(i + 1)]; }));
 const variant = v => (v ? ` ${Object.entries(v).map(x => x.join('=')).join(', ')}` : '');
 /** An answer that only reads: a mistake is said and nothing else. */
-const read = r => { if (r.error) throw new Refusal(r.error); return r; };
+const read = r => { if (r.error) throw new Refusal(r.error, advice(r)); return r; };
 
 const combined = {
   theme: ['name', 'as if that theme was on: "Mode/Dark". Once for each one that is on at the same time, one of each group; the other groups stay as the file has them', 'many'],
@@ -77,10 +77,10 @@ async function tidyPiece(piece, folder, names) {
 }
 
 const written = (r, c) => {
-  if (c.json) { c.answer(writeOutcome(r)); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : 0; }
+  if (c.json) { c.answer(writeOutcome(advised(r))); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : 0; }
   const code = state(r);
-  takenBy(r.pieces);
   if (!r.error) { report(r.report); for (const f of r.files || []) if (f.report) report(f.report); say(seconds(r.seconds)); }
+  for (const line of advice(r)) say(line);
   return code;
 };
 /** `outcome`: its answer for a program. Without one, the program gets the lines that a person reads. */
@@ -145,15 +145,15 @@ function notLookedAt(failed, names) {
 
 /** The end of a job: its state, its pieces and how its files look now. */
 function said(r, c, request) {
-  if (c.json) { c.answer(writeOutcome(r)); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : r['left-out'] ? part : 0; }
+  if (c.json) { c.answer(writeOutcome(advised(r))); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : r['left-out'] ? part : 0; }
   const code = state(r.pieces?.some(x => x.problems) ? { ...r, problems: undefined } : r);
   pieces(r.pieces);
-  takenBy(r.pieces);
   looks(r.verify, r.state);
   for (const x of r.reports || []) report(x);
-  if (r.error && r.job && request.cmd !== 'undo' && request.cmd) say(`\`penpot-cli resume ${r.job} --fix fix.json\` or \`--without "piece"\` runs it again with only that changed`);
+  if (r.error && r.job && !r.lacks && request.cmd !== 'undo' && request.cmd) say(`\`penpot-cli resume ${r.job} --fix fix.json\` or \`--without "piece"\` runs it again with only that changed`);
   if (r['left-out']) say(`${r.state === 'DRY RUN' ? 'NOT ALL OF IT WOULD BE WRITTEN' : 'NOT ALL OF IT WAS WRITTEN'}: ${r['left-out']}`);
   if (r.seconds) say(seconds(r.seconds));
+  for (const line of advice(r)) say(line);
   return code || (r['left-out'] ? part : 0);
 }
 const job = async (c, request) => said(await c.ask({ ...request, dry: c.dry, independent: c.independent }), c, request);
@@ -198,7 +198,7 @@ export const groups = {
       async run(c, [file]) { const id = await c.names.file(file), r = read(await c.ask({ cmd: 'verify', file: id })); if (c.json) c.answer(checkOutcome(r, id)); else printCheck(r); return r.state === 'RIGHT' ? 0 : 5; },
     },
     status: {
-      args: '[file]', summary: 'which files have not taken yet what their libraries have new. Exit code 5 if any', options: { all: ['', 'every file'], project: ['name', 'only of that project'] },
+      args: '[file]', summary: 'which files have not taken yet what their libraries have new. Exit code 5 if any', options: { all: ['', 'every file'], project: ['name', 'only of that project'], ...option },
       async run(c, [file]) {
         needsOne(c, file);
         const r = read(await c.ask({ cmd: 'status', ...await everyone(c, file) }));
@@ -325,7 +325,7 @@ export const groups = {
     mend: { args: '<file> [page]', summary: 'lays out again what `check` finds out of place', writes: true, async run(c, [file, page]) { return written(await c.ask({ cmd: 'mend', file: await c.names.file(file), pages: page ? [page] : [], dry: c.dry, allow: c.allow }), c); } },
     themes: { args: '<file> <theme...>', summary: 'turns on exactly those themes: "Mode/Light" "Brand/Blue"', writes: true, async run(c, [file, ...themes]) { return written(await c.ask({ cmd: 'themes', file: await c.names.file(file), themes, dry: c.dry, allow: c.allow }), c); } },
     update: {
-      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { from: ['library', 'only that one'], all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'], ...independent, ...option },
+      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { from: ['library', 'only that one'], all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'], ...independent },
       async run(c, [file]) {
         needsOne(c, file);
         if (file && c.independent) throw new Refusal('--independent is for --all: one file is one piece');
@@ -335,11 +335,11 @@ export const groups = {
   },
   'Many changes as one': {
     run: {
-      args: '<job.json>', summary: 'pieces of several files: all of it is saved, or nothing. See docs/jobs.md', writes: true, options: { ...independent, ...option },
+      args: '<job.json>', summary: 'pieces of several files: all of it is saved, or nothing. See docs/jobs.md', writes: true, options: { ...independent },
       async run(c, [from]) { const j = readJson(from), folder = path.dirname(path.resolve(from)), extensions = await loadAll(); return job(c, { cmd: 'run', request: { ...j, allow: [...(j.allow || []), ...c.allow], pieces: await Promise.all((j.pieces || []).map(async x => guardedPiece(extensions, await tidyPiece(x, folder, c.names)))) } }); },
     },
     resume: {
-      args: '<job>', summary: 'runs a job again with only some pieces changed', writes: true, options: { fix: ['fix.json', 'what changes: {"piece": {"ops": {"3": {...}}}}'], without: ['pieces', 'the ones to leave out'], ...independent, ...option },
+      args: '<job>', summary: 'runs a job again with only some pieces changed', writes: true, options: { fix: ['fix.json', 'what changes: {"piece": {"ops": {"3": {...}}}}'], without: ['pieces', 'the ones to leave out'], ...independent },
       async run(c, [id]) {
         const folder = c.fix && path.dirname(path.resolve(c.fix));
         const extensions = c.fix && await loadAll();

@@ -61,9 +61,9 @@
   [file libs library]
   (p/let [answer (native/run! {:file (str (:id file)) :given (into {} (map (fn [f] [(str (:id f)) (disk/path-of f)])) (cons file (vals libs))) :names {} :rules (work/rules) :dry true :was {}
                               :steps [{:do "update" :libraries [(str (:id library))]}] :verify nil}
-                             {:file (str (:id file)) :there #(get (assoc libs (:id file) file) (uuid/uuid %)) :size (reduce + (map disk/bytes-of (cons (:id file) (keys libs))))})
-          {:keys [failed problems redo]} (first (:rows answer))]
-    (when (and (empty? problems) (or failed (:failed answer))) (throw (ex-info (str "refused: it could not be tried whether \"" (:name file) "\" is behind \"" (:name library) "\": " (or failed (:failed answer))) {})))
+                             {:file (str (:id file)) :updates? true :there #(get (assoc libs (:id file) file) (uuid/uuid %)) :size (reduce + (map disk/bytes-of (cons (:id file) (keys libs))))})
+          {:keys [failed problems redo engine]} (first (:rows answer))]
+    (when (and (empty? problems) (or failed (:failed answer))) (throw (ex-info (str "refused: it could not be tried whether \"" (:name file) "\" is behind \"" (:name library) "\": " (or failed (:failed answer))) (if-let [lacks (:lacks engine)] {:lacks lacks} {}))))
     ;; what the guard would refuse is a change: the update itself says it, with its reasons. What the layout puts back is not one
     (or (boolean (seq problems))
         (and (seq redo)
@@ -79,7 +79,7 @@
           rows (p/all (mapv (fn [l] (when-not (or (:is-indirect l) (contains? but (:id l)) (contains? (:fresh w) [(:id file) (:id l)]))
                                       (p/let [lib (work/look w (:id l)) libs (when (work/pending? file lib (:synced-at l)) (work/libs-of file w))
                                               libs (when libs (assoc libs (:id l) lib))
-                                              new? (when (and libs (or (and (not try?) (native/ready?)) (seq (first-change file libs lib)))) (if try? (changes-anything? file libs lib) true))]
+                                              new? (when (and libs (or (and (not try?) (native/asked?)) (seq (first-change file libs lib)))) (if try? (changes-anything? file libs lib) true))]
                                         (when new? {:id (:id l) :name (:name l)})))) l))]
     (filterv some? rows)))
 
