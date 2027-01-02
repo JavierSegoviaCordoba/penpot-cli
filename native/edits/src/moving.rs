@@ -85,7 +85,8 @@ impl<W: Watch> Session<'_, W> {
         let (width, height) = new_size(&layer, &now, side, value);
         let modifiers = Modifiers::change_size(&layer, Some(width), Some(height))?;
         if modifiers.is_empty() {
-            return Ok(());
+            // It is a move to where it is: Penpot writes again the places of all that is inside, and some number can lose its last digits.
+            return self.move_by(id, Point::new(0.0, 0.0));
         }
         let key = kw::GROW_TYPE;
         let grow_type = layer.get(key).as_keyword().filter(|_| layer.kind() == Some(kw::TEXT));
@@ -117,6 +118,10 @@ impl<W: Watch> Session<'_, W> {
         let layer = self.open.now().get(id).context("the layer is not there")?;
         let now = place(layer).context("the layer has no place")?;
         let by = Point::new(x.unwrap_or(now.x) - now.x, y.unwrap_or(now.y) - now.y);
+        self.move_by(id, by)
+    }
+
+    fn move_by(&mut self, id: Uuid, by: Point) -> Result<()> {
         let matrix = Matrix::translation(by);
         let before = self.open.now().clone();
         let moved: Vec<(Uuid, Matrix)> = tree::with_children_ids(&before, id).into_iter().map(|id| (id, matrix)).collect();
