@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::Objects;
-use penpot_sync_engine::value::{Shape, Value};
+use penpot_sync_engine::value::{Map, Shape, Value};
 
 #[derive(Default)]
 pub struct Differences {
@@ -62,6 +62,25 @@ fn apart(one: &Value, other: &Value) -> Option<f64> {
     }
 }
 
+/// Where two values stop being the same, and what each one has there.
+fn first_apart(one: &Value, other: &Value) -> String {
+    let inside = |key: String, one: &Value, other: &Value| format!("{key} {}", first_apart(one, other));
+    if let (Value::Map(a), Value::Map(b)) = (one, other)
+        && let Some((key, _)) = a.iter().chain(b.iter()).find(|(key, _)| a.find(key) != b.find(key))
+    {
+        let of = |map: &Map| map.find(key).cloned().unwrap_or_default();
+        return inside(format!("{key:?}"), &of(a), &of(b));
+    }
+    if let (Some(a), Some(b)) = (one.items(), other.items())
+        && a.len() == b.len()
+        && let Some(at) = (0..a.len()).find(|at| a[*at] != b[*at])
+    {
+        return inside(at.to_string(), &a[at], &b[at]);
+    }
+    let short = |value: &Value| format!("{value:?}").chars().take(160).collect::<String>();
+    format!("ours {} theirs {}", short(one), short(other))
+}
+
 /// The ids of the shadows that come from a token are made on the spot.
 fn without_ids(shadows: &Value) -> Value {
     let plain = shadows.items().unwrap_or_default().iter().map(|shadow| {
@@ -93,8 +112,7 @@ fn compare_layer(id: Uuid, ours: &Shape, theirs: &Shape, all: &mut Differences) 
         *count += 1;
         *most = most.max(by.unwrap_or(f64::INFINITY));
         if first.len() < 3 {
-            let short = |value: &Value| format!("{value:?}").chars().take(220).collect::<String>();
-            first.push(format!("{id} ours {} theirs {}", short(&one), short(&other)));
+            first.push(format!("{id} {}", first_apart(&one, &other)));
         }
     }
     all.layers += usize::from(different);

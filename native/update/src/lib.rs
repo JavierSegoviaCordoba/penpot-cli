@@ -4,7 +4,9 @@
 
 //! The whole update of a library in a Penpot file, as the page of Penpot and the program in ClojureScript do it, without any of them.
 
+mod aligning;
 pub mod answer;
+mod by_hand;
 pub mod carrying;
 mod changes;
 pub mod clock;
@@ -17,6 +19,7 @@ pub mod fonts;
 pub mod frames;
 mod guarded;
 mod guides;
+pub mod hugging;
 pub mod job;
 pub mod layers;
 pub mod libraries;
@@ -42,6 +45,7 @@ pub mod team_fonts;
 pub mod text_sizes;
 pub mod tokens;
 mod unknown_fonts;
+pub mod untied;
 pub mod update;
 pub mod version;
 mod words;

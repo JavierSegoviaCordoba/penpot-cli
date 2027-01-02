@@ -32,13 +32,15 @@ fn parts(clock: &Clock) -> Value {
 /// `file`: as the job says it.
 /// {layer [kind]}, the kinds as the guard names them.
 fn asked(asked: &Asked) -> Value {
-    let (carried, followed) = (&asked.carried, &asked.followed);
+    let all = [("layers", &asked.carried), ("text-style", &asked.aligned), ("tokens", &asked.followed)];
     let kinds = |layer: &Uuid| {
-        let kinds = [("layers", carried.contains(layer)), ("tokens", followed.contains(layer))];
-        let kinds = kinds.into_iter().filter(|(_, is)| *is).map(|(kind, _)| Keyword::new(kind).into());
+        let kinds = all
+            .iter()
+            .filter(|(_, layers)| layers.contains(layer))
+            .map(|(kind, _)| Keyword::new(kind).into());
         (Value::from(*layer), Value::vector(kinds.collect()))
     };
-    let all: Map = carried.union(followed).map(kinds).collect();
+    let all: Map = all.iter().flat_map(|(_, layers)| layers.iter()).map(kinds).collect();
     Value::Map(all.into())
 }
 

@@ -17,6 +17,7 @@ use serde::Deserialize;
 const SYNC: &str = "event sync-file";
 const SWAPPED: &str = "swapped pieces in their place";
 pub const LAYING_OUT: &str = "laying out a page again";
+const KEPT: [&str; 3] = ["keep", "keep the alignment", "update"];
 const TOKENS: &str = "event propagate-workspace-tokens";
 
 #[derive(Deserialize)]
@@ -109,6 +110,7 @@ impl Record {
                 commit.part == TOKENS && commit.origin.ends_with("update-shapes-buffer")
             }),
             Step::TokensLaidOut => self.take(usize::MAX, |commit| commit.part == TOKENS),
+            Step::Kept => self.take(usize::MAX, |commit| KEPT.contains(&&*commit.part)),
             Step::PageOpened(_) => self.take_of(page, "opening another page"),
             Step::PageLaidOut(_) => self.take_of(page, LAYING_OUT),
             Step::Drawings(_) => self.take_of(page, "drawings in their frame"),

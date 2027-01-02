@@ -4,9 +4,10 @@
 
 //! Does an update while it looks at what the page of Penpot did in the same one, commit by commit, and says the first differences of each step.
 //!
-//! against <file before> <library> <folder of the run> <build/native/renderer> [theirs] [follow]
+//! against <file before> <library> <folder of the run> <build/native/renderer> [theirs] [tokens] [follow] [text] [component] [hidden]
 //!
-//! With `theirs`, each step starts from what Penpot had, so a difference is of that step alone. With `follow`, the run was asked to follow the components.
+//! With `theirs`, each step starts from what Penpot had, so a difference is of that step alone. With `tokens`, the library was not taken. The other ones are
+//! what the run was asked to do: to follow the components, and what it had to keep.
 
 mod differences;
 mod record;
@@ -27,6 +28,7 @@ use penpot_sync_engine::cljs::use_numbered_ids;
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::transit::read_from;
 use penpot_sync_engine::value::{Pool, Value};
+use penpot_update::carrying::Keep;
 use penpot_update::clock::Clock;
 use penpot_update::faults::{Said, Verify};
 use penpot_update::fonts::known_fonts;
@@ -59,12 +61,14 @@ fn main() -> Result<()> {
     let mut open = Open::new(files.clone(), id, Stage::new(&code, &catalog)?, &fonts)?;
     let taken: Vec<_> = (!asked("tokens")).then_some(library_id).into_iter().collect();
     let rules = Verify::new(&Said::default())?;
+    let kinds = [("text", Keep::Text), ("component", Keep::Component), ("hidden", Keep::Hidden)];
+    let keep: Vec<Keep> = kinds.into_iter().filter(|(name, _)| asked(name)).map(|(_, kind)| kind).collect();
     let mut clock = Clock::default();
     let ask = Ask {
         libraries: &taken,
         fonts: &known,
         follow: asked("follow").then_some(&rules),
-        keep: &[],
+        keep: &keep,
     };
     update(&mut open, &ask, &mut clock, &mut theirs)?;
     rest::compare(&open, run)?;

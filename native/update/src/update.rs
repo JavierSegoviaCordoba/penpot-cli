@@ -6,7 +6,6 @@
 
 use anyhow::Result;
 use penpot_checks::design::Design;
-use penpot_checks::keep::aligned::Alignments;
 use penpot_checks::keep::lines::lines;
 use penpot_sync_engine::cljs::Uuid;
 use penpot_sync_engine::model::Change;
@@ -17,7 +16,6 @@ use crate::carrying::Keep;
 use crate::clock::Clock;
 use crate::faults::Verify;
 use crate::open::Open;
-use crate::stopped::Stopped;
 use crate::sync::Synced;
 
 /// What has just ended.
@@ -30,6 +28,8 @@ pub enum Step {
     Followed,
     Tokens,
     TokensLaidOut,
+    /// What a person had put is in the layers that were made again, and the texts have the alignment that they gave.
+    Kept,
     /// A page of the file, by its place.
     PageOpened(usize),
     PageLaidOut(usize),
@@ -74,6 +74,8 @@ const MOST_ROUNDS: usize = 3;
 pub struct Asked {
     /// Layers of before whose content is now in another one.
     pub carried: FxHashSet<Uuid>,
+    /// Texts that have again the alignment that a person gave them.
+    pub aligned: FxHashSet<Uuid>,
     /// Layers that follow their components again.
     pub followed: FxHashSet<Uuid>,
 }
@@ -117,7 +119,9 @@ pub fn update(open: &mut Open, ask: &Ask, clock: &mut Clock, watch: &mut impl Wa
 
     on_purpose.carried = clock.time("what is kept", || open.carry(&before, ask.keep))?.into_iter().collect();
     open.follow_own(Synced::default())?;
-    clock.time("alignments", || keep_alignments(open, &before))?;
+    on_purpose.aligned = clock.time("alignments", || open.align_again(&before))?.into_iter().collect();
+    open.follow_own(Synced::default())?;
+    watch.after(Step::Kept, open)?;
     lay_out_changed(open, clock, watch)?;
     if let Some(rules) = ask.follow {
         on_purpose.followed.extend(follow_again(open, rules, clock, watch)?);
@@ -174,21 +178,6 @@ fn take(open: &mut Open, library: Uuid, clock: &mut Clock, watch: &mut impl Watc
         open.write_positions()
     })?;
     watch.after(Step::LaidOut, open)
-}
-
-/// A text of a copy whose alignment a person chose, and that the sync took away.
-fn keep_alignments(open: &Open, before: &Design) -> Result<()> {
-    let all = Alignments::of(before);
-    for page in &open.pages {
-        let lost = before.page(open.id, page.id).map(|old| all.lost(old, &page.objects)).unwrap_or_default();
-        if let Some((text, _)) = lost.first() {
-            return Err(Stopped::unsupported(format!(
-                "{} texts, as {text}, lose the alignment that a person gave them, and to give it back is not done yet",
-                lost.len()
-            )));
-        }
-    }
-    Ok(())
 }
 
 /// The lines of the drawings that were not there before have the thickness of their component.

@@ -9,15 +9,13 @@ use penpot_checks::design::Design;
 use penpot_checks::keep::carried::{Carried, Held};
 use penpot_checks::plain::base_name;
 use penpot_renderer::page::{lay_out_boards, resize_texts};
-use penpot_sync_engine::apply::apply;
-use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
-use penpot_sync_engine::component::{has_any_layout, touched_group};
-use penpot_sync_engine::model::{Action, Objects, Operation, tree};
-use penpot_sync_engine::text::get_diff_attrs;
+use penpot_sync_engine::cljs::{Uuid, kw};
+use penpot_sync_engine::component::touched_group;
+use penpot_sync_engine::model::{Objects, tree};
 use penpot_sync_engine::value::Shape;
 use serde::Deserialize;
 
-use crate::layers::Layers;
+use crate::by_hand::{edit, show};
 use crate::open::Open;
 use crate::stopped::Stopped;
 use crate::words::{with_words, words};
@@ -69,8 +67,7 @@ impl Open<'_> {
                 continue;
             };
             if keeps_hidden && changes_seen(was, now) && !is_covered(old, &new, *to) {
-                check_parent(&new, now)?;
-                edit(&mut layers, *to, kw::HIDDEN, was.get(kw::HIDDEN).truthy().into())?;
+                show(&mut layers, *to, was.get(kw::HIDDEN).truthy())?;
                 shown.push(*to);
             }
             match held {
@@ -78,7 +75,6 @@ impl Open<'_> {
                     let (said, content) = (words(&was.get(kw::CONTENT)), now.get(kw::CONTENT));
                     if said != words(&content) {
                         let content = with_words(&content, &said);
-                        check_tokens(now, &get_diff_attrs(&now.get(kw::CONTENT), &content)?)?;
                         edit(&mut layers, *to, kw::CONTENT, content)?;
                         texts.push(*to);
                     }
@@ -99,23 +95,6 @@ impl Open<'_> {
     }
 }
 
-/// As when a person does it: the layer of a copy says that it is not as its component.
-fn edit(layers: &mut Layers, id: Uuid, attribute: Keyword, value: penpot_sync_engine::value::Value) -> Result<()> {
-    let operation = Operation::Set {
-        attribute,
-        value,
-        ignore_touched: Some(false),
-        ignore_geometry: Some(false),
-    };
-    let operations = vec![operation];
-    apply(layers.objects, &Action::Modify { id, operations })?;
-    *layers.changed = true;
-    if attribute == kw::CONTENT {
-        layers.texts.insert(id);
-    }
-    Ok(())
-}
-
 fn changes_seen(was: &Shape, now: &Shape) -> bool {
     touched_group(was, kw::VISIBILITY_GROUP) && was.get(kw::HIDDEN).truthy() != now.get(kw::HIDDEN).truthy()
 }
@@ -124,34 +103,4 @@ fn changes_seen(was: &Shape, now: &Shape) -> bool {
 fn is_covered(old: &Objects, new: &Objects, id: Uuid) -> bool {
     let is_hidden = |id: &Uuid| new.get(*id).is_some_and(|layer| layer.get(kw::HIDDEN).truthy());
     tree::parent_ids(new, id).iter().any(|parent| !old.contains(*parent) && is_hidden(parent))
-}
-
-/// `fix-hug-parents-sizing`, when it could have something to do.
-fn check_parent(objects: &Objects, layer: &Shape) -> Result<()> {
-    let Some(parent) = layer.parent_id().and_then(|parent| objects.get(parent)) else {
-        return Ok(());
-    };
-    let is = |layer: &Shape, side: Keyword, value: Keyword| layer.get(side).as_keyword() == Some(value);
-    let children = || parent.children().iter().filter_map(|id| objects.get(*id));
-    let collapses = |side: &Keyword| is(parent, *side, kw::AUTO) && children().any(|child| is(child, *side, kw::FILL));
-    if has_any_layout(parent) && [kw::LAYOUT_ITEM_H_SIZING, kw::LAYOUT_ITEM_V_SIZING].iter().any(collapses) {
-        return Err(Stopped::unsupported(format!(
-            "the layer {} (\"{}\") is hidden or shown again in a board that takes the size of what fills it, and what its sizes become is not done yet",
-            layer.id(),
-            base_name(layer)
-        )));
-    }
-    Ok(())
-}
-
-fn check_tokens(layer: &Shape, attributes: &[Keyword]) -> Result<()> {
-    let has_tokens = layer.get(kw::APPLIED_TOKENS).as_map().is_some_and(|tokens| !tokens.is_empty());
-    if has_tokens && !attributes.is_empty() {
-        return Err(Stopped::unsupported(format!(
-            "the words that a person wrote go to the text {} (\"{}\"), that has several styles and tokens, and which tokens stay is not done yet",
-            layer.id(),
-            base_name(layer)
-        )));
-    }
-    Ok(())
 }

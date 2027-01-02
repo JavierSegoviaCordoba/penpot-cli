@@ -9,19 +9,20 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use penpot_renderer::page::{Stage, lay_out_boards, resize_texts};
-use penpot_sync_engine::cljs::{Uuid, kw};
+use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::geom::Modifiers;
 use penpot_sync_engine::value::{Map, Shape, ordered};
 
 use crate::frames::modify;
 use crate::layers::Layers;
 use crate::open::Open;
-use crate::stopped::Stopped;
 
 /// A map with no more than these is walked as it was written.
 const SMALL_MAP: usize = 8;
 /// No layer gets a side shorter than this.
 const LEAST: f64 = 0.01;
+/// `mth/close?`
+const CLOSE: f64 = 0.001;
 
 /// A layer of a page and what it should have.
 pub trait Mend {
@@ -89,17 +90,37 @@ fn resize(stage: &mut Stage, layers: &mut Layers, piece: &impl Mend) -> Result<(
         let (Some(layer), Some(length)) = (layers.objects.get(piece.layer()), length.as_number()) else {
             continue;
         };
-        if layer.kind() == Some(kw::TEXT) {
-            return Err(Stopped::unsupported(format!(
-                "the text {} gets another size by hand, and how it grows after that is not done yet",
-                piece.layer()
-            )));
+        let is_width = side.as_keyword() == Some(kw::WIDTH);
+        if let Some(grows) = grow_type(layer, is_width, length) {
+            let mut text = layer.as_ref().clone();
+            text.set(kw::GROW_TYPE, grows);
+            layers.put(text);
+            stage.update(layers.objects)?;
         }
-        let (width, height) = sides(layer, side.as_keyword() == Some(kw::WIDTH), length.max(LEAST));
+        let Some(layer) = layers.objects.get(piece.layer()) else {
+            continue;
+        };
+        let (width, height) = sides(layer, is_width, length.max(LEAST));
         let modifiers = Modifiers::change_size(layer, width, height)?;
         modify(stage, layers, &[(piece.layer(), modifiers)])?;
     }
     Ok(())
+}
+
+/// `next-grow-type`: a text that gets a side by hand does not take it from its words any more.
+fn grow_type(layer: &Shape, is_width: bool, length: f64) -> Option<Keyword> {
+    let (auto_width, auto_height) = (Keyword::new("auto-width"), kw::AUTO_HEIGHT);
+    let now = layer.get(kw::GROW_TYPE).as_keyword()?;
+    let side = if is_width { kw::WIDTH } else { kw::HEIGHT };
+    let scale = length / layer.get(kw::SELRECT).get(side).as_number()?;
+    if layer.kind() != Some(kw::TEXT) || (scale - 1.0).abs() <= CLOSE {
+        return None;
+    }
+    match is_width {
+        false if [auto_width, auto_height].contains(&now) => Some(Keyword::new("fixed")),
+        true if now == auto_width => Some(auto_height),
+        _ => None,
+    }
 }
 
 /// `change-dimensions-modifiers`: the other side goes with this one when the layer keeps its proportion.
