@@ -102,11 +102,17 @@ fn of_layer(active: &Active, applied: &Map) -> Result<Vec<(Attributes, Vec<Keywo
         .collect())
 }
 
-pub fn collect(active: &Active, objects: &Objects) -> Result<Vec<Group>> {
+/// All the layers of a page, as ClojureScript walks them.
+pub fn walked(objects: &Objects) -> Vec<Uuid> {
     let mut layers: Vec<Uuid> = objects.ids().collect();
     if objects.is_hashed() {
         layers.sort_by_cached_key(|id| objects.place(*id));
     }
+    layers
+}
+
+/// `collect-shapes-update-info`
+pub fn collect(active: &Active, objects: &Objects, layers: Vec<Uuid>) -> Result<Vec<Group>> {
     // Most layers share their tokens with others of the same style, which are kept once.
     let mut known: HashMap<*const Map, (Arc<Map>, Rc<Vec<_>>)> = HashMap::new();
     let mut places: HashMap<Vec<Keyword>, usize> = HashMap::new();

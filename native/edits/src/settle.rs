@@ -23,7 +23,7 @@ impl<W: Watch> Session<'_, W> {
             self.heard.retain(|heard| !heard.components.is_empty());
             let waiting = [
                 (Turn::Boards, !self.boards.is_empty()),
-                (Turn::Texts, self.texts.is_some() || !self.rewritten.is_empty()),
+                (Turn::Texts, self.texts.is_some() || !self.unmeasured.is_empty()),
                 (Turn::Components, !self.heard.is_empty()),
                 (Turn::Fonts, !self.fonts_later.is_empty()),
             ];
@@ -91,6 +91,7 @@ impl<W: Watch> Session<'_, W> {
         let mut texts = self.texts.take().unwrap_or_default();
         if texts.alone && self.watch.joins_rewritten() {
             texts.ids.append(&mut self.rewritten);
+            self.unmeasured.clear();
             texts.alone = false;
         }
         let Texts { ids, group, alone } = texts;
@@ -100,6 +101,7 @@ impl<W: Watch> Session<'_, W> {
 
     /// `apply-wasm-modifiers` with the sizes that some texts need. The components do not follow it when it is `alone`, nor when no text has another size.
     pub(crate) fn resize(&mut self, by: By, group: Group, ids: &[Uuid], alone: bool) -> Result<()> {
+        self.unmeasured.retain(|id| !ids.contains(id));
         let same = same_sizes(&mut self.open.stage, &self.open.pages[self.open.page].objects, ids)?;
         let heard = self.heard.len();
         self.commit(by, group, |session| {

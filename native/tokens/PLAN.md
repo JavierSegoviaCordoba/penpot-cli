@@ -41,7 +41,8 @@ compares every layer of the file each time that it wrote the tokens.
 | The guides of a board that moves | `src/write/guides.rs` | `data/workspace/guides.cljs` 111 | proven |
 | A token that changes, is renamed, added or deleted | `src/set_token.rs` | `:set-token`, `common/src/app/common/files/changes.cljc` 1084 | proven |
 
-`scoped-shapes` is out: an update never limits itself to some layers.
+`scoped-shapes` is `write_in` in `write/mod.rs`, for a new copy of a component: proven in `native/edits` with the case `making`. It does not
+look at the guides, and an update never limits itself to some layers.
 
 ## What it gives back
 

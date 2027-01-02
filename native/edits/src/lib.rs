@@ -6,9 +6,13 @@
 //! its texts, and the copies of the components that changed.
 
 mod arranging;
+mod asked;
 mod commit;
 mod components;
+mod copying;
 mod dangling;
+mod drawing;
+mod flexing;
 mod following;
 mod giving;
 mod history;
@@ -19,7 +23,9 @@ mod moving;
 mod noted;
 pub mod operation;
 mod ordering;
+mod painting;
 mod properties;
+mod relocating;
 mod removing;
 mod session;
 mod setting;

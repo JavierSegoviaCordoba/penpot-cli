@@ -61,6 +61,14 @@ pub fn collapsed(objects: &Objects, parent: &Shape) -> Vec<Keyword> {
     sides_of_parent(parent, &children)
 }
 
+/// `change-h-sizing?` and `change-v-sizing?` of a board that has no other layers than these, which can be none.
+pub fn collapsed_by(objects: &Objects, parent: &Shape) -> Vec<Keyword> {
+    if !has_any_layout(parent) {
+        return Vec::new();
+    }
+    sides_of_parent(parent, &children(objects, parent))
+}
+
 /// `fix-parent-sizing`, once the children say what they say.
 pub fn fixed_parent(objects: &Objects, parent: &Shape) -> Vec<Keyword> {
     sides_of_parent(parent, &children(objects, parent))

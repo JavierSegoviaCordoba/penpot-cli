@@ -9,9 +9,10 @@ use penpot_sync_engine::component::component_of;
 use penpot_sync_engine::value::Shape;
 
 use crate::arranging::not_taken;
+use crate::asked::Set;
 use crate::giving::attributes;
 use crate::moving::place;
-use crate::operation::Set;
+use crate::painting::fills;
 use crate::properties::{key, with};
 use crate::session::Session;
 use crate::watch::Watch;
@@ -21,13 +22,28 @@ const SAME: f64 = 0.02;
 
 impl<W: Watch> Session<'_, W> {
     pub(crate) fn set(&mut self, set: &Set) -> Result<()> {
+        let id = self.layer(&set.id)?;
+        self.set_layer(id, set)
+    }
+
+    pub(crate) fn set_layer(&mut self, id: Uuid, set: &Set) -> Result<()> {
         if set.says_nothing() {
             bail!("no change given");
         }
-        let id = self.layer(&set.id)?;
+        let layer = self.open.now().get(id).context("the layer is not there")?;
+        let is_text = layer.kind() == Some(kw::TEXT);
+        if let Some(name) = set.of_a_text().filter(|_| !is_text) {
+            bail!("it is not a text: {name}");
+        }
         if let Some(name) = &set.name {
             self.rename(id, name)?;
         }
+        if is_text {
+            self.write_letters(id, set)?;
+        } else if let Some(asked) = &set.fills {
+            self.write(id, kw::FILLS, fills(asked)?)?;
+        }
+        self.paint_layer(id, set)?;
         if let Some(hidden) = set.hidden {
             self.hide(id, hidden)?;
         }

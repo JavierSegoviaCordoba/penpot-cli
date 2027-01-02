@@ -55,7 +55,12 @@ pub fn content(words: &str) -> Value {
     node(Map::default(), "root", vec![node(Map::default(), "paragraph-set", paragraphs)])
 }
 
-/// `update-text-attrs`: in the paragraphs and in what they have inside.
+/// `paragraph-attrs`
+fn of_a_paragraph(attribute: Keyword) -> bool {
+    matches!(attribute.name(), "text-align" | "text-direction")
+}
+
+/// `update-text-attrs`, in the paragraphs and in what they have inside, and `update-paragraph-attrs`, only in the paragraphs.
 pub fn with_style(content: &Value, style: &Style) -> Value {
     let Value::Map(map) = content else { return content.clone() };
     let mut map = map.as_ref().clone();
@@ -64,8 +69,9 @@ pub fn with_style(content: &Value, style: &Style) -> Value {
         let children = children.items().unwrap_or_default().iter();
         map.set(kw::CHILDREN, Value::vector(children.map(|child| with_style(child, style)).collect()));
     }
-    if !map.get(kw::TEXT).is_nil() || map.get(kw::TYPE).as_text() == Some("paragraph") {
-        for (key, value) in style {
+    let is_paragraph = map.get(kw::TYPE).as_text() == Some("paragraph");
+    if !map.get(kw::TEXT).is_nil() || is_paragraph {
+        for (key, value) in style.iter().filter(|(key, _)| is_paragraph || !of_a_paragraph(*key)) {
             if value.is_nil() {
                 map.remove(&(*key).into());
             } else {

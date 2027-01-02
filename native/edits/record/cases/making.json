@@ -1,0 +1,74 @@
+{
+  "steps": [
+    [
+      {"op": "board", "as": "$row", "name": "row", "page": "$first", "x": 1000, "y": 100, "width": 300, "height": 60, "fills": ["#FFEEDD"], "tokens": {"color.card": "fill"}},
+      {"op": "layout", "id": "$row", "type": "flex", "layout": {"layout-align-items": "center", "layout-gap": {"column-gap": 12}, "layout-padding": {"p1": 8, "p2": 16, "p3": 8, "p4": 16}}},
+      {"op": "text", "as": "$title", "name": "title", "to": "$row", "text": "John Doe", "growType": "auto-width", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14"},
+      {"op": "component", "id": "$row", "as": "$component", "name": "Cards / row"}
+    ],
+    [
+      {"op": "board", "as": "$page", "name": "page", "page": "$first", "x": 2000, "y": 100, "width": 400, "height": 600, "fills": ["#FAFAFA"], "clip": true}
+    ],
+    [
+      {"op": "board", "as": "$list", "name": "list", "to": "$page", "parentX": 20, "parentY": 30, "width": 320, "height": 200, "fills": [], "corners": 8, "strokes": [{"strokeColor": "#AABBCC", "strokeWidth": 1, "strokeStyle": "solid", "strokeAlignment": "inner"}], "shadows": [{"offsetX": 0, "offsetY": 2, "blur": 6, "color": {"color": "#112233", "opacity": 0.3}}]}
+    ],
+    [
+      {"op": "layout", "id": "$list", "type": "flex", "layout": {"layout-flex-dir": "column", "layout-item-v-sizing": "auto", "layout-gap": {"row-gap": 10}}}
+    ],
+    [
+      {"op": "copy", "component": "$component", "as": "$one", "to": "$list", "name": "first"}
+    ],
+    [
+      {"op": "copy", "component": "Cards / row", "as": "$two", "to": "$list", "index": 0}
+    ],
+    [
+      {"op": "copy", "component": "$component", "as": "$free", "page": "$first", "x": 2500, "y": 100}
+    ],
+    [
+      {"op": "copy", "component": "$component", "as": "$placed", "to": "$page", "parentX": 40, "parentY": 400, "width": 260}
+    ],
+    [
+      {"op": "text", "as": "$words", "name": "words", "to": "$list", "text": "Jane Doe", "growType": "auto-width", "align": "center", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14"}
+    ],
+    [
+      {"op": "text", "as": "$long", "name": "long", "to": "$page", "parentX": 20, "parentY": 300, "width": 120, "text": "Some words that go in several lines", "growType": "auto-height", "fills": ["#336699"], "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14"}
+    ],
+    [
+      {"op": "rectangle", "as": "$dot", "name": "dot", "to": "$list", "width": 24, "height": 24, "fills": ["#336699"], "corners": [4, 4, 0, 0], "opacity": 0.5}
+    ],
+    [
+      {"op": "ellipse", "as": "$ring", "name": "ring", "to": "$page", "parentX": 300, "parentY": 500, "width": 40, "height": 40, "fills": ["#123456"], "constraints": {"h": "right", "v": "bottom"}}
+    ],
+    [
+      {"op": "move", "id": "$dot", "to": "$page", "index": 0}
+    ],
+    [
+      {"op": "move", "id": "$ring", "to": "$list", "index": 1}
+    ],
+    [
+      {"op": "move", "id": "$free", "to": "$page"}
+    ],
+    [
+      {"op": "move", "id": "$words", "index": 0}
+    ],
+    [
+      {"op": "set", "id": "$page", "width": 440}
+    ],
+    [
+      {"op": "set", "id": "$row", "layout": {"layout-padding": {"p1": 4}}}
+    ],
+    [
+      {"op": "set", "id": "$words", "align": "right", "fontSize": "16"},
+      {"op": "set", "id": "$long", "fills": ["#663399"]}
+    ],
+    [
+      {"op": "move", "id": "$one", "to": "page"}
+    ],
+    [
+      {"op": "copy", "component": "$component", "as": "$last", "to": "$list", "layout": {"layout-item-h-sizing": "fill"}, "tokens": {"color.card": "fill"}}
+    ],
+    [
+      {"op": "set", "id": "$dot", "strokes": [{"strokeColor": "#000000", "strokeWidth": 2}], "corners": 3}
+    ]
+  ]
+}

@@ -5,11 +5,10 @@
 //! A layer that gets tokens: `token!` and `lay-out-around!` of the program.
 
 use anyhow::{Context, Result, bail};
-use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
+use penpot_sync_engine::cljs::{Keyword, Uuid};
 use penpot_sync_engine::component::has_any_layout;
 use penpot_sync_engine::model::tree;
-use penpot_tokens::write::{Active, Given};
-use penpot_update::open::Leaf;
+use penpot_tokens::write::Given;
 use serde_json::Value as Json;
 
 use crate::commit::By;
@@ -106,7 +105,7 @@ impl<W: Watch> Session<'_, W> {
 
     /// `apply-token`
     fn give_kind(&mut self, id: Uuid, token: &str, attributes: &[Keyword]) -> Result<()> {
-        let active = Active::of(&self.open.files, self.open.id, self.fonts)?.context("the file has no active theme, so its tokens have no value")?;
+        let active = self.active()?.context("the file has no active theme, so its tokens have no value")?;
         let objects = self.open.now();
         let layer = objects.get(id).context("the layer is not there")?;
         let parent = layer.parent_id().and_then(|parent| objects.get(parent));
@@ -130,18 +129,7 @@ impl<W: Watch> Session<'_, W> {
         })?;
         let mut asked = None;
         self.commit(By::Edit, group, |session| {
-            let Leaf { objects, guides, .. } = &mut session.open.pages[page];
-            let current = objects.clone();
-            let written = given.write(&active, &current, objects)?;
-            for id in &written.changed {
-                if let (Some(before), Some(after)) = (current.get(*id), objects.get(*id)) {
-                    guides.follow(before, after);
-                }
-            }
-            let is_text = |id: &Uuid| objects.get(*id).is_some_and(|layer| layer.kind() == Some(kw::TEXT));
-            session.open.texts.extend(written.changed.iter().copied().filter(is_text));
-            session.open.bring_fonts()?;
-            session.open.stage.update(&session.open.pages[page].objects)?;
+            let written = session.put_values(page, |current, objects| given.write(&active, current, objects))?;
             asked = Some(written);
             Ok(())
         })?;

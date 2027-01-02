@@ -13,9 +13,14 @@ its own, or that no recorded commit checks; **refused**, the work stops with the
 |---|---|---|---|
 | `token`, another value | `src/tokens.rs` | `:set-token`, `propagate-workspace-tokens` | proven |
 | `set` with `tokens` | `src/giving.rs` | `apply-token`, by kinds of values | proven |
+| `board`, `rectangle`, `ellipse` and `text`, new ones | `src/drawing.rs`, `src/writing.rs`, `src/lettering.rs` | `create-shape` of the plugins, `setup-shape`, `update-attrs` | proven |
+| `copy`, of a component of the file | `src/copying.rs`; `sync/instance.rs` of the engine | `instantiate-component`, `make-component-instance`, `propagate-workspace-tokens` with a scope | proven |
+| `copy`, of a component of a library | the same | the same | ported |
+| `layout`, of the type `flex` | `src/flexing.rs` | `create-layout-from-id` | proven |
+| `move`, and the place of what is new | `src/relocating.rs` | `relocate-shapes`, `generate-relocate` | proven, and into a main or a group ported |
+| `set` with `fills`, `strokes`, `shadows`, `corners`, `clip`, `constraints`, `opacity` and the letters of a text | `src/painting.rs`, `src/writing.rs` | the setters of the plugins | proven |
 | `set` with `name`, `hidden`, `layout`, `width`, `height`, `x`, `y`, `parentX` and `parentY` | `src/setting.rs`, `src/arranging.rs`, `src/moving.rs` | `rename-shape-or-variant`, `update-shape-flags`, `update-layout`, `update-layout-child`, `update-dimensions`, `update-position` | proven |
 | `set` in a layer of a copy | `src/marked.rs`, `src/still.rs`, `src/untied.rs` | `set-shape-attr`, `calculate-ignore-tree-wasm`, `generate-unapply-tokens` | proven |
-| `text`, a new one, with its board, its font and its letters | `src/writing.rs`, `src/lettering.rs` | `createText`, `relocate-shapes`, `update-attrs` | proven |
 | `remove`, which hides the layer of a copy | `src/removing.rs` | `delete-shapes`, `generate-delete-shapes`, `fix-hug-parents-sizing` | proven, and the last one ported |
 | The copies of a layer that goes out of a main | `src/dangling.rs` | `propagated-copy-deletions` | proven |
 | `order` with `children` | `src/ordering.rs` | `reorder-children` | proven |
@@ -44,6 +49,7 @@ A real library edited in 7 ways, one of each operation and two tokens:
 | The layers of the pages after each commit, in the order of Penpot | 220 | 220 | 0 |
 | The same, in an invented file: `set` with each of its values | 50 | 50 | 0 |
 | The same, in an invented file: `set` and `remove` in copies and in their mains | 70 | 70 | 0 |
+| The same, in an invented file: new boards, texts, rectangles, ellipses and copies, a flex, and layers that go to another board | 121 | 121 | 0 |
 | The whole file at the end, in the order of Penpot | 1 | 1, but for 41 ids of shadows, which Penpot makes at random | 0 |
 | The whole file at the end, in the order of here | 1 | 0 | numbers up to 0.012 points away, and the lines of one text of a deleted component |
 
@@ -59,7 +65,9 @@ The order of Penpot is the one of its timers, so the same work twice does not le
 
 - Any other operation, and any other key of these ones.
 - `set` with another value, `stroke-width` for the four sides at once, a board that has a grid, or a name with a path.
-- `text` in a grid, a group, a copy, or the board of some variants; with a weight that no text of the page has yet.
+- A new layer in a grid, a copy, or the board of some variants; a text with a weight that no text of the page has yet.
+- `move` into a grid, a copy or the board of some variants, and out of one of them or of a group.
+- A colour of a library, a gradient or a picture as a colour, and the lines with arrows.
 - `remove` of a main; of the last variant; out of a group, a boolean or a grid; of a board where
   a flow or an interaction goes, or that has guides.
 - `order` with a place and not with all the `children`.

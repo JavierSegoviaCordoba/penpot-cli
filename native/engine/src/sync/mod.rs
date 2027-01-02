@@ -15,6 +15,7 @@ mod find;
 mod flex;
 mod follow;
 mod grid;
+mod instance;
 mod layers;
 mod outcome;
 mod place;
@@ -22,7 +23,9 @@ mod same;
 mod text;
 mod tokens;
 
+pub use builder::Changes;
 pub use duplicate::{New, duplicate_main};
+pub use instance::new_copy;
 pub use outcome::{Outcome, frames, outcome};
 
 use std::collections::VecDeque;

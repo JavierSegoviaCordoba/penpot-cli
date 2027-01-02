@@ -23,15 +23,18 @@ mod stroke;
 mod text;
 mod turn;
 
+use std::collections::HashSet;
+
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::Objects;
+use penpot_sync_engine::model::tree::with_children_ids;
 use penpot_sync_engine::refused::Result;
 
 pub use active::Active;
 pub use give::Given;
 
 use action::Action;
-use collect::{Group, collect};
+use collect::{Group, collect, walked};
 use page::Page;
 
 /// What was done in a page, for what Penpot does after it.
@@ -56,9 +59,26 @@ pub struct Written {
 /// is in another page. When something is refused, `objects` can have a part of the work.
 pub fn write(active: &Active, page: Uuid, current: &Objects, objects: &mut Objects) -> Result<Written> {
     let (background, guides) = (active.background_of(page), active.guides_of(page));
-    let groups = collect(active, objects)?;
+    let groups = collect(active, objects, walked(objects))?;
     let mut page = Page::new(current, objects);
     page.follow_guides(guides);
+    let written = run_all(page, active, groups)?;
+    Ok(Written { background, ..written })
+}
+
+/// The same with a scope: only in some layers and in what they have inside, and nothing of the page itself. It does not look at the guides, so
+/// it is only for layers that are new: the ones of a board that was there before would stay behind.
+pub fn write_in(active: &Active, roots: &[Uuid], current: &Objects, objects: &mut Objects) -> Result<Written> {
+    let mut layers: Vec<Uuid> = Vec::new();
+    let mut seen = HashSet::new();
+    for root in roots {
+        layers.extend(with_children_ids(objects, *root).into_iter().filter(|id| seen.insert(*id)));
+    }
+    let groups = collect(active, objects, layers)?;
+    run_all(Page::new(current, objects), active, groups)
+}
+
+fn run_all(mut page: Page, active: &Active, groups: Vec<Group>) -> Result<Written> {
     // A whole text style is written before everything else, whatever its place.
     let (styles, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|group| group.action == Action::Typography);
     for group in styles.iter().chain(&rest) {
@@ -66,7 +86,7 @@ pub fn write(active: &Active, page: Uuid, current: &Objects, objects: &mut Objec
             run(&mut page, active, group, *value, ids)?;
         }
     }
-    Ok(Written { background, ..page.finish() })
+    Ok(page.finish())
 }
 
 fn run(page: &mut Page, active: &Active, group: &Group, value: usize, ids: &[Uuid]) -> Result<()> {

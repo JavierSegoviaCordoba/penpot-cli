@@ -4,6 +4,7 @@
 
 //! A file with a page open, and what that page has still to do.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -11,6 +12,7 @@ use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::{Action, Change, ContainerId, Objects, tree};
 use penpot_sync_engine::value::{Value, ordered};
 use penpot_tokens::fonts::Fonts;
+use penpot_tokens::write::Active;
 use penpot_update::Open;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -62,14 +64,18 @@ pub struct Session<'a, W> {
     pub(crate) fonts_later: Vec<Uuid>,
     /// The names that the operations give to what they make.
     pub(crate) names: FxHashMap<String, Uuid>,
-    /// The texts of the open page that say something else since they were measured, and that nobody asked to measure.
+    /// The texts of the open page that said something else since the program asked for its texts the last time.
     pub(crate) rewritten: Vec<Uuid>,
+    /// The ones of them that nobody has measured. Only for them does the program ask, and then it asks for all.
+    pub(crate) unmeasured: FxHashSet<Uuid>,
     /// The components that are marked as changed when the file is written.
     pub(crate) touched: FxHashSet<Uuid>,
     /// The deleted components whose own layers are not as they were read.
     pub(crate) old_components: FxHashSet<Uuid>,
     /// The layers that the commit of now is asked to move, in the order of the page.
     pub(crate) order: Vec<Uuid>,
+    /// The values of the tokens, and nothing when nobody read them since they changed.
+    pub(crate) active: Option<Option<Rc<Active>>>,
     /// The pages whose layers are not yet in the file.
     dirty: Vec<bool>,
 }
@@ -89,9 +95,11 @@ impl<'a, W: Watch> Session<'a, W> {
             fonts_later: Vec::new(),
             names: FxHashMap::default(),
             rewritten: Vec::new(),
+            unmeasured: FxHashSet::default(),
             touched: FxHashSet::default(),
             old_components: FxHashSet::default(),
             order: Vec::new(),
+            active: None,
             dirty,
         }
     }
@@ -149,7 +157,11 @@ impl<'a, W: Watch> Session<'a, W> {
             }
             let components = of_layers(old, now, &layers);
             if page == self.open.page && matches!(by, By::Edit | By::Tokens) {
-                self.rewritten.extend(layers.iter().filter(|id| is_rewritten(old, now, **id)));
+                let rewritten = layers.iter().copied().filter(|id| is_rewritten(old, now, *id));
+                for id in rewritten {
+                    self.rewritten.push(id);
+                    self.unmeasured.insert(id);
+                }
             }
             self.open.pages[page].objects.settle();
             self.open.pages[page].changed = true;
