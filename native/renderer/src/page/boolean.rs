@@ -13,6 +13,7 @@ use super::bytes::Bytes;
 use super::codes;
 use super::stage::Stage;
 
+const CLOSE: u8 = 4;
 const SEGMENT_SIZE: usize = 28;
 
 impl Stage<'_> {
@@ -42,13 +43,15 @@ impl Stage<'_> {
         let at = self.renderer().call("calculate_bool", &[kind.into()])?;
         let count = self.renderer().read_count(at)?;
         let mut lines = self.renderer().read(at + 4.0, count * SEGMENT_SIZE)?.to_vec();
-        // After the two bytes of the kind there are two that mean nothing: the renderer leaves there what was in its memory.
-        lines
-            .as_chunks_mut::<SEGMENT_SIZE>()
-            .0
-            .iter_mut()
-            .for_each(|segment| segment[2..4].fill(0));
+        lines.as_chunks_mut::<SEGMENT_SIZE>().0.iter_mut().for_each(without_rest);
         self.renderer().call("free_bytes", &[])?;
         Ok(Value::Path(lines.into()))
     }
+}
+
+/// What means nothing is left by the renderer as it was in its memory: the two bytes after the ones of the kind, and the places of a close.
+fn without_rest(segment: &mut [u8; SEGMENT_SIZE]) {
+    let from = if segment[0] == CLOSE { 4 } else { SEGMENT_SIZE };
+    segment[2..4].fill(0);
+    segment[from..].fill(0);
 }

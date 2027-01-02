@@ -7,14 +7,13 @@
 use std::sync::Arc;
 
 use penpot_renderer::page::{Page, Stage, lay_out_page};
-use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
+use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::geom::apply_transform;
 use penpot_sync_engine::model::{Objects, tree};
-use penpot_sync_engine::path::{extent, read};
-use penpot_sync_engine::value::{Matrix, Point, Rect, Shape, Value};
+use penpot_sync_engine::value::{Matrix, Shape, Value};
 
 use crate::moving::resize_groups;
-use crate::{CATALOG, CODE, page, stage};
+use crate::{page, stage};
 
 /// What the engine does, with the lines of a boolean left as they are.
 struct Changing {
@@ -100,58 +99,4 @@ fn what_was_before_in_the_renderer_changes_nothing() {
     let between = laid_out(&mut stage, &other).objects;
     assert_ne!(layers(&first), layers(&between));
     assert_eq!(layers(&laid_out(&mut stage, &page).objects), layers(&first));
-}
-
-/// The page with a boolean of two rectangles of 40 by 20, the second one 10 lower and 10 to the right: with a border in common
-/// the renderer leaves loose lines over it.
-fn with_boolean(kind: &str) -> (Objects, Shape) {
-    let mut page = page();
-    let shape = |id: u128, kind: Keyword, x: f64, y: f64| {
-        let (selrect, corners) = (Rect::make(x, y, 40.0, 20.0), [(x, y), (x + 40.0, y), (x + 40.0, y + 20.0), (x, y + 20.0)]);
-        let mut shape = layers(&page)
-            .into_iter()
-            .find(|layer| layer.kind() == Some(kw::FRAME))
-            .unwrap()
-            .as_ref()
-            .clone();
-        shape.set(kw::ID, Uuid::from_u128(id));
-        shape.set(kw::TYPE, kind);
-        shape.set(kw::PARENT_ID, Uuid::from_u128(1));
-        shape.set(kw::SHAPES, Value::vector(Vec::new()));
-        shape.set(kw::SELRECT, selrect);
-        shape.set(kw::POINTS, Value::vector(corners.map(|(x, y)| Point::new(x, y).into()).to_vec()));
-        for (key, number) in [(kw::X, x), (kw::Y, y), (kw::WIDTH, 40.0), (kw::HEIGHT, 20.0)] {
-            shape.set(key, number);
-        }
-        shape
-    };
-    let inside = [2, 3];
-    let mut boolean = shape(1, kw::BOOL, 10.0, 0.0);
-    boolean.set(kw::BOOL_TYPE, Keyword::new(kind));
-    boolean.set(kw::SHAPES, Value::vector(inside.map(|id| Uuid::from_u128(id).into()).to_vec()));
-    let rect = Keyword::new("rect");
-    let layers = [shape(2, rect, 10.0, 0.0), shape(3, rect, 20.0, 10.0), boolean.clone()];
-    layers.into_iter().for_each(|layer| page.set(layer.id(), layer));
-    (page, boolean)
-}
-
-#[test]
-fn the_lines_of_a_boolean() {
-    let wanted = [
-        ("union", [10.0, 60.0, 0.0, 30.0]),
-        ("intersection", [20.0, 50.0, 10.0, 20.0]),
-        ("difference", [10.0, 50.0, 0.0, 20.0]),
-    ];
-    for (kind, sides) in wanted {
-        let (page, boolean) = with_boolean(kind);
-        let mut stage = Stage::new(&CODE, &CATALOG).unwrap();
-        let lines = stage.boolean(&page, &boolean).unwrap();
-        let around = extent(&read(&lines).unwrap()).unwrap();
-        assert_eq!([around.x1, around.x2, around.y1, around.y2], sides, "{kind}");
-        // The same after another one and with a page in the renderer, which stays there.
-        stage.load(&page).unwrap();
-        let size = stage.measure(Uuid::from_u128(2)).unwrap();
-        assert_eq!(stage.boolean(&page, &boolean).unwrap(), lines);
-        assert_eq!(stage.measure(Uuid::from_u128(2)).unwrap(), size);
-    }
 }

@@ -5,6 +5,7 @@
 //! A page given by this crate to the renderer, against what the program with the code of Penpot gave for the same page (`node/transit.mjs` and a tape).
 //! `PENPOT_DESIGN=<folder>` is another one: `page.transit`, `app.tape` and, when it was recorded with them, its `fonts`.
 
+mod booleans;
 mod given;
 mod moving;
 mod whole;

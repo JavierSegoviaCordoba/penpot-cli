@@ -59,7 +59,7 @@
         layer (fn [n parent] (cond-> (assoc (broken (of-kind (one-of [:path :path :rect :circle :rect :image]))) :id (id n) :parent-id (id parent) :frame-id uuid/zero) (chance 5) (assoc :hidden true)))]
     (-> [(joined 1 inside)]
         (into (map #(layer % 1)) inside)
-        (cond-> nested (-> (assoc 1 (cond-> (joined 2 nested) (chance 50) (-> (assoc :type (one-of [:group :frame])) (dissoc :bool-type))))
+        (cond-> nested (-> (assoc 1 (cond-> (assoc (joined 2 nested) :parent-id (id 1)) (chance 50) (-> (assoc :type (one-of [:group :frame])) (dissoc :bool-type))))
                            (into (map #(layer % 2)) nested))))))
 
 (defn- lines "Many that are almost the same, or the other way around." []
