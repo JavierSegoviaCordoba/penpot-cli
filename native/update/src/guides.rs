@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! The guides of a board go with it: `move-frame-guides` of frontend/src/app/main/data/workspace/guides.cljs. Penpot only does it in the page that is open.
+//! The guides of a board go with it: `move-frame-guides` of frontend/src/app/main/data/workspace/guides.cljs. Penpot only does it in the page that is open:
+//! see `differences`.
 
 use std::sync::Arc;
 

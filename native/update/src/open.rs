@@ -15,6 +15,7 @@ use penpot_sync_engine::model::{Container, ContainerId, File, Files, Objects};
 use penpot_sync_engine::value::Value;
 use rustc_hash::FxHashSet;
 
+use crate::differences::Differences;
 use crate::fonts::read_font;
 use crate::guides::Guides;
 use crate::layers::Layers;
@@ -50,6 +51,8 @@ pub struct Open<'a> {
     pub texts: FxHashSet<Uuid>,
     /// What goes first in each round when the page is laid out again.
     pub first: Vec<First>,
+    /// None, as it starts, is exactly as Penpot.
+    pub differences: Differences,
     fonts: &'a Path,
 }
 
@@ -83,6 +86,7 @@ impl<'a> Open<'a> {
             page: 0,
             texts: FxHashSet::default(),
             first: Vec::new(),
+            differences: Differences::NONE,
             fonts,
         };
         open.bring_fonts()?;
@@ -148,6 +152,7 @@ impl<'a> Open<'a> {
             texts: &mut self.texts,
             changed,
             guides,
+            guides_follow: page == self.page || self.differences.guides_in_every_page,
         };
         (&mut self.stage, layers)
     }

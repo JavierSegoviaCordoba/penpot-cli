@@ -24,6 +24,8 @@ pub struct Layers<'a> {
     /// Whether something changed.
     pub changed: &'a mut bool,
     pub guides: &'a mut Guides,
+    /// Whether the ones of a board go with it.
+    pub guides_follow: bool,
 }
 
 impl Layers<'_> {
@@ -63,7 +65,22 @@ impl Layers<'_> {
         moved.extend(tree.iter().map(|(id, modifiers)| (*id, modifiers.matrix())));
         moved.remove(&Uuid::ZERO);
         let ids: Vec<Uuid> = moved.keys().copied().collect();
-        self.move_each(moved, &ids)
+        self.move_with_guides(moved.into_iter().collect(), &ids)
+    }
+
+    fn move_with_guides(&mut self, moved: Vec<(Uuid, Matrix)>, ids: &[Uuid]) -> Result<()> {
+        let boards: Vec<Arc<Shape>> = match self.guides_follow && !self.guides.is_empty() {
+            true => moved.iter().filter_map(|(id, _)| self.objects.get(*id).cloned()).collect(),
+            false => Vec::new(),
+        };
+        self.move_each(moved, ids)?;
+        for before in boards {
+            if let Some(after) = self.objects.get(before.id()) {
+                self.guides.follow(&before, after);
+            }
+        }
+        *self.changed |= self.guides.moved();
+        Ok(())
     }
 }
 
@@ -74,18 +91,7 @@ impl Page for Layers<'_> {
 
     fn transform(&mut self, asked: &[Uuid], moved: &[(Uuid, Matrix)]) -> Result<()> {
         let ids: Vec<Uuid> = asked.iter().copied().chain(moved.iter().map(|(id, _)| *id)).collect();
-        let boards: Vec<Arc<Shape>> = match self.guides.is_empty() {
-            true => Vec::new(),
-            false => moved.iter().filter_map(|(id, _)| self.objects.get(*id).cloned()).collect(),
-        };
-        self.move_each(moved.iter().copied(), &ids)?;
-        for before in boards {
-            if let Some(after) = self.objects.get(before.id()) {
-                self.guides.follow(&before, after);
-            }
-        }
-        *self.changed |= self.guides.moved();
-        Ok(())
+        self.move_with_guides(moved.to_vec(), &ids)
     }
 
     fn replace(&mut self, layers: Vec<Shape>) -> Result<()> {
@@ -123,8 +129,13 @@ mod tests {
             texts: &mut texts,
             changed: &mut changed,
             guides: &mut guides,
+            guides_follow: true,
         };
-        layers.transform(&[id], &[(id, Matrix::translation(Point::new(3.0, 7.0)))]).unwrap();
+        let moved = [(id, Matrix::translation(Point::new(3.0, 7.0)))];
+        layers.transform(&[id], &moved).unwrap();
+        // As Penpot in a page that is not open.
+        layers.guides_follow = false;
+        layers.transform(&[id], &moved).unwrap();
         let now = guides.now(&page);
         assert_eq!(now[0].1.get(Keyword::new("position")).as_number(), Some(37.0));
         assert!(changed);

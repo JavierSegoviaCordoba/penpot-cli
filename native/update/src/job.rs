@@ -58,6 +58,9 @@ pub struct Job {
     /// What only moved by rounding gets its numbers back.
     #[serde(default)]
     pub still: bool,
+    /// Exactly as Penpot, also where this program does something else on purpose: see `differences`.
+    #[serde(default)]
+    pub strict: bool,
     /// How many files at once.
     #[serde(default = "one")]
     pub at_once: usize,

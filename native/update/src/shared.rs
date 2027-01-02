@@ -19,6 +19,7 @@ use penpot_sync_engine::value::Pool;
 use penpot_tokens::fonts::Fonts;
 
 use crate::clock::Clock;
+use crate::differences::Differences;
 use crate::disk::{read, write};
 use crate::faults::{Said, Verify};
 use crate::fonts::known_fonts;
@@ -97,6 +98,9 @@ impl Shared {
         let mut open = clock.time("starting the renderer", || {
             Open::new(files.clone(), id, Stage::new(&self.code, &self.catalog)?, &self.job.fonts)
         })?;
+        if !self.job.strict {
+            open.differences = Differences::AGREED;
+        }
         let ask = Ask {
             libraries: &self.libraries.taken,
             fonts: &self.known,

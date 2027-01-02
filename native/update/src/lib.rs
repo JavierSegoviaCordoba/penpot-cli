@@ -8,6 +8,7 @@ pub mod answer;
 pub mod carrying;
 mod changes;
 pub mod clock;
+pub mod differences;
 pub mod disk;
 mod drawings;
 pub mod faults;
