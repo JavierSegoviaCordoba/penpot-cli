@@ -8,6 +8,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { data } from './account.mjs';
+import { engineOf } from './engine.mjs';
 import { fullSpeed, lines } from './full-speed.mjs';
 import { lastWords } from './last-words.mjs';
 import { Refusal } from './print.mjs';
@@ -26,14 +27,14 @@ export const versions = (built = ours) => ({
 /** The program went away without an answer. */
 class Ended extends Error {}
 
-/** `design`: a folder with files that were downloaded before. That program knows no server nor account. `built`: where the program is; the tests have another one. */
-export function program({ design, built = ours, ...account }) {
+/** `engine`: what `--engine` says. `design`: a folder with files that were downloaded before. That program knows no server nor account. `built`: where the program is; the tests have another one. */
+export function program({ design, engine: asked, built = ours, ...account }) {
   // Another build is another program: the one of before ends by itself. So are the rules of another design: they are not of the one that began first.
   const rules = process.env.PENPOT_CLI_RULES && path.resolve(process.env.PENPOT_CLI_RULES);
-  // And so is one that has the program in Rust take the libraries.
-  const asked = process.env.PENPOT_CLI_NATIVE, native = asked && asked !== '0' ? (asked === '1' ? asked : path.resolve(asked)) : undefined;
+  // And so is one that takes the libraries in another way.
+  const engine = engineOf(asked);
   const code = path.join(built, 'program.js'), at = fs.existsSync(code) ? fs.statSync(code).mtimeMs : 0;
-  const id = createHash('sha256').update([data, design ?? account.url, built, at, process.env.PENPOT_CLI_TOKEN, process.env.PENPOT_CLI_SESSION, ...(rules ? [rules] : []), ...(native ? [`native ${native}`] : [])].join(' ')).digest('hex').slice(0, 16);
+  const id = createHash('sha256').update([data, design ?? account.url, built, at, process.env.PENPOT_CLI_TOKEN, process.env.PENPOT_CLI_SESSION, ...(rules ? [rules] : []), `engine ${engine}`].join(' ')).digest('hex').slice(0, 16);
   const folder = path.join(os.tmpdir(), `penpot-cli-${os.userInfo().uid}`);
   const words = lastWords(folder, id);
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\penpot-cli-${id}` : path.join(folder, `${id}.sock`);
@@ -43,7 +44,7 @@ export function program({ design, built = ours, ...account }) {
     try { return await connect(); } catch { /* it is not running */ }
     if (!fs.existsSync(path.join(built, 'program.js'))) throw new Refusal('the program is not built: `npm install` and `npm run build`');
     if (process.platform !== 'win32') { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); fs.rmSync(pipe, { force: true }); }
-    const env = { ...process.env, PENPOT_CLI_PIPE: pipe, PENPOT_CLI_RENDERER: path.join(built, 'renderer'), PENPOT_CLI_MEMORY: path.join(data, 'memory.json'), PENPOT_CLI_FULL_SPEED: lines('PID'), ...(rules && { PENPOT_CLI_RULES: rules }), ...(native && { PENPOT_CLI_NATIVE: native }) };
+    const env = { ...process.env, PENPOT_CLI_PIPE: pipe, PENPOT_CLI_RENDERER: path.join(built, 'renderer'), PENPOT_CLI_MEMORY: path.join(data, 'memory.json'), PENPOT_CLI_FULL_SPEED: lines('PID'), ...(rules && { PENPOT_CLI_RULES: rules }), PENPOT_CLI_ENGINE: engine };
     for (const name of ['PENPOT_CLI_DESIGN', 'PENPOT_CLI_ACCOUNT', 'PENPOT_CLI_CACHE', ...(design ? ['PENPOT_CLI_SERVER', 'PENPOT_CLI_TOKEN', 'PENPOT_CLI_SESSION'] : [])]) delete env[name];
     if (design) Object.assign(env, { PENPOT_CLI_DESIGN: design, PENPOT_CLI_HISTORY: path.join(data, 'history', 'folders'), PENPOT_CLI_IDLE: process.env.PENPOT_CLI_IDLE || '5' });
     else Object.assign(env, { PENPOT_CLI_SERVER: account.url, ...(account.file && { PENPOT_CLI_ACCOUNT: account.file }), PENPOT_CLI_HISTORY: path.join(data, 'history', account.slug), PENPOT_CLI_CACHE: path.join(data, 'cache', account.slug) });

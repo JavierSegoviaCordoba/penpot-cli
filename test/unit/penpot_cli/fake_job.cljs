@@ -45,7 +45,8 @@
   [fails? tried]
   (fn [task & [_]]
     (p/let [{:keys [steps]} (task)]
-      {:rows (reduce (fn [rows {:keys [ops after] :as step}]
+      {:read 0.1 :open 0.1
+       :rows (reduce (fn [rows {:keys [ops after] :as step}]
                        (let [bad (some (fn [i] (when (some (rows i) [:failed :skipped]) i)) after) named (or (:named (first ops)) "update")]
                          (conj rows (cond bad {:skipped bad}
                                           (do (swap! tried conj named) (fails? named step)) {:failed (str named " cannot be done")}

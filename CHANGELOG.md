@@ -6,7 +6,8 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Added
 
-- `PENPOT_CLI_NATIVE`, an experiment that is off by default: a program in Rust takes the changes of a library in a file, in seconds. What it does not do, a page does, and it is said why. See the README.
+- A program in Rust takes the changes of the libraries, in seconds and many files at once. What it does not know yet, a page of Penpot does as before, for that file only, and it is said why. `--engine page`, or
+  `PENPOT_CLI_ENGINE=page`, is the way of before for all. `npm run build` makes it if there is a Rust. See the README.
 - `plugin-data` with `value: null` takes the name of the plugin off the layer too, when it was its last data: in JSON it hid the data of a plugin whose name is written the same there.
 - `was` in the operation `plugin-data`: the value that was read. If somebody changed it meanwhile, nothing is written.
 - `fixes --json`: each fault has its `kind`, as `{ "type": "without-token", "property": "color" }`, so a program does not look for words in its text. See `docs/json.md`.

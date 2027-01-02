@@ -16,7 +16,8 @@ import { restoredOutcome, serverOutcome, writeOutcome } from './format/write.mjs
 import { known, loadAll } from './extensions/store.mjs';
 import { inFolder } from './names.mjs';
 import { versions } from './program.mjs';
-import { Refusal, exits, looks, part, pieces, report, say, state, table } from './print.mjs';
+import { option } from './engine.mjs';
+import { Refusal, exits, looks, part, pieces, report, say, state, table, takenBy } from './print.mjs';
 
 const slashes = file => path.resolve(file).replaceAll('\\', '/');
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) { throw new Refusal(`${file}: ${error.message}`); } };
@@ -78,7 +79,7 @@ async function tidyPiece(piece, folder, names) {
 const written = (r, c) => {
   if (c.json) { c.answer(writeOutcome(r)); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : 0; }
   const code = state(r);
-  for (const x of r.pieces ?? []) if (x.by) say(`  ${x.name}: taken by ${x.by}`);
+  takenBy(r.pieces);
   if (!r.error) { report(r.report); for (const f of r.files || []) if (f.report) report(f.report); say(seconds(r.seconds)); }
   return code;
 };
@@ -147,6 +148,7 @@ function said(r, c, request) {
   if (c.json) { c.answer(writeOutcome(r)); return r.error ? exits[r.state] || 4 : r.problems?.length ? 2 : r['left-out'] ? part : 0; }
   const code = state(r.pieces?.some(x => x.problems) ? { ...r, problems: undefined } : r);
   pieces(r.pieces);
+  takenBy(r.pieces);
   looks(r.verify, r.state);
   for (const x of r.reports || []) report(x);
   if (r.error && r.job && request.cmd !== 'undo' && request.cmd) say(`\`penpot-cli resume ${r.job} --fix fix.json\` or \`--without "piece"\` runs it again with only that changed`);
@@ -323,7 +325,7 @@ export const groups = {
     mend: { args: '<file> [page]', summary: 'lays out again what `check` finds out of place', writes: true, async run(c, [file, page]) { return written(await c.ask({ cmd: 'mend', file: await c.names.file(file), pages: page ? [page] : [], dry: c.dry, allow: c.allow }), c); } },
     themes: { args: '<file> <theme...>', summary: 'turns on exactly those themes: "Mode/Light" "Brand/Blue"', writes: true, async run(c, [file, ...themes]) { return written(await c.ask({ cmd: 'themes', file: await c.names.file(file), themes, dry: c.dry, allow: c.allow }), c); } },
     update: {
-      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { from: ['library', 'only that one'], all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'], ...independent },
+      args: '[file]', summary: 'takes what the libraries have new', writes: true, options: { from: ['library', 'only that one'], all: ['', 'every file that is behind, as one write'], project: ['name', 'only of that project'], ...independent, ...option },
       async run(c, [file]) {
         needsOne(c, file);
         if (file && c.independent) throw new Refusal('--independent is for --all: one file is one piece');
@@ -333,11 +335,11 @@ export const groups = {
   },
   'Many changes as one': {
     run: {
-      args: '<job.json>', summary: 'pieces of several files: all of it is saved, or nothing. See docs/jobs.md', writes: true, options: independent,
+      args: '<job.json>', summary: 'pieces of several files: all of it is saved, or nothing. See docs/jobs.md', writes: true, options: { ...independent, ...option },
       async run(c, [from]) { const j = readJson(from), folder = path.dirname(path.resolve(from)), extensions = await loadAll(); return job(c, { cmd: 'run', request: { ...j, allow: [...(j.allow || []), ...c.allow], pieces: await Promise.all((j.pieces || []).map(async x => guardedPiece(extensions, await tidyPiece(x, folder, c.names)))) } }); },
     },
     resume: {
-      args: '<job>', summary: 'runs a job again with only some pieces changed', writes: true, options: { fix: ['fix.json', 'what changes: {"piece": {"ops": {"3": {...}}}}'], without: ['pieces', 'the ones to leave out'], ...independent },
+      args: '<job>', summary: 'runs a job again with only some pieces changed', writes: true, options: { fix: ['fix.json', 'what changes: {"piece": {"ops": {"3": {...}}}}'], without: ['pieces', 'the ones to leave out'], ...independent, ...option },
       async run(c, [id]) {
         const folder = c.fix && path.dirname(path.resolve(c.fix));
         const extensions = c.fix && await loadAll();

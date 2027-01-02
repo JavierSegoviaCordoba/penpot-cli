@@ -13,9 +13,10 @@ const built = path.join(root, 'build', 'program', 'program.js');
 const newest = dir => Math.max(0, ...fs.readdirSync(dir, { withFileTypes: true }).map(e => (e.isDirectory() ? newest(path.join(dir, e.name)) : fs.statSync(path.join(dir, e.name)).mtimeMs)));
 
 try {
+  // The pages of the unit tests are not real, and the program in Rust would be: only its own tests ask for it.
   await bring();
   if (!fs.existsSync(built) || fs.statSync(built).mtimeMs < newest(path.join(root, 'src'))) execFileSync(process.execPath, [path.join(import.meta.dirname, 'build.mjs')], { stdio: 'inherit' });
   shadow('release', 'unit');
-  const right = [run(['--test', 'test/scripts/*.test.mjs', 'test/cli/*.test.mjs']), run(['build/unit/unit.js'], { PENPOT_CLI_HISTORY: history })];
+  const right = [run(['--test', 'test/scripts/*.test.mjs', 'test/cli/*.test.mjs']), run(['build/unit/unit.js'], { PENPOT_CLI_HISTORY: history, PENPOT_CLI_ENGINE: 'page' })];
   process.exitCode = right.every(Boolean) ? 0 : 1;
 } finally { fs.rmSync(history, { recursive: true, force: true }); }

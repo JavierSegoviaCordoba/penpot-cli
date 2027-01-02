@@ -80,7 +80,7 @@ async function launch(asked, command, rest, answer) {
   if (command.alone) return command.run({ ...context, async stop() { try { return await program(design ? { design } : account(name === 'login' ? positionals[0] : values.server)).stop(); } catch { return false; } } }, positionals);
   if (design) inFolder(design);
   // What only reads needs neither the server nor an account; what writes does, and takes from the folder which files they are.
-  const running = program(design && command.folder ? { design } : account(values.server));
+  const running = program({ ...(design && command.folder ? { design } : account(values.server)), engine: values.engine });
   if ((command.writes || command.changes) && !values.dry) await running.sameVersion();
   return command.run({ ...context, ask: running.ask, design, names: names(running.ask, design) }, positionals);
 }

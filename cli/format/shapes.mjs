@@ -17,7 +17,9 @@ export const problemOf = x => `${x.kind} ${x.page ? `${x.page} > ` : ''}${x.name
 export const problemsOf = list => (list ?? []).map(problemOf);
 
 const ends = { good: () => ({ type: 'good' }), bad: x => ({ type: 'bad', why: x.why ?? '', problems: problemsOf(x.problems) }), waits: x => ({ type: 'not-tried', why: x.why ?? '' }) };
+/** Who took the libraries, when it is known. */
+const engineOf = x => (x.engine ? { engine: x.engine.name === 'page' ? { type: 'page', why: x.engine.why } : { type: x.engine.name } } : {});
 /** The pieces of a job. `automatic`: nobody wrote it, it comes with another one. */
-export const piecesOf = list => (list ?? []).map(x => ({ name: x.piece, do: x.do, automatic: Boolean(x.own), end: ends[x.state](x) }));
+export const piecesOf = list => (list ?? []).map(x => ({ name: x.piece, do: x.do, automatic: Boolean(x.own), ...engineOf(x), end: ends[x.state](x) }));
 /** How the files of a job look. */
 export const checksOf = list => (list ?? []).map(x => ({ file: fileOf(x.id, x.file), right: x.state === 'RIGHT', faults: x.faults.count, moved: x.moved, resized: x.resized }));

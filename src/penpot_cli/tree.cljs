@@ -25,8 +25,8 @@
 
 (defn- prepare
   "The steps of an item, one after the other: {:steps [{:piece :step :libs}]}, where a piece that cannot be done has :bad and one with nothing to do has :nothing."
-  [{:keys [behind stale? with-pictures look links odd]} w {:keys [file pieces update]} {:keys [dry alone]}]
-  (p/let [f (look w file)
+  [{:keys [behind stale? with-pictures look links odd free!]} w {:keys [file pieces update]} {:keys [dry alone]}]
+  (p/let [f (look w file) _ (when (and free! (not dry)) (free! f))
           ;; what comes by itself from a library of the job is done anyway: to try it before would be all its work twice
           old (when (seq pieces) (behind f w {:try? (not= "update" (:do (first pieces))) :but (set (keys update))})) direct (p/fmap #(into {} (map (juxt :id identity)) %) (links file))
           ;; what its own "update" says is also for the ones that come by themselves from a library of the job
@@ -106,7 +106,7 @@
   "Puts the answer of a page process in the job."
   [{:keys [look put] :as doors} {:keys [w] :as st} {:keys [file steps]} answer]
   (p/let [f0 (look w file) name' (:name f0)
-          row (fn [{:keys [piece own step]} m] (merge {:piece (if own (str name' ": update") (:path piece)) :do (if own "update" (:do piece)) :file (str file) :name name' :own own} (when-let [by (and step (:by answer))] {:by by}) m))
+          row (fn [{:keys [piece own step]} m] (merge {:piece (if own (str name' ": update") (:path piece)) :do (if own "update" (:do piece)) :file (str file) :name name' :own own} (when-let [engine (and step (:engine answer))] {:engine engine}) m))
           rows (if (:failed answer) (repeat {:failed (:failed answer) :stack (:stack answer)}) (:rows answer))]
     (let [st (loop [st st l steps rows rows]
                (if-let [{:keys [piece libs bad nothing waits] :as s} (first l)]
@@ -134,7 +134,8 @@
           (cond-> (:faults answer) (assoc-in [:w :faults file] {:now (:faults answer) :had (:had answer)}))))))
 
 (defn- settle-item [doors st {:keys [file item] :as run} answer]
-  (p/let [was ((:look doors) (:w st) file) st (ended doors (assoc st :foreign []) run answer)
+  (p/let [doors (cond-> doors (:was-file answer) (update :look (fn [look] (fn [w id] (if (and (= id file) (nil? (get-in w [:now id]))) (:was-file answer) (look w id))))))
+          was ((:look doors) (:w st) file) st (ended doors (assoc st :foreign []) run answer)
           allow (into [] (distinct) (concat (mapcat :allow (:pieces item)) (mapcat identity (vals (:update item)))))
           st (reduce (fn [st [lid redo piece]]
                        (update st :queue add-item {:file lid :pieces [{:path (str (:path piece) ": update main") :do "changes" :redo redo :allow (:allow piece)}] :update {}}))

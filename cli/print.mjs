@@ -62,9 +62,16 @@ export function state(r) {
 
 export function pieces(list) {
   for (const x of list ?? []) {
-    say(`  ${(x.again === false ? 'as before' : x.state).padEnd(9)} ${x.piece} (${x.do}${x.name ? `, ${x.name}` : ''})${x.state === 'good' ? ` ${(x.seconds || 0).toFixed(1)} s` : `: ${x.why}`}${x.by ? `, by ${x.by}` : ''}${x.stack ? `\n${x.stack}` : ''}`);
+    say(`  ${(x.again === false ? 'as before' : x.state).padEnd(9)} ${x.piece} (${x.do}${x.name ? `, ${x.name}` : ''})${x.state === 'good' ? ` ${(x.seconds || 0).toFixed(1)} s` : `: ${x.why}`}${x.engine?.name === 'rust' ? ', in Rust' : ''}${x.stack ? `\n${x.stack}` : ''}`);
     if (x.problems) problems(x.problems);
   }
+}
+
+/** What the program in Rust did not take, one line for each file with the reason; only one for all when there is no program. */
+export function takenBy(list) {
+  const page = (list ?? []).filter(x => x.engine?.name === 'page'), missing = page.find(x => x.engine.missing);
+  if (missing) say(`NOTE: ${missing.engine.why}, so a page of Penpot took the libraries, slower`);
+  for (const x of page.filter(x => !x.engine.missing)) say(`  NOT IN RUST ${x.name}: ${x.engine.why}`);
 }
 
 /** How the files are after a job. A job can be saved and its files have faults: that is said in the last line, not only in a list. */

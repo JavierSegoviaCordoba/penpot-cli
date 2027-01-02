@@ -20,7 +20,7 @@
           (assoc opts :allow (into (vec (:allow opts)) kinds-of-pieces) :after (fn [] (p/all (mapv #(%) (:after w)))))))
 
 (def ^:private tree-doors
-  {:look work/look :put work/put-in :users-of libraries/users-of :links libraries/links :changed libraries/changed-assets :behind libraries/behind :stale? libraries/old-values? :odd looking/odd-copies
+  {:look work/look :free! files/seems-free! :put work/put-in :users-of libraries/users-of :links libraries/links :changed libraries/changed-assets :behind libraries/behind :stale? libraries/old-values? :odd looking/odd-copies
    :source-of (fn [f] (cfo/get-effective-tokens-source (:data f)))
    :with-pictures work/with-pictures :mark! (fn [file library] (server/rpc "update-file-library-sync-status" {:file-id file :library-id library}))})
 
@@ -29,7 +29,8 @@
 (def doors
   "What jobs.cljs needs."
   {:compute work-out :stop! write/stop! :secs log/secs :now log/now :end end-of
-   :open (fn [ids dry] (p/all (mapv (fn [id] (p/let [f (files/read-file (uuid/uuid id)) _ (when-not dry (files/seems-free! f))] (:id f))) ids)))
+   ;; more files than the ones that stay in memory would be read twice: each one is read, and looked at, when its turn comes
+   :open (fn [ids dry] (if (> (count ids) files/most-files) (p/resolved ids) (p/all (mapv (fn [id] (p/let [f (files/read-file (uuid/uuid id)) _ (when-not dry (files/seems-free! f))] (:id f))) ids))))
    ;; what branches.cljs asks of the files of the pieces, as they are before the job
    :known (fn [ids] (p/let [l (p/all (mapv (fn [id] (p/let [f (files/read-file (uuid/uuid id)) libs (libraries/links (:id f))] [id f (mapv (comp str :id) libs)])) ids))]
                       {:files (into {} (map (fn [[id f]] [id f])) l) :libraries (into {} (map (fn [[id _ libs]] [id libs])) l)}))

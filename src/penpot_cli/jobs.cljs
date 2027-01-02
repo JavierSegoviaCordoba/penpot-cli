@@ -70,7 +70,10 @@
               open' (p/merr #(p/resolved {:closed (ex-message %)}) (p/do (open ids dry)))
               _     (when (:closed open') (fail (str/replace (:closed open') #"^refused: " "") {}))
               opts  {:dry dry :first (:first request) :verify (not (false? (:verify request)))}
-              {:keys [w rows later left]} (if alone? (branches/work-out doors pieces opts) (compute pieces opts))
+              {:keys [w rows later left refused]} (->> (p/do (if alone? (branches/work-out doors pieces opts) (compute pieces opts)))
+                                                       ;; a file that cannot be read, or that somebody has open
+                                                       (p/merr (fn [e] (if (str/starts-with? (str (ex-message e)) "refused: ") (p/resolved {:refused (ex-message e)}) (p/rejected e)))))
+              _     (when refused (fail (str/replace refused #"^refused: " "") {}))
               without (when (seq left) (failure (concat rows left) true))
               place (into {} (map-indexed (fn [i p] [(:path p) i])) pieces)
               all   (if (seq left) (vec (sort-by #(get place (:piece %) 1e9) (concat rows left))) rows)]
