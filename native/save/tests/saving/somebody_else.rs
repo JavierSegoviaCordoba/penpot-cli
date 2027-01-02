@@ -1,0 +1,116 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! Somebody else saves the same file.
+
+use penpot_save::state::State;
+use penpot_sync_engine::cljs::{Uuid, kw};
+use penpot_sync_engine::value::Value;
+
+use crate::bench::Bench;
+use crate::penpot::{Fault, World};
+use crate::plain_saves::{assert_other, assert_same, some_changes};
+use crate::sample::{board_of, file, id, page_of, rename, set};
+
+const UPDATE: &str = "update-file";
+
+/// A layer that the changes do not touch.
+fn quiet() -> u64 {
+    board_of(1, 2, 3) + 1
+}
+
+fn somebody(changes: Vec<Value>) -> Box<dyn FnOnce(&mut World) + Send> {
+    Box::new(move |world| world.somebody_saves(id(1), &changes))
+}
+
+fn name_of(bench: &Bench, page: u64, layer: u64) -> String {
+    let file = State::read(&bench.file(1)).unwrap();
+    let layer: Uuid = id(layer);
+    file.page(id(page))
+        .unwrap()
+        .layers
+        .get(layer)
+        .unwrap()
+        .get(kw::NAME)
+        .as_text()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn a_file_that_changed_meanwhile_is_not_written() {
+    let bench = Bench::new([file(1), file(2)]);
+    bench
+        .penpot
+        .fail("get-file", 2, Fault::After(somebody(vec![rename(page_of(1, 2), quiet(), "Of John Doe")])));
+    bench
+        .save(&[(1, some_changes(1)), (2, some_changes(2))])
+        .is("NOTHING WRITTEN")
+        .because("\"File 1\" was saved by somebody else meanwhile");
+    assert_eq!(bench.penpot.world().saves.len(), 1);
+    assert_same(&bench.file(2), &file(2));
+}
+
+#[test]
+fn both_changes_stay_when_they_are_in_other_places() {
+    for is_before in [true, false] {
+        let bench = Bench::new([file(1)]);
+        let other = somebody(vec![rename(page_of(1, 2), quiet(), "Of John Doe")]);
+        bench
+            .penpot
+            .fail(UPDATE, 1, if is_before { Fault::Before(other) } else { Fault::After(other) });
+        let ended = bench.save(&[(1, some_changes(1))]).is("SAVED");
+        let note = ended.answer["written"][0]["note"].as_str().unwrap_or_default().to_owned();
+        assert!(note.contains("somebody else saved the same file"), "{}", ended.answer);
+        assert_eq!(name_of(&bench, page_of(1, 2), quiet()), "Of John Doe");
+        assert_eq!(name_of(&bench, page_of(1, 1), board_of(1, 1, 1) + 1), "Another name");
+    }
+}
+
+#[test]
+fn what_somebody_did_after_stays_when_the_write_goes_back() {
+    let bench = Bench::new([file(1), file(2)]);
+    bench
+        .penpot
+        .fail(UPDATE, 1, Fault::After(somebody(vec![rename(page_of(1, 2), quiet(), "Of John Doe")])));
+    bench.penpot.fail(UPDATE, 2, Fault::Says(400));
+    bench.save(&[(1, some_changes(1)), (2, some_changes(2))]).is("ROLLED BACK");
+    assert_eq!(name_of(&bench, page_of(1, 2), quiet()), "Of John Doe");
+    assert_eq!(
+        name_of(&bench, page_of(1, 1), board_of(1, 1, 1) + 1),
+        format!("Box {}", board_of(1, 1, 1) + 1)
+    );
+}
+
+#[test]
+fn a_change_of_somebody_in_the_same_place_is_never_trodden_on() {
+    let bench = Bench::new([file(1), file(2)]);
+    let same = board_of(1, 1, 1) + 1;
+    bench
+        .penpot
+        .fail(UPDATE, 1, Fault::After(somebody(vec![rename(page_of(1, 1), same, "Of John Doe")])));
+    bench
+        .save(&[(1, some_changes(1)), (2, some_changes(2))])
+        .is("ROLLBACK FAILED")
+        .because("somebody changed the same after us");
+    assert_eq!(name_of(&bench, page_of(1, 1), same), "Of John Doe");
+    assert_same(&bench.file(2), &file(2));
+}
+
+#[test]
+fn an_undo_says_where_somebody_changed_after() {
+    let bench = Bench::new([file(1)]);
+    bench.save(&[(1, some_changes(1))]).is("SAVED");
+    let (page, layer) = (page_of(1, 1), board_of(1, 1, 1) + 2);
+    bench.penpot.world().somebody_saves(id(1), &[set(page, layer, "opacity", 0.7)]);
+    let before = bench.file(1);
+    let ended = bench
+        .run("undo", &serde_json::json!({}))
+        .is("NOTHING WRITTEN")
+        .because("were changed by somebody after it");
+    assert_eq!(ended.answer["problems"][0]["what"], "somebody changed it after: opacity");
+    assert_eq!(ended.answer["problems"][0]["file"], "File 1");
+    assert_same(&bench.file(1), &before);
+    assert_other(&bench.file(1), &file(1));
+}
