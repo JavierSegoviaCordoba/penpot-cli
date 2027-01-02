@@ -95,6 +95,15 @@ fn command(world: &Mutex<World>, name: &str, body: &[u8]) -> Option<(u16, String
             for_ever();
             None
         }
+        Some(Fault::IsOnItsWay) => {
+            lock(world).on_its_way = Some(params);
+            for_ever();
+            None
+        }
+        Some(Fault::ArrivesAndSays(status)) => {
+            assert!(lock(world).arrives());
+            Some((status, "it was saved meanwhile".into()))
+        }
         Some(Fault::GoesDown) => {
             lock(world).is_down = true;
             for_ever();

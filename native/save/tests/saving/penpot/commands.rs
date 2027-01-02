@@ -54,6 +54,8 @@ pub fn answer(world: &mut World, command: &str, params: &Value) -> Answer {
             let version = file.versions.iter().find(|known| known.id == version).ok_or_else(not_there)?;
             file.state = version.state.clone();
             file.revn += 1;
+            // As Penpot: a save that was made before it is refused.
+            file.give_new_vern();
             Ok(Value::Nil)
         }
         "delete-file-snapshot" => {
@@ -86,7 +88,7 @@ fn rows(world: &World, project: Uuid) -> Answer {
     Ok(Value::vector(of_it.map(row).collect()))
 }
 
-fn update(world: &mut World, params: &Value) -> Answer {
+pub fn update(world: &mut World, params: &Value) -> Answer {
     let (file, session) = (id(params, "id")?, id(params, "session-id")?);
     let kept = world.files.get_mut(&file).ok_or_else(not_there)?;
     let revn = params.get(key("revn")).as_number().ok_or((400, "no revn".into()))? as u64;

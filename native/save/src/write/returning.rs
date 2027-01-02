@@ -25,6 +25,7 @@ fn touched(entry: &FileEntry) -> Result<Touched> {
         n: entry.n,
         revn: entry.revn,
         version: entry.version.as_deref().and_then(Uuid::parse),
+        is_unseen: matches!(entry.state, FileState::Sent),
     })
 }
 

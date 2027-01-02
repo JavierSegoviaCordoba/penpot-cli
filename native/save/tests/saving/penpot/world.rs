@@ -11,6 +11,7 @@ use penpot_save::state::State;
 use penpot_sync_engine::cljs::{Keyword, Uuid, random_id};
 use penpot_sync_engine::value::Value;
 
+use super::commands;
 use super::faults::Faults;
 
 pub struct Version {
@@ -45,6 +46,8 @@ pub struct World {
     pub listeners: Vec<Listener>,
     /// Whether the notifications work.
     pub hears: bool,
+    /// A save that did not arrive yet.
+    pub on_its_way: Option<Value>,
     /// Every header and body that came, to look for what must not be there.
     pub asked: Vec<String>,
 }
@@ -54,6 +57,11 @@ impl Kept {
         let mut state = self.state.clone();
         state.file.set(Keyword::new("revn"), self.revn as f64);
         state.to_value()
+    }
+
+    pub fn give_new_vern(&mut self) {
+        let vern = Keyword::new("vern");
+        self.state.file.set(vern, (self.state.number(vern) + 1) as f64);
     }
 
     pub fn save(&mut self, changes: &[Value]) -> Result<(), String> {
@@ -88,8 +96,15 @@ impl World {
             open: HashSet::new(),
             listeners: Vec::new(),
             hears: true,
+            on_its_way: None,
             asked: Vec::new(),
         }
+    }
+
+    /// What was on its way is there now, and the server takes it or not. Gives whether it took it.
+    pub fn arrives(&mut self) -> bool {
+        let save = self.on_its_way.take().expect("a save on its way");
+        commands::update(self, &save).is_ok()
     }
 
     /// Somebody else saves a file.

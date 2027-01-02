@@ -7,6 +7,7 @@
 use anyhow::Result;
 use penpot_sync_engine::cljs::{Keyword, Uuid};
 
+use super::late::vern;
 use super::{Left, Writer, left};
 use crate::delta::Delta;
 use crate::delta::part::Part;
@@ -23,6 +24,8 @@ pub(super) struct Touched {
     pub n: usize,
     pub revn: u64,
     pub version: Option<Uuid>,
+    /// Its save was sent and nobody saw it there.
+    pub is_unseen: bool,
 }
 
 pub(super) enum Gone {
@@ -32,7 +35,7 @@ pub(super) enum Gone {
     Failed(String),
 }
 
-fn revn(file: &State) -> u64 {
+pub(super) fn revn(file: &State) -> u64 {
     file.number(Keyword::new(REVN))
 }
 
@@ -42,14 +45,14 @@ fn say_conflicts(left: &Left) -> String {
 }
 
 impl Writer<'_> {
-    fn look(&self, file: &Touched, delta: &Delta) -> Result<(State, Left)> {
+    pub(super) fn look(&self, file: &Touched, delta: &Delta) -> Result<(State, Left)> {
         let now = self.file_now(file.id)?;
         let left = left(&now, delta, None)?;
         Ok((now, left))
     }
 
     /// The whole version of before, one small message. What it says is of no use: the file is read after it.
-    fn restore(&self, file: &Touched, version: Uuid) {
+    pub(super) fn restore(&self, file: &Touched, version: Uuid) {
         let params = [("file-id", file.id.into()), ("id", version.into())];
         let _ = self.server.rpc("restore-file-snapshot", params);
     }
@@ -74,6 +77,13 @@ impl Writer<'_> {
     pub(super) fn give_back(&mut self, file: &Touched, delta: &Delta, parts: Option<&[Part]>) -> Result<Gone> {
         self.hooks.die("die-while-return", file.n);
         let (mut now, mut todo) = self.look(file, delta)?;
+        if file.is_unseen && todo.is_nothing() && revn(&now) == file.revn {
+            let seen = self.close_the_way(file, delta, vern(&now))?;
+            if seen.1.is_nothing() && revn(&seen.0) == file.revn + 1 {
+                return Ok(Gone::NeverChanged);
+            }
+            (now, todo) = seen;
+        }
         // One message is there whole, or there is nothing to put back.
         let sent = parts.map_or(1, |parts| delta.parts_there(&now, parts) as u64);
         let is_alone = revn(&now) == file.revn + sent;

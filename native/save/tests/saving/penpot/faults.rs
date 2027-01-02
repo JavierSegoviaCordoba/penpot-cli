@@ -19,6 +19,10 @@ pub enum Fault {
     DoesAndHangsUp,
     /// It does it, and the answer never comes, but Penpot is there.
     DoesAndIsSlow,
+    /// It is on its way until `World::arrives`, and the answer never comes.
+    IsOnItsWay,
+    /// What was on its way arrives, and it answers this without doing anything.
+    ArrivesAndSays(u16),
     /// It does nothing, never answers, and from then on Penpot is down.
     GoesDown,
     /// Something happens just before it.
