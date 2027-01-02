@@ -6,6 +6,7 @@
 
 mod attributes;
 mod batch;
+mod boolean;
 mod bytes;
 mod clean;
 mod codes;

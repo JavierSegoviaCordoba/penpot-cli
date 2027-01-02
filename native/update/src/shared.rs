@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use penpot_checks::design::Design;
 use penpot_checks::guard::Allow;
 use penpot_checks::verify::Report;
+use penpot_renderer::booleans::draw_with;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
@@ -52,6 +53,7 @@ pub struct Done {
 
 impl Shared {
     pub fn new(job: Job, clock: &mut Clock) -> Result<Self> {
+        draw_with(&job.renderer);
         let libraries = clock.time("reading the library", || Libraries::read(&job))?;
         clock.time("starting", || {
             let google = std::fs::read_to_string(job.renderer.join("google-fonts.json"))?;

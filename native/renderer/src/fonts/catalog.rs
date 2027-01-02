@@ -18,6 +18,7 @@ use crate::page::text;
 
 const BUILTIN: &str = "sourcesanspro";
 
+#[derive(Default)]
 pub struct Catalog {
     families: HashMap<String, Family>,
 }
