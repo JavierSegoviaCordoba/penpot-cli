@@ -10,5 +10,5 @@ mod merge;
 mod tracks;
 
 pub use assign::assign;
-pub use cells::Cells;
+pub use cells::{Area, Cells};
 pub use merge::{merge, remap};

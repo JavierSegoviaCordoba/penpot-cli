@@ -16,21 +16,27 @@ pub struct Share {
     pub most: f64,
 }
 
-/// Each one grows the same until its limit, and what is left goes among the others again.
-#[allow(clippy::neg_cmp_op_on_partial_ord, reason = "a NaN goes on and is refused, as it fails in Penpot")]
+/// With more rounds than these it does not end in Penpot either.
+const ROUNDS: usize = 100_000;
+
+/// Each one grows the same until its limit, and what is left goes among the others again. One with a limit below its least size gives back
+/// space instead of taking it, so there can be more left after a round: the page of Penpot goes on, because it is built without that assertion.
 pub fn distribute(taken: f64, available: f64, shares: &mut [Share]) -> Result<()> {
     let mut free = available - taken;
-    while !(free <= 0.0) {
-        let left = one_round(free, shares);
-        if !(left <= free) {
-            return Err(Refused::new("the free space of a layout cannot be shared among its layers"));
+    for _ in 0..ROUNDS {
+        if free <= 0.0 {
+            return Ok(());
         }
+        let left = one_round(free, shares);
         if left <= 0.0 || left == free {
+            return Ok(());
+        }
+        if left.is_nan() {
             break;
         }
         free = left;
     }
-    Ok(())
+    Err(Refused::new("the free space of a layout cannot be shared among its layers"))
 }
 
 /// `add-space-to-items`, with what is left.
@@ -63,8 +69,14 @@ mod tests {
     }
 
     #[test]
-    fn a_limit_below_the_least_is_refused() {
-        assert!(distribute(10.0, 20.0, &mut [share(10.0, 5.0)]).is_err());
+    fn a_limit_below_the_least_gives_space_to_the_others() {
+        let mut shares = [share(10.0, 5.0), share(10.0, f64::INFINITY)];
+        distribute(20.0, 40.0, &mut shares).unwrap();
+        assert_eq!(shares.map(|share| share.now.unwrap()), [5.0, 35.0]);
+    }
+
+    #[test]
+    fn what_is_not_a_number_is_refused() {
         assert!(distribute(f64::NAN, 20.0, &mut [share(10.0, 50.0)]).is_err());
     }
 }

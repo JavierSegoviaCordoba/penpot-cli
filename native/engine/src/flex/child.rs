@@ -4,7 +4,7 @@
 
 //! What each layer of a line moves and grows: `app.common.geom.shapes.flex-layout.modifiers` and `get-child-position` of `positions`.
 
-use super::layout::{Board, Place};
+use super::layout::{Board, Item, Place};
 use super::lines::{Child, Line};
 use super::points::{Sides, greatest, least};
 use crate::geom::{Bounds, Modifiers, Resize, points_center, selrect_of, transform_of};
@@ -13,18 +13,28 @@ use crate::value::{Matrix, Point};
 
 /// The turn of a board, of `calculate-geometry`.
 #[derive(Clone, Copy, Debug)]
-struct Turn {
+pub struct Turn {
     transform: Option<Matrix>,
     inverse: Option<Matrix>,
 }
 
 impl Turn {
-    fn of(bounds: &Bounds) -> Result<Self> {
+    pub fn of(bounds: &Bounds) -> Result<Self> {
         let center = points_center(bounds);
         let selrect = selrect_of(bounds, center).ok_or_else(|| Refused::new("a board with a layout has a size that is not a number"))?;
         let transform = transform_of(bounds, center, &selrect);
         let inverse = transform.and_then(|transform| transform.inverse());
         Ok(Self { transform, inverse })
+    }
+
+    /// `resize-modifiers`.
+    pub fn resize(&self, origin: Point, x: f64, y: f64) -> Result<Modifiers> {
+        Modifiers::default().with_resize(Resize {
+            by: Point::new(x, y),
+            origin,
+            transform: self.transform,
+            inverse: self.inverse,
+        })
     }
 }
 
@@ -46,49 +56,58 @@ fn fill(board: &Board, parent: &Bounds, line: &Line, child: &Child) -> Result<((
         return Ok((size, grown));
     }
     let turn = Turn::of(parent)?;
-    let resize = |x: f64, y: f64| {
-        let resize = Resize {
-            by: Point::new(x, y),
-            origin: sides.origin,
-            transform: turn.transform,
-            inverse: turn.inverse,
-        };
-        Modifiers::default().with_resize(resize)
+    let width = || {
+        filled(
+            board.is_row(),
+            board.is_column(),
+            line.width,
+            line,
+            child,
+            &Axis::width(item, child.min_width),
+        )
     };
-    let width = || filled(board.is_row(), board.is_column(), line.width, line, child, &Axis::width(child));
-    let height = || filled(board.is_column(), board.is_row(), line.height, line, child, &Axis::height(child));
+    let height = || {
+        filled(
+            board.is_column(),
+            board.is_row(),
+            line.height,
+            line,
+            child,
+            &Axis::height(item, child.min_height),
+        )
+    };
     if let Some(width) = item.fills_width.then(width).flatten() {
         size.0 = width;
-        grown = grown.with(&resize(width / sides.width, 1.0)?);
+        grown = grown.with(&turn.resize(sides.origin, width / sides.width, 1.0)?);
     }
     if let Some(height) = item.fills_height.then(height).flatten() {
         size.1 = height;
-        grown = grown.with(&resize(1.0, height / sides.height)?);
+        grown = grown.with(&turn.resize(sides.origin, 1.0, height / sides.height)?);
     }
     Ok((size, grown))
 }
 
 /// The limits of a layer in one of its sides.
-struct Axis {
+pub struct Axis {
     margin: f64,
     least: f64,
     most: f64,
 }
 
 impl Axis {
-    fn width(child: &Child) -> Self {
+    pub fn width(item: &Item, least: f64) -> Self {
         Self {
-            margin: child.item.margin_width(),
-            least: child.min_width,
-            most: child.item.max_width,
+            margin: item.margin_width(),
+            least,
+            most: item.max_width,
         }
     }
 
-    fn height(child: &Child) -> Self {
+    pub fn height(item: &Item, least: f64) -> Self {
         Self {
-            margin: child.item.margin_height(),
-            least: child.min_height,
-            most: child.item.max_height,
+            margin: item.margin_height(),
+            least,
+            most: item.max_height,
         }
     }
 }
@@ -98,18 +117,21 @@ fn filled(along: bool, across: bool, size: f64, line: &Line, child: &Child, axis
     if along {
         return Some(greatest(child.along, 0.01));
     }
-    across.then(|| {
-        let target = greatest(least(size, line.to_bound) - axis.margin, 0.01);
-        let most = greatest(axis.most, 0.01);
-        // `clamp`.
-        if target.is_nan() || target < axis.least {
-            axis.least
-        } else if target > most {
-            most
-        } else {
-            target
-        }
-    })
+    across.then(|| within(least(size, line.to_bound), axis))
+}
+
+/// The size of a layer that fills this space.
+pub fn within(space: f64, axis: &Axis) -> f64 {
+    let target = greatest(space - axis.margin, 0.01);
+    let most = greatest(axis.most, 0.01);
+    // `clamp`.
+    if target.is_nan() || target < axis.least {
+        axis.least
+    } else if target > most {
+        most
+    } else {
+        target
+    }
 }
 
 /// The first result of `get-child-position`: the corner of the layer.

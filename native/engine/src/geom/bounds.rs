@@ -13,12 +13,18 @@ use crate::value::{Point, Shape};
 
 pub type Bounds = [Point; 4];
 
-/// `shape->points`.
-pub fn bounds_of(shape: &Shape) -> Result<Bounds> {
+/// `get-points-with-area`.
+pub fn own_points(shape: &Shape) -> Result<Bounds> {
     let transform = shape.get(kw::TRANSFORM).as_matrix();
     let corners = shape.points().filter(|points| points.len() == 4).zip(shape.selrect());
     let corners = corners.and_then(|(points, selrect)| Bounds::try_from(points_with_area(shape.kind(), points, &selrect, transform)).ok());
-    let [a, b, c, d] = corners.ok_or_else(|| Refused::new("a layer has no corners"))?;
+    corners.ok_or_else(|| Refused::new("a layer has no corners"))
+}
+
+/// `shape->points`.
+pub fn bounds_of(shape: &Shape) -> Result<Bounds> {
+    let transform = shape.get(kw::TRANSFORM).as_matrix();
+    let [a, b, c, d] = own_points(shape)?;
     if transform.is_some_and(|transform| transform.is_unit()) {
         return Ok([a, Point::new(c.x, a.y), c, Point::new(a.x, c.y)]);
     }

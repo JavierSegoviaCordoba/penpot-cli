@@ -5,8 +5,8 @@
 //! `content-intersect-split`: the lines of a path, cut where the other path goes through them.
 
 use super::crossing::{cuts, touch};
-use crate::path::{Command, Curve, Segment, between, with_previous};
-use crate::refused::{Refused, Result};
+use crate::path::{Command, Curve, NO_SIZE, Segment, between, with_previous};
+use crate::refused::Result;
 use crate::value::Rect;
 
 /// A line with the rectangle around it. A move has none.
@@ -14,10 +14,10 @@ type Placed = (Segment, Option<Rect>);
 
 /// `split-content`, for a path that the other one, with its rectangle, goes through.
 pub fn cut(content: &[Segment], other: &[Segment], around_other: Rect) -> Result<Vec<Segment>> {
-    let others: Vec<Placed> = other.iter().copied().map(placed).collect::<Result<_>>()?;
+    let others: Vec<Placed> = other.iter().copied().map(placed).collect();
     let mut all = Vec::new();
     for segment in content {
-        all.extend(cut_one(placed(*segment)?, &others, around_other)?);
+        all.extend(cut_one(placed(*segment), &others, around_other)?);
     }
     Ok(all)
 }
@@ -46,7 +46,7 @@ fn cut_by(part: Placed, other: &Placed) -> Result<Vec<Placed>> {
         return Ok(vec![part]);
     }
     let pieces = pieces(&part.0, cuts(&part.0, &other.0)?);
-    with_previous(pieces, Some(part.0.from)).into_iter().map(placed).collect()
+    Ok(with_previous(pieces, Some(part.0.from)).into_iter().map(placed).collect())
 }
 
 /// `split-command`, with `split-line-to-ranges` and `split-curve-to-ranges`.
@@ -71,12 +71,11 @@ fn pieces(segment: &Segment, mut cuts: Vec<f64>) -> Vec<Segment> {
 }
 
 /// `command->selrect`.
-fn placed(segment: Segment) -> Result<Placed> {
+fn placed(segment: Segment) -> Placed {
     let around = match segment.command {
         Command::Line => Rect::of_points([segment.from, segment.to]),
         Command::Curve => segment.as_curve().extent(),
-        _ => return Ok((segment, None)),
+        _ => return (segment, None),
     };
-    let around = around.ok_or_else(|| Refused::new("a line has a size that is not a number"))?;
-    Ok((segment, Some(around)))
+    (segment, Some(around.unwrap_or(NO_SIZE)))
 }

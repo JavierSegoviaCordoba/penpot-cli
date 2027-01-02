@@ -5,10 +5,21 @@
 //! `content->selrect`: the rectangle around the lines of a path.
 
 use super::{Command, Segment};
-use crate::refused::{Refused, Result};
 use crate::value::{Point, Rect};
 
-pub fn extent(content: &[Segment]) -> Result<Rect> {
+/// What Penpot reads from a rectangle that is not there, because a place is not a number: every side counts as 0.
+pub const NO_SIZE: Rect = Rect {
+    x: 0.0,
+    y: 0.0,
+    width: 0.0,
+    height: 0.0,
+    x1: 0.0,
+    y1: 0.0,
+    x2: 0.0,
+    y2: 0.0,
+};
+
+pub fn extent(content: &[Segment]) -> Option<Rect> {
     let mut reached = extremities(content);
     if reached.is_empty() {
         reached = content
@@ -18,9 +29,9 @@ pub fn extent(content: &[Segment]) -> Result<Rect> {
             .collect();
     }
     if reached.is_empty() {
-        return Ok(Rect::make(0.0, 0.0, 0.01, 0.01));
+        return Some(Rect::make(0.0, 0.0, 0.01, 0.01));
     }
-    Rect::of_points(reached).ok_or_else(|| Refused::new("a path has a size that is not a number"))
+    Rect::of_points(reached)
 }
 
 /// `calculate-extremities`. At each step it forgets one move at the end.

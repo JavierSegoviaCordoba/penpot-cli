@@ -39,6 +39,10 @@ impl<'a> BoundsMap<'a> {
         Self { objects, top: Rc::default() }
     }
 
+    pub fn objects(&self) -> &'a Objects {
+        self.objects
+    }
+
     /// `transform-bounds-map`, with the layers of the tree and the groups where they are.
     pub fn transform(&self, tree: &Tree) -> Self {
         let mut ids: FxHashSet<Uuid> = tree.keys().copied().collect();

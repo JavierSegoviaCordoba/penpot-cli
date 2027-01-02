@@ -4,25 +4,43 @@
 
 //! The boards that take the size of what they have inside: `sizing-auto-modifiers` of `app.common.geom.modifiers` and what it uses.
 
+use std::sync::Arc;
+
 use rustc_hash::FxHashSet;
 
 use super::board::lay_out_all;
 use super::bounds_map::BoundsMap;
 use super::content::content_bounds;
+use super::grid;
 use super::layout::{Place, Sizing, has_sizing, height_sizing, justify, width_sizing};
 use super::points::Sides;
 use super::reflow::{children_of, resolve_subtree, resolve_tree};
 use crate::cljs::{Uuid, kw};
-use crate::component::{has_layout, is_absolute};
+use crate::component::{has_any_layout, has_layout, is_absolute};
 use crate::geom::{Modifiers, Resize, Tree, add_modifiers};
 use crate::model::Objects;
 use crate::model::tree::parent_ids;
 use crate::refused::Result;
 use crate::value::{Point, Shape};
 
-/// `find-auto-layouts`, without the ones that fill a grid, which is refused before.
+/// Whether the board has to be measured again. Inside of a grid also when it fills its cell.
+fn adapts(objects: &Objects, shape: &Shape, sizing: impl Fn(Sizing) -> bool) -> bool {
+    let in_grid = || {
+        shape
+            .parent_id()
+            .and_then(|parent| objects.get(parent))
+            .is_some_and(|parent| has_layout(parent, kw::GRID))
+    };
+    sizing(Sizing::Auto) || (sizing(Sizing::Fill) && in_grid())
+}
+
+/// `find-auto-layouts`.
 pub fn find_auto(objects: &Objects, ids: &[Uuid]) -> Vec<Uuid> {
-    let is_auto = |id: &Uuid| objects.get(*id).is_some_and(|shape| has_sizing(shape, Sizing::Auto));
+    let is_auto = |id: &Uuid| {
+        objects
+            .get(*id)
+            .is_some_and(|shape| adapts(objects, shape, |sizing| has_sizing(shape, sizing)))
+    };
     ids.iter().copied().filter(is_auto).collect()
 }
 
@@ -32,7 +50,7 @@ pub fn size_auto(tree: &mut Tree, autos: &[Uuid], objects: &Objects, mut map: Bo
     for id in autos.iter().rev() {
         let Some(board) = objects.get(*id) else { continue };
         let modifiers = auto_modifiers(objects, &map, board)?;
-        if modifiers.is_empty() {
+        if modifiers.is_empty() && !has_layout(board, kw::GRID) {
             continue;
         }
         let from = parent_ids(objects, *id).into_iter().find(|parent| known.contains(parent));
@@ -61,26 +79,30 @@ fn is_full_tree(objects: &Objects, id: Uuid) -> bool {
 
 /// `calc-auto-modifiers`.
 fn auto_modifiers(objects: &Objects, map: &BoundsMap, board: &Shape) -> Result<Modifiers> {
-    let children: Vec<&Shape> = children_of(objects, board)
-        .map(AsRef::as_ref)
-        .filter(|child| !is_absolute(child))
-        .collect();
+    let children: Vec<&Arc<Shape>> = children_of(objects, board).filter(|child| !is_absolute(child)).collect();
     let mut modifiers = Modifiers::default();
-    if children.is_empty() || !has_layout(board, kw::FLEX) {
+    if children.is_empty() || !has_any_layout(board) {
         return Ok(modifiers);
     }
-    let wanted = Sides::of(&content_bounds(map, board, &children)?);
-    let now = Sides::of(&map.get(board.id())?);
+    let bounds = map.get(board.id())?;
+    let wanted = if has_layout(board, kw::FLEX) {
+        let children: Vec<&Shape> = children.into_iter().map(AsRef::as_ref).collect();
+        content_bounds(map, board, &children)?
+    } else {
+        let children = children.into_iter().map(|child| grid::Child::new(child, map.get(child.id())?));
+        grid::content_bounds(map, board, &bounds, &children.collect::<Result<Vec<_>>>()?, false)?
+    };
+    let (wanted, now) = (Sides::of(&wanted), Sides::of(&bounds));
     let resize = |x: f64, y: f64| Resize {
         by: Point::new(x, y),
         origin: now.origin,
         transform: board.get(kw::TRANSFORM).as_matrix(),
         inverse: board.get(kw::TRANSFORM_INVERSE).as_matrix(),
     };
-    if width_sizing(board) == Sizing::Auto {
+    if adapts(objects, board, |sizing| width_sizing(board) == sizing) {
         modifiers = modifiers.with_resize(resize(wanted.width / now.width, 1.0))?;
     }
-    if height_sizing(board) == Sizing::Auto {
+    if adapts(objects, board, |sizing| height_sizing(board) == sizing) {
         modifiers = modifiers.with_resize(resize(1.0, wanted.height / now.height))?;
     }
     Ok(modifiers)

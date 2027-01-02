@@ -6,7 +6,7 @@
 
 use super::bounds_map::BoundsMap;
 use super::layout::{Board, Item, Place};
-use super::lines::least_size;
+use super::least_size::least_size;
 use super::points::{Sides, greatest, pad};
 use crate::geom::{Bounds, in_parent};
 use crate::refused::Result;
@@ -50,7 +50,7 @@ fn content_points(map: &BoundsMap, board: &Board, parent: &Bounds, children: &[&
         let (item, bounds) = (Item::of(child)?, map.get(child.id())?);
         let points = if item.fills_width || item.fills_height {
             let own = Sides::of(&bounds);
-            let least = least_size(child, &item, &own)?;
+            let least = least_size(map, child, &item, &own)?;
             filling_points(board, &sides, &item, &own, least, &mut shift)
         } else {
             bounds.iter().map(|point| point.plus(shift)).collect()

@@ -11,7 +11,7 @@ mod measure;
 mod roots;
 
 pub use curve::{Curve, between};
-pub use extent::extent;
+pub use extent::{NO_SIZE, extent};
 pub use line::{Line, in_reach, place_in_line, same};
 pub use measure::{flipped, measure};
 
@@ -99,10 +99,6 @@ pub fn read(content: &Value) -> Result<Vec<Segment>> {
     let segments: Vec<Segment> = segments.collect();
     if segments.first().is_some_and(|first| first.command != Command::Move) {
         return Err(Refused::new("a path does not say where it starts"));
-    }
-    let places = segments.iter().flat_map(|segment| segment.handles.into_iter().chain([segment.to]));
-    if places.into_iter().any(|place| !place.is_finite()) {
-        return Err(Refused::new("a path has a place that is not a number"));
     }
     Ok(segments)
 }

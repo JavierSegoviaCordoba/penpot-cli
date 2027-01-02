@@ -47,8 +47,12 @@ pub enum Place {
 }
 
 impl Place {
-    fn of(shape: &Shape, key: Keyword) -> Self {
-        match shape.get(key).as_keyword().map(Keyword::name) {
+    pub fn of(shape: &Shape, key: Keyword) -> Self {
+        Self::read(&shape.get(key))
+    }
+
+    pub fn read(place: &Value) -> Self {
+        match place.as_keyword().map(Keyword::name) {
             Some("start") => Self::Start,
             Some("center") => Self::Center,
             Some("end") => Self::End,

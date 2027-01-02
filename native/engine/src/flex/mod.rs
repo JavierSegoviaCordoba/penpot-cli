@@ -3,14 +3,16 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 //! The layout of the layers inside of a piece that follows its parent: what `set-objects-modifiers` of `app.common.geom.modifiers` does
-//! after the constraints. Only the flex layout: a grid is refused.
+//! after the constraints. The flex layout is in this folder and the one of the grids in `grid`.
 
 mod auto;
 mod board;
 mod bounds_map;
 mod child;
 mod content;
+mod grid;
 mod layout;
+mod least_size;
 mod line_start;
 mod lines;
 mod points;

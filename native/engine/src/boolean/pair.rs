@@ -8,7 +8,7 @@ use super::cut::cut;
 use super::inside::{Region, is_drawn, is_over};
 use super::subpaths::{close_subpaths, is_clockwise, reversed};
 use super::tidy::{with_moves, without_closes, without_repeated};
-use crate::path::{Segment, extent, with_previous};
+use crate::path::{NO_SIZE, Segment, extent, with_previous};
 use crate::refused::Result;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub fn join(kind: Kind, one: &[Segment], other: &[Segment]) -> Result<Vec<Segmen
         other = reversed(&other);
     }
     let other = with_previous(other, None);
-    let (around_one, around_other) = (extent(&one)?, extent(&other)?);
+    let (around_one, around_other) = (extent(&one).unwrap_or(NO_SIZE), extent(&other).unwrap_or(NO_SIZE));
     let drawn = |cut: Vec<Segment>| with_previous(cut, None).into_iter().filter(is_drawn).collect::<Vec<_>>();
     let cut_one = drawn(cut(&one, &other, around_other)?);
     let cut_other = drawn(cut(&other, &one, around_one)?);
@@ -36,9 +36,9 @@ pub fn join(kind: Kind, one: &[Segment], other: &[Segment]) -> Result<Vec<Segmen
     } else {
         pick(
             kind,
-            &Region::new(&one, around_one)?,
+            &Region::new(&one, around_one),
             cut_one,
-            &Region::new(&other, around_other)?,
+            &Region::new(&other, around_other),
             cut_other,
         )
     };

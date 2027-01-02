@@ -7,8 +7,7 @@
 use super::subpaths::{close_subpaths, subpaths};
 use crate::geom::direction;
 use crate::geom::number::almost_zero;
-use crate::path::{Command, Curve, Line, Segment, in_reach, place_in_line, same};
-use crate::refused::{Refused, Result};
+use crate::path::{Command, Curve, Line, NO_SIZE, Segment, in_reach, place_in_line, same};
 use crate::value::{Point, Rect};
 
 /// A path as `contains-segment?` needs it: its lines, its rectangle and `content->geom-data`.
@@ -19,20 +18,20 @@ pub struct Region<'a> {
 }
 
 impl<'a> Region<'a> {
-    pub fn new(content: &'a [Segment], around: Rect) -> Result<Self> {
+    pub fn new(content: &'a [Segment], around: Rect) -> Self {
         let closed = subpaths(&close_subpaths(content)).into_iter().flat_map(|subpath| subpath.data);
         let measured = closed.filter(is_drawn).map(|segment| {
             let around = match segment.command {
                 Command::Line => Rect::of_points([segment.from, segment.to]),
                 _ => segment.as_curve().extent(),
             };
-            Ok((segment, around.ok_or_else(|| Refused::new("a line has a size that is not a number"))?))
+            (segment, around.unwrap_or(NO_SIZE))
         });
-        Ok(Self {
+        Self {
             content,
             around,
-            closed: measured.collect::<Result<_>>()?,
-        })
+            closed: measured.collect(),
+        }
     }
 
     /// `contains-segment?`: whether the middle of a line is inside or at the border.

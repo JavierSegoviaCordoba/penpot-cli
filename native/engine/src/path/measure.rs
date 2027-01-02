@@ -15,14 +15,15 @@ pub fn measure(shape: &mut Shape, content: Value) -> Result<()> {
     let transform = flipped(shape, shape.get(kw::TRANSFORM).as_matrix().unwrap_or(Matrix::UNIT));
     let inverse = shape.get(kw::TRANSFORM_INVERSE).as_matrix().unwrap_or(Matrix::UNIT);
     let inverse = flipped(shape, Matrix::UNIT).times(&inverse);
+    let no_size = || Refused::new("a path has a size that is not a number");
     let center = match shape.selrect() {
         Some(selrect) => selrect.center(),
-        None => extent(&read(&content)?)?.center(),
+        None => extent(&read(&content)?).ok_or_else(no_size)?.center(),
     };
     let base = transform_content(&content, &inverse.around(center))?;
-    let points = transform_points(&extent(&read(&base)?)?.corners(), Some(center), &transform);
+    let points = transform_points(&extent(&read(&base)?).ok_or_else(no_size)?.corners(), Some(center), &transform);
     let straight = transform_points(&points, Some(points_center(&points)), &inverse);
-    let selrect = Rect::of_points(straight).ok_or_else(|| Refused::new("a path has a size that is not a number"))?;
+    let selrect = Rect::of_points(straight).ok_or_else(no_size)?;
     shape.set(kw::CONTENT, content);
     set_points(shape, points);
     shape.set(kw::SELRECT, selrect);

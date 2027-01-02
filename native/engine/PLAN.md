@@ -3,12 +3,10 @@
 It gives the changes that Penpot 2.20.0 works out when a file takes the update of a library: what `generate-sync-file-changes` of
 `app.common.logic.libraries` returns. Progress is counted here.
 
-**254 functions, 6,095 lines of Clojure. State: 233 proven, 18 ported, 2 refused, 0 to do, 1 later (the layout of grids).**
+**254 functions, 6,095 lines of Clojure. State: 238 proven, 14 ported, 2 refused, 0 to do.**
 
-The flex layout (`src/flex`) gives the same as Penpot in two real files, and none of its functions has been compared with random boards yet:
-`set-flex-layout-modifiers`, `set-modifiers-layout`, `calc-auto-modifiers`, `find-auto-layouts`, `full-tree?`, `sizing-auto-modifiers`,
-`filter-layouts-ids`, `transform-bounds-map`, `merge-modif-tree`, `resolve-tree`, `resolve-subtree`, `child-min-width` and `child-min-height`.
-The four that are only ported run for boards that take the size of what they have inside, and nobody has checked that a case goes through them.
+The flex layout and the one of the grids (`src/flex`) give the same as Penpot with the random boards of `native/random`, one inside of another,
+with layers without a place and boards without layers.
 
 States: **to do**; **ported**, written and with tests of its own; **proven**, a case of the oracle that goes through it gives the same
 answer as Penpot, or the random questions of `native/random` do; **refused**, the engine stops with the reason when it is needed; **later**, it will be written, and until then it is refused.
@@ -26,14 +24,6 @@ answer as Penpot, or the random questions of `native/random` do; **refused**, th
 Penpot has two ways to work out the lines of a boolean, and they do not give the same ones: its renderer, in the page, and its own
 functions, anywhere else. `src/boolean` is the second one, which is the one of the small cases. Who uses the engine says which one with
 `boolean::outline_with`, and until then a boolean is refused.
-
-## Where the parts that are missing go
-
-Each one is a function that refuses today, in a file of its own. Nothing else has to change to add it.
-
-| Part | Where |
-|---|---|
-| The layout of a grid | `src/flex/board.rs`, `src/flex/lines.rs` and `src/flex/auto.rs` |
 
 ## What it depends on
 
@@ -457,13 +447,13 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 | `set-objects-modifiers` | 325 | 73 | proven |
 | `set-children-modifiers` | 36 | 31 | proven |
 | `set-flex-layout-modifiers` | 67 | 39 | proven |
-| `set-grid-layout-modifiers` | 106 | 31 | later |
+| `set-grid-layout-modifiers` | 106 | 31 | proven |
 | `set-modifiers-constraints` | 137 | 16 | proven |
 | `set-modifiers-layout` | 153 | 37 | proven |
-| `calc-auto-modifiers` | 202 | 59 | ported |
+| `calc-auto-modifiers` | 202 | 59 | proven |
 | `find-auto-layouts` | 261 | 14 | proven |
-| `full-tree?` | 275 | 7 | ported |
-| `sizing-auto-modifiers` | 282 | 32 | ported |
+| `full-tree?` | 275 | 7 | proven |
+| `sizing-auto-modifiers` | 282 | 32 | proven |
 | `filter-layouts-ids` | 314 | 11 | proven |
 
 ### `geom/bounds_map.cljc`
@@ -485,7 +475,7 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 | Function | Line | Lines | State |
 |---|---:|---:|---|
 | `resolve-tree` | 79 | 13 | proven |
-| `resolve-subtree` | 92 | 12 | ported |
+| `resolve-subtree` | 92 | 12 | proven |
 
 ### `geom/shapes/min_size_layout.cljc`
 

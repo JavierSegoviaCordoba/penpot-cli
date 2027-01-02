@@ -20,7 +20,7 @@ mod transform;
 mod tree;
 mod trigonometry;
 
-pub use bounds::{Bounds, axis_aligned, bounds_of, height, in_parent, transform_bounds, width};
+pub use bounds::{Bounds, axis_aligned, bounds_of, height, in_parent, own_points, transform_bounds, width};
 pub use constraints::{child_modifiers, constraint_or_default};
 pub use cube_root::cube_root;
 pub use group::{update_group, update_mask};

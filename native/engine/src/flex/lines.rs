@@ -6,13 +6,13 @@
 
 use std::sync::Arc;
 
+use super::bounds_map::BoundsMap;
 use super::layout::{Board, Item, Place};
+use super::least_size::least_size;
 use super::points::{Sides, greatest};
 use super::share::{Share, distribute};
-use crate::cljs::kw;
-use crate::component::has_layout;
 use crate::geom::Bounds;
-use crate::refused::{Refused, Result};
+use crate::refused::Result;
 use crate::value::{Point, Shape};
 
 /// A layer of a layout that is not absolute, with its corners seen from the board.
@@ -31,9 +31,9 @@ pub struct Child {
 }
 
 impl Child {
-    pub fn new(shape: &Arc<Shape>, bounds: &Bounds) -> Result<Self> {
+    pub fn new(map: &BoundsMap, shape: &Arc<Shape>, bounds: &Bounds) -> Result<Self> {
         let (item, sides) = (Item::of(shape)?, Sides::of(bounds));
-        let (min_width, min_height) = least_size(shape, &item, &sides)?;
+        let (min_width, min_height) = least_size(map, shape, &item, &sides)?;
         Ok(Self {
             shape: shape.clone(),
             min_width,
@@ -45,16 +45,6 @@ impl Child {
             sides,
         })
     }
-}
-
-/// `child-min-width` and `child-min-height` of `app.common.geom.shapes.min-size-layout`.
-pub fn least_size(shape: &Shape, item: &Item, sides: &Sides) -> Result<(f64, f64)> {
-    if (item.fills_width || item.fills_height) && has_layout(shape, kw::GRID) {
-        return Err(Refused::new("a board with a grid fills another one, and grids are not worked out"));
-    }
-    let width = if item.fills_width { item.min_width } else { sides.width };
-    let height = if item.fills_height { item.min_height } else { sides.height };
-    Ok((width, height))
 }
 
 /// A row or a column of layers.
