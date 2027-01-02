@@ -11,7 +11,6 @@ use std::sync::Arc;
 use anyhow::Result;
 use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::model::{File, Files};
-use penpot_sync_engine::value::Value;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::files::{Downloads, read};
@@ -58,10 +57,6 @@ impl<'a> Shelf<'a> {
     pub fn put(&mut self, id: Uuid, path: PathBuf) {
         self.open.remove(&id);
         self.paths.insert(id, path);
-    }
-
-    pub fn download(&self, id: Uuid) -> Result<Value> {
-        self.downloads.file(id)
     }
 
     fn file(&mut self, id: Uuid) -> Result<Option<Arc<File>>> {

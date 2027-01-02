@@ -66,6 +66,8 @@ pub fn answer(world: &mut World, command: &str, params: &Value) -> Answer {
             world.taken.push((id(params, "file-id")?, id(params, "library-id")?));
             Ok(Value::Nil)
         }
+        // `penpot-cli` asks for the fonts of a file that it reads.
+        "get-font-variants" => Ok(Value::vector(Vec::new())),
         other => Err((404, format!("no command {other}"))),
     }
 }

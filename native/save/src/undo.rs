@@ -9,9 +9,10 @@ use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::value::Value;
 
+use crate::ahead::read_ahead;
 use crate::delta::Conflict;
 use crate::ending::State as Ending;
-use crate::files::Downloads;
+use crate::files::{Downloads, FILES_AHEAD};
 use crate::history::{FileEntry, FileState, History, Record};
 use crate::ready::{After, Prepared, Ready, Wanted, prepare};
 use crate::state::State;
@@ -101,17 +102,22 @@ pub fn prepare_undo(writer: &mut Writer, downloads: &Downloads, job: Option<&str
         writer.return_cut_ones_of(&ids)?;
     }
     let (mut ready, mut conflicts) = (Vec::new(), Vec::new());
-    for entry in files {
-        let id = id_of(entry)?;
+    for entry in &files {
+        writer.watch(id_of(entry)?);
+    }
+    let open = |entry: &&FileEntry| {
         writer.server.say(&format!("looking at \"{}\"", entry.name));
-        writer.watch(id);
-        let file = File::new(downloads.file(id)?)?;
+        Ok((File::new(downloads.file(id_of(entry)?)?)?, history.delta(&record.id, entry.n)?))
+    };
+    read_ahead(&files, FILES_AHEAD, open, |entry, (file, delta)| {
+        let id = file.id;
         let now = State::of(&file)?;
-        let back = left(&now, &history.delta(&record.id, entry.n)?, Some(marks))?;
+        let back = left(&now, &delta, Some(marks))?;
+        drop(delta);
         let name = Some(entry.name.clone());
         conflicts.extend(back.conflicts.into_iter().map(|odd| Conflict { file: name.clone(), ..odd }));
         if !conflicts.is_empty() {
-            continue;
+            return Ok(());
         }
         let wanted = Wanted {
             files: &Files::from_iter([(id, file.into())]),
@@ -126,7 +132,8 @@ pub fn prepare_undo(writer: &mut Writer, downloads: &Downloads, job: Option<&str
             Prepared::Nothing => {}
             Prepared::Problems(_) => return Err(anyhow!("an undo is not looked at by the guard")),
         }
-    }
+        Ok(())
+    })?;
     if !conflicts.is_empty() {
         let mut stopped = Ending::NothingWritten.stopped(format!("{} things were changed by somebody after it", conflicts.len()));
         stopped.conflicts = conflicts;

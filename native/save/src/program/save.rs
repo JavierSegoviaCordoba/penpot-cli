@@ -21,8 +21,9 @@ use super::job::{self, Save, SaveFile};
 use super::plain::plain;
 use super::shelf::Shelf;
 use super::tools::Tools;
+use crate::ahead::read_ahead;
 use crate::ending::State as Ending;
-use crate::files::read;
+use crate::files::{Downloads, FILES_AHEAD, read};
 use crate::ready::{After, Guard, Prepared, Ready, Wanted, prepare};
 use crate::state::State;
 use crate::write::Writer;
@@ -49,12 +50,16 @@ fn with_problems(problems: &[(String, Problem)]) -> Vec<Json> {
     problems.iter().map(say).collect()
 }
 
+/// A file as it was read, and how it has to end.
+type Open = (Arc<File>, State, After);
+
 /// A file as it was read and how it has to end. They are big, so that when both are on the disk they are read at the same time.
-fn open(job: &SaveFile, id: Uuid, shelf: &Shelf) -> Result<(Arc<File>, State, After)> {
+fn open(job: &SaveFile, downloads: &Downloads) -> Result<Open> {
+    let id = job::id(&job.id)?;
     let before = || {
         let file = match &job.before {
             Some(path) => read(path)?,
-            None => shelf.download(id)?,
+            None => downloads.file(id)?,
         };
         let file = Arc::new(File::new(file)?);
         ensure!(file.id == id, "the file of before is another one");
@@ -83,10 +88,9 @@ fn open(job: &SaveFile, id: Uuid, shelf: &Shelf) -> Result<(Arc<File>, State, Af
 }
 
 impl Preparing<'_> {
-    fn prepare(&mut self, job: &SaveFile, is_used: bool, writer: &mut Writer) -> Result<Option<Ready>> {
-        let id = job::id(&job.id)?;
-        writer.watch(id);
-        let (file, before, after) = open(job, id, &self.shelf)?;
+    fn prepare(&mut self, job: &SaveFile, open: Open, is_used: bool, writer: &Writer) -> Result<Option<Ready>> {
+        let (file, before, after) = open;
+        let id = file.id;
         writer.server.say(&format!("making \"{}\" ready", before.name()));
         let ends = File::new(after.state.to_value())?;
         let mut files = self.shelf.libraries(&[&ends, &file])?;
@@ -163,10 +167,22 @@ pub fn save(job: Save) -> Result<Json> {
         problems: Vec::new(),
     };
     let mut ready = Vec::new();
-    for (at, file) in job.files.iter().enumerate() {
-        // Only one that comes before others can be a library of them.
-        ready.extend(preparing.prepare(file, at + 1 < job.files.len(), &mut writer)?);
+    for id in &ids {
+        writer.watch(*id);
     }
+    let downloads = tools.downloads();
+    let last = ids.last().copied();
+    read_ahead(
+        &job.files,
+        FILES_AHEAD,
+        |file| open(file, &downloads),
+        |file, open| {
+            // Only one that comes before others can be a library of them.
+            let is_used = Some(open.0.id) != last;
+            ready.extend(preparing.prepare(file, open, is_used, &writer)?);
+            Ok(())
+        },
+    )?;
     let problems = with_problems(&preparing.problems);
     if job.dry {
         return Ok(answer::dry(problems, &ready));
@@ -185,10 +201,15 @@ pub fn download(job: job::Download) -> Result<Json> {
     let tools = Tools::open()?;
     let downloads = tools.downloads();
     let mut files = Vec::new();
-    for id in job::ids(&job.files)? {
-        let file = downloads.file(id)?;
+    let ids: Vec<Uuid> = job::ids(&job.files)?.into_iter().collect();
+    let about = |id: &Uuid| {
+        let file = downloads.file(*id)?;
         let keys = ["id", "name", "revn", "vern", "project-id"].map(Keyword::new);
-        files.push(plain(&Value::map(keys.map(|key| (key, file.get(key))))));
-    }
+        Ok(plain(&Value::map(keys.map(|key| (key, file.get(key))))))
+    };
+    read_ahead(&ids, FILES_AHEAD, about, |_, file| {
+        files.push(file);
+        Ok(())
+    })?;
     Ok(json!({ "files": files }))
 }

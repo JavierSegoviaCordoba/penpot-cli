@@ -11,12 +11,15 @@ use penpot_sync_engine::value::Value;
 
 use super::Writer;
 use super::together::missing;
+use crate::ahead::read_ahead;
 use crate::expected::Odd;
 use crate::ready::Ready;
 use crate::state::{State, plain_layers};
 
 /// How many of them are said.
 const SAID: usize = 5;
+/// The server opens the whole file for each page that it gives, so that they are asked together, a few at a time.
+const PAGES_AHEAD: usize = 3;
 
 fn few(odd: &[Odd]) -> String {
     let say = |odd: &Odd| format!("{} {}", odd.name, odd.what);
@@ -32,16 +35,20 @@ impl Writer<'_> {
     }
 
     fn odd_pages(&self, file: &Ready, pages: &[Uuid]) -> Result<Vec<Odd>> {
-        let mut odd = Vec::new();
-        for page in pages {
+        let layers = |page: &Uuid| {
             let params = || [("file-id", file.id.into()), ("page-id", (*page).into())];
             let there = self.server.patient(|| self.server.rpc("get-page", params()))?;
             let layers = match plain_layers(&there.get(penpot_sync_engine::cljs::kw::OBJECTS)) {
                 Value::Map(layers) => Objects::new(layers)?,
                 _ => bail!("the server gives a page without layers"),
             };
+            Ok(layers)
+        };
+        let mut odd = Vec::new();
+        read_ahead(pages, PAGES_AHEAD, layers, |page, layers| {
             odd.extend(file.expected.odd_in_page(*page, &layers));
-        }
+            Ok(())
+        })?;
         Ok(odd)
     }
 

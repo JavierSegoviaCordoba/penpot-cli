@@ -22,6 +22,9 @@ pub use cache::Cache;
 use crate::server::{Row, Server};
 use crate::workspace::Workspace;
 
+/// How many files are read while another one is worked on.
+pub const FILES_AHEAD: usize = 2;
+
 pub struct Downloads<'a> {
     pub server: &'a Server,
     pub cache: Option<Cache>,
