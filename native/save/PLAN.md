@@ -16,7 +16,7 @@ The job comes as JSON, from a file or from the input (`-`). Each line of the out
 | `save <job>` | guard, save point, history, write, read back, and everything back when one fails |
 | `undo <job>` | puts back what a write of the history changed, by this program or the other one |
 | `finish <job>` | puts back the writes that were cut in the middle |
-| `download <job>` | brings files to the cache that `penpot-cli` keeps |
+| `download <job>` | brings files to the cache that `penpot-cli` keeps and, with `to`, to a folder. With `free`, first looks that nobody has open the ones that will be written |
 
 The account comes from the environment, as in `server.cljs`: `PENPOT_CLI_ACCOUNT`, or `PENPOT_CLI_SERVER` with `PENPOT_CLI_TOKEN` or `PENPOT_CLI_SESSION`. A job with an
 account inside is refused, and no error, line or file says one.

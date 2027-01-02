@@ -78,6 +78,14 @@ pub struct Finish {
 #[serde(deny_unknown_fields)]
 pub struct Download {
     pub files: Vec<String>,
+    /// A folder where each one is left as `<id>.transit`. Without it they only go to the copies that are kept.
+    pub to: Option<PathBuf>,
+    /// The ones that are going to be written, with their names: if somebody has one open, nothing is downloaded.
+    #[serde(default)]
+    pub free: BTreeMap<String, String>,
+    /// The connections of the program that asks, that are nobody.
+    #[serde(default)]
+    pub ours: Vec<String>,
 }
 
 pub fn id(text: &str) -> Result<Uuid> {

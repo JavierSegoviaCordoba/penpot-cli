@@ -10,6 +10,8 @@ use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::value::{Map, Point, Rect, Shape, Value};
 
 pub const PROJECT: u64 = 9_000;
+/// The team of the project.
+pub const TEAM: u64 = 9_001;
 
 pub fn key(name: &str) -> Keyword {
     Keyword::new(name)
@@ -97,6 +99,7 @@ pub fn file(n: u64) -> Value {
         (kw::ID, id(n).into()),
         (kw::NAME, format!("File {n}").as_str().into()),
         (key("project-id"), id(PROJECT).into()),
+        (key("team-id"), id(TEAM).into()),
         (key("revn"), 7.0.into()),
         (key("vern"), 2.0.into()),
         (key("is-shared"), false.into()),

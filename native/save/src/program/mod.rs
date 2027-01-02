@@ -5,6 +5,7 @@
 //! The program: a job in JSON goes in, and its steps and its answer, one line each, come out. All that it does is of the library.
 
 mod answer;
+mod download;
 mod job;
 mod plain;
 mod save;
@@ -74,7 +75,7 @@ fn answered() -> Result<serde_json::Value> {
         Some("save") => save::save(job(path)?),
         Some("undo") => undo::undo(job(path)?),
         Some("finish") => undo::finish(job(path)?),
-        Some("download") => save::download(job(path)?),
+        Some("download") => download::download(job(path)?),
         _ => Err(Unusable(USAGE.into()).into()),
     }
 }

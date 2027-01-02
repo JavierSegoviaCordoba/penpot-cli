@@ -9,6 +9,7 @@ mod penpot;
 mod sample;
 
 mod cut_saves;
+mod downloads;
 mod failed_saves;
 mod open_files;
 mod parted_saves;

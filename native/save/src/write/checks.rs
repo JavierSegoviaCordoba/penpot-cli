@@ -45,12 +45,18 @@ impl Writer<'_> {
         )))
     }
 
-    /// Nobody has any of them open, and each one is as it was read.
-    pub(super) fn check_all(&mut self, ready: &[Ready]) -> Result<()> {
-        for file in ready {
-            let free = self.presence.check_free(file.id, &file.name);
+    /// Nobody has any of them open, each one with its name.
+    pub fn check_free<'n>(&mut self, files: impl IntoIterator<Item = (Uuid, &'n str)>) -> Result<()> {
+        for (id, name) in files {
+            let free = self.presence.check_free(id, name);
             free.map_err(|why| State::NothingWritten.stop(why.to_string()))?;
         }
+        Ok(())
+    }
+
+    /// Nobody has any of them open, and each one is as it was read.
+    pub(super) fn check_all(&mut self, ready: &[Ready]) -> Result<()> {
+        self.check_free(ready.iter().map(|file| (file.id, file.name.as_str())))?;
         for file in ready {
             let row = self.server.row(file.project, file.id)?;
             if row.is_none_or(|row| (row.revn(), row.vern()) != (file.revn, file.vern)) {
