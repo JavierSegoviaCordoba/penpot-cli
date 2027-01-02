@@ -107,6 +107,14 @@ jobs:
         timeout-minutes: 7
         run: node scripts/ci/step.mjs install 5 -- npm ci --no-audit --no-fund
 
+      # The build makes the program in Rust only if there is a Rust, and the proofs against a Penpot need it.
+      - name: Set up Rust
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
       - name: Build
         id: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
