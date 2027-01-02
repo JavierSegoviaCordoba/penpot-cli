@@ -21,6 +21,18 @@ pub struct Set {
     pub name: Option<String>,
     pub hidden: Option<bool>,
     pub opacity: Option<f64>,
+    pub blocked: Option<bool>,
+    pub proportion_lock: Option<bool>,
+    pub blend_mode: Option<String>,
+    pub fixed_when_scrolling: Option<bool>,
+    /// A number, or nothing to take it away.
+    #[serde(default, deserialize_with = "said")]
+    pub blur: Option<Json>,
+    #[serde(default, deserialize_with = "said")]
+    pub background_blur: Option<Json>,
+    /// The attributes that have no token from now on.
+    #[serde(default)]
+    pub drop_tokens: Vec<String>,
     pub fills: Option<Vec<Json>>,
     pub strokes: Option<Vec<Json>>,
     pub shadows: Option<Vec<Json>>,
@@ -37,12 +49,19 @@ pub struct Set {
     pub y: Option<f64>,
     pub parent_x: Option<f64>,
     pub parent_y: Option<f64>,
+    pub text: Option<String>,
     pub grow_type: Option<String>,
+    pub vertical_align: Option<String>,
     pub font_family: Option<String>,
     pub font_weight: Option<Json>,
     pub font_style: Option<String>,
     pub font_size: Option<Json>,
     pub align: Option<String>,
+    pub line_height: Option<Json>,
+    pub letter_spacing: Option<Json>,
+    pub text_transform: Option<String>,
+    pub text_decoration: Option<String>,
+    pub direction: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -60,12 +79,19 @@ impl Set {
     /// The first value that only a text has.
     pub(crate) fn of_a_text(&self) -> Option<&'static str> {
         let all = [
+            ("text", self.text.is_some()),
             ("growType", self.grow_type.is_some()),
             ("fontFamily", self.font_family.is_some()),
             ("fontWeight", self.font_weight.is_some()),
             ("fontStyle", self.font_style.is_some()),
             ("fontSize", self.font_size.is_some()),
             ("align", self.align.is_some()),
+            ("lineHeight", self.line_height.is_some()),
+            ("letterSpacing", self.letter_spacing.is_some()),
+            ("textTransform", self.text_transform.is_some()),
+            ("textDecoration", self.text_decoration.is_some()),
+            ("direction", self.direction.is_some()),
+            ("verticalAlign", self.vertical_align.is_some()),
         ];
         all.into_iter().find(|(_, given)| *given).map(|(name, _)| name)
     }
@@ -75,6 +101,13 @@ impl Set {
             self.name.is_some(),
             self.hidden.is_some(),
             self.opacity.is_some(),
+            self.blocked.is_some(),
+            self.proportion_lock.is_some(),
+            self.blend_mode.is_some(),
+            self.fixed_when_scrolling.is_some(),
+            self.blur.is_some(),
+            self.background_blur.is_some(),
+            !self.drop_tokens.is_empty(),
             self.fills.is_some(),
             self.strokes.is_some(),
             self.shadows.is_some(),
@@ -89,6 +122,11 @@ impl Set {
         ];
         !given.contains(&true)
     }
+}
+
+/// A null that somebody writes is not the same as saying nothing.
+fn said<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Json>, D::Error> {
+    Json::deserialize(from).map(Some)
 }
 
 /// Where a new layer goes, and its name for the operations that come after it.

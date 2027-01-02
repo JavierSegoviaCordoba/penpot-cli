@@ -3,13 +3,14 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 //! Attributes that somebody writes in some layers: `update-shapes`, with what it asks for after it.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
+use penpot_sync_engine::apply::settle_grids;
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
-use penpot_sync_engine::component::has_layout;
 use penpot_sync_engine::model::Objects;
 use penpot_sync_engine::value::Shape;
 
 use crate::commit::By;
+use crate::gridding::is_grid;
 use crate::marked::{Way, mark};
 use crate::session::Session;
 use crate::watch::Watch;
@@ -27,6 +28,14 @@ impl<W: Watch> Session<'_, W> {
         self.update_as(Touches::Yes, ids, sides, change)
     }
 
+    /// What `work` does is taken back at once, and a component that changes several times there is synced once.
+    pub(crate) fn together(&mut self, work: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        let before = self.history.start_together();
+        let done = work(self);
+        self.history.end_together(before);
+        done
+    }
+
     pub(crate) fn update_as(
         &mut self,
         touches: Touches,
@@ -37,6 +46,9 @@ impl<W: Watch> Session<'_, W> {
         let group = self.history.new_group();
         let page = self.open.page;
         let mut hidden = Vec::new();
+        let mut grids = ids.to_vec();
+        grids.retain(|id| is_grid(self.open.now(), *id));
+        let mut same = true;
         self.commit(By::Edit, group, |session| {
             let objects = &mut session.open.pages[page].objects;
             let before = objects.clone();
@@ -46,9 +58,6 @@ impl<W: Watch> Session<'_, W> {
                 change(&mut after, objects)?;
                 if *layer == after {
                     continue;
-                }
-                if has_layout(&layer, kw::GRID) {
-                    bail!("a change in a board with a grid is not done yet");
                 }
                 if layer.get(kw::HIDDEN) != after.get(kw::HIDDEN) {
                     hidden.push(*id);
@@ -61,8 +70,13 @@ impl<W: Watch> Session<'_, W> {
             if touches == Touches::Yes {
                 mark(&before, objects, ids, Way { sides, still: None })?;
             }
+            settle_grids(objects, &grids)?;
+            same = ids.iter().all(|id| before.get(*id) == objects.get(*id));
             session.open.stage.update(&session.open.pages[page].objects)
         })?;
+        if same {
+            self.note_same_order(&grids)?;
+        }
         self.lay_out_later(None, hidden);
         Ok(())
     }

@@ -1,0 +1,60 @@
+{
+  "steps": [
+    [
+      {"op": "rectangle", "as": "$left", "name": "left", "page": "$first", "x": 3000, "y": 100, "width": 80, "height": 60, "fills": ["#336699"]},
+      {"op": "ellipse", "as": "$right", "name": "right", "page": "$first", "x": 3050, "y": 120, "width": 70, "height": 70, "fills": ["#996633"]},
+      {"op": "boolean", "ids": ["$left", "$right"], "type": "union", "as": "$join", "name": "join"},
+      {"op": "rectangle", "as": "$plate", "name": "plate", "page": "$first", "x": 3000, "y": 300, "width": 200, "height": 60, "fills": ["#336699"]},
+      {"op": "text", "as": "$words", "name": "words", "page": "$first", "text": "John Doe", "fontFamily": "Manrope", "fontWeight": "500", "fontSize": "14", "x": 3020, "y": 310, "fills": ["#112233"]},
+      {"op": "boolean", "ids": ["$plate", "$words"], "type": "difference", "as": "$sign", "name": "sign"},
+      {"op": "board", "as": "$badge", "name": "badge", "page": "$first", "x": 3000, "y": 500, "width": 120, "height": 120, "fills": ["#FAFAFA"]},
+      {"op": "rectangle", "as": "$square", "name": "square", "to": "$badge", "parentX": 10, "parentY": 10, "width": 60, "height": 60, "fills": ["#663399"]},
+      {"op": "ellipse", "as": "$hole", "name": "hole", "to": "$badge", "parentX": 30, "parentY": 30, "width": 60, "height": 50, "fills": ["#339966"]},
+      {"op": "boolean", "ids": ["$square", "$hole"], "type": "difference", "as": "$ring", "name": "ring"},
+      {"op": "component", "id": "$badge", "as": "$badges", "name": "Badge"},
+      {"op": "copy", "component": "$badges", "as": "$copy", "page": "$first", "x": 3300, "y": 500}
+    ],
+    [
+      {"op": "set", "id": "$left", "width": 90}
+    ],
+    [
+      {"op": "set", "id": "$right", "x": 3070, "y": 110}
+    ],
+    [
+      {"op": "set", "id": "$join", "x": 3200, "y": 150}
+    ],
+    [
+      {"op": "set", "id": "$join", "width": 200}
+    ],
+    [
+      {"op": "set", "id": "$join", "fills": ["#CC3311"], "opacity": 0.5, "name": "joined"}
+    ],
+    [
+      {"op": "set", "id": "$words", "x": 3030}
+    ],
+    [
+      {"op": "set", "id": "$words", "align": "center"}
+    ],
+    [
+      {"op": "set", "id": "$words", "fontSize": "20"}
+    ],
+    [
+      {"op": "set", "id": "$plate", "height": 70, "corners": 8}
+    ],
+    [
+      {"op": "set", "id": "$hole", "parentX": 40, "width": 40}
+    ],
+    [
+      {"op": "set", "id": "$square", "corners": 12}
+    ],
+    [
+      {"op": "set", "id": "$badge", "width": 160}
+    ],
+    [
+      {"op": "set", "id": "@copy/ring/hole", "height": 30}
+    ],
+    [
+      {"op": "set", "id": "$hole", "hidden": true}
+    ]
+  ]
+}

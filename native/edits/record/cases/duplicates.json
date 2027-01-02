@@ -1,0 +1,368 @@
+{
+ "steps": [
+  [
+   {
+    "op": "board",
+    "as": "$card",
+    "name": "card",
+    "page": "$first",
+    "x": 1000,
+    "y": 100,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$card",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$card_label",
+    "name": "label",
+    "to": "$card",
+    "text": "John Doe",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$plain",
+    "name": "plain",
+    "page": "$first",
+    "x": 1000,
+    "y": 200,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$plain",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$plain_label",
+    "name": "label",
+    "to": "$plain",
+    "text": "Plain",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$one",
+    "name": "field",
+    "page": "$first",
+    "x": 1000,
+    "y": 300,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$one",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$one_label",
+    "name": "label",
+    "to": "$one",
+    "text": "One",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$two",
+    "name": "field",
+    "page": "$first",
+    "x": 1000,
+    "y": 400,
+    "width": 240,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$two",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$two_label",
+    "name": "label",
+    "to": "$two",
+    "text": "Two",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$three",
+    "name": "field",
+    "page": "$first",
+    "x": 1300,
+    "y": 300,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$three",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$three_label",
+    "name": "label",
+    "to": "$three",
+    "text": "Three",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$chip",
+    "name": "chip",
+    "page": "$first",
+    "x": 1000,
+    "y": 600,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$chip",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$chip_label",
+    "name": "label",
+    "to": "$chip",
+    "text": "Chip",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$screen",
+    "name": "screen",
+    "page": "$first",
+    "x": 1600,
+    "y": 100,
+    "width": 400,
+    "height": 600,
+    "fills": [
+     "#FAFAFA"
+    ]
+   },
+   {
+    "op": "board",
+    "as": "$other",
+    "name": "other",
+    "page": "$first",
+    "x": 2100,
+    "y": 100,
+    "width": 400,
+    "height": 600,
+    "fills": [
+     "#FAFAFA"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$button",
+    "name": "button",
+    "to": "$screen",
+    "parentX": 20,
+    "parentY": 20,
+    "width": 100,
+    "height": 40
+   }
+  ],
+  [
+   {
+    "op": "component",
+    "id": "$card",
+    "as": "$cardc",
+    "name": "Cards / person"
+   },
+   {
+    "op": "component",
+    "id": "$chip",
+    "as": "$chipc",
+    "name": "chip"
+   }
+  ],
+  [
+   {
+    "op": "copy",
+    "component": "$cardc",
+    "as": "$a",
+    "to": "$screen",
+    "parentX": 20,
+    "parentY": 100
+   },
+   {
+    "op": "copy",
+    "component": "$chipc",
+    "as": "$in",
+    "to": "$plain"
+   },
+   {
+    "op": "link",
+    "id": "$button",
+    "event": "click",
+    "action": {
+     "type": "navigate-to",
+     "destination": "$other"
+    }
+   }
+  ],
+  [
+   {
+    "op": "duplicate",
+    "id": "$plain",
+    "as": "$plain2"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$plain2",
+    "x": 1000,
+    "y": 250,
+    "name": "plain again"
+   }
+  ],
+  [
+   {
+    "op": "duplicate",
+    "id": "$a",
+    "as": "$b"
+   }
+  ],
+  [
+   {
+    "op": "duplicate",
+    "id": "$card",
+    "as": "$d"
+   }
+  ],
+  [
+   {
+    "op": "duplicate",
+    "id": "$screen",
+    "as": "$screen2"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$screen2",
+    "x": 2600,
+    "y": 100
+   }
+  ],
+  [
+   {
+    "op": "duplicate",
+    "id": "$plain_label",
+    "as": "$label2"
+   }
+  ],
+  [
+   {
+    "op": "duplicate",
+    "id": "$card_label",
+    "as": "$label3"
+   }
+  ]
+ ]
+}

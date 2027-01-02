@@ -37,8 +37,13 @@ struct Copier<'a> {
     layers: Vec<(Uuid, Shape)>,
 }
 
-/// The layers of the new copy, each one before the ones inside of it. The first one is its head.
+/// A new copy in the corner of the page.
 pub fn new_copy(library: &File, component: Uuid) -> Result<Vec<Arc<Shape>>> {
+    new_copy_at(library, component, next_id(), Point { x: 0.0, y: 0.0 })
+}
+
+/// The layers of the new copy, each one before the ones inside of it. The first one is its head, with the id `head`.
+pub fn new_copy_at(library: &File, component: Uuid, head: Uuid, at: Point) -> Result<Vec<Arc<Shape>>> {
     let missing = || Refused::new("a component has no main");
     let known = library.component(component, false).ok_or_else(missing)?;
     let mains = &library.container_of(known).ok_or_else(missing)?.objects;
@@ -49,10 +54,10 @@ pub fn new_copy(library: &File, component: Uuid) -> Result<Vec<Arc<Shape>>> {
     let mut copier = Copier {
         mains,
         main: main.id(),
-        by: Point { x: 0.0 - x, y: 0.0 - y },
+        by: Point { x: at.x - x, y: at.y - y },
         layers: Vec::new(),
     };
-    copier.copy(main, next_id(), Uuid::ZERO, Uuid::ZERO)?;
+    copier.copy(main, head, Uuid::ZERO, Uuid::ZERO)?;
     let mut layers = copier.layers.into_iter().map(|(_, layer)| layer).collect::<Vec<_>>();
     if let Some(head) = layers.first_mut() {
         head.set(kw::COMPONENT_ID, component);

@@ -15,25 +15,14 @@ use penpot_sync_engine::value::{Shape, Value};
 
 use crate::commit::By;
 use crate::operation::AddVariant;
-use crate::properties::{key, name_of, next_value, prepared, properties, with, with_value};
+use crate::properties::{key, name_of, next_value, properties, with, with_value};
 use crate::session::Session;
 use crate::watch::Watch;
 use crate::writing::plain;
 
 impl<W: Watch> Session<'_, W> {
     pub(crate) fn add_variant(&mut self, asked: &AddVariant) -> Result<()> {
-        let id = match (&asked.component, &asked.id) {
-            (Some(component), _) => {
-                let named = self.names.get(component).copied();
-                named.or_else(|| Uuid::parse(component)).context("a component goes by its id")?
-            }
-            (None, Some(layer)) => {
-                let layer = self.layer(layer)?;
-                let layer = self.open.now().get(layer);
-                layer.and_then(|layer| component_of(layer)).context("the layer is not a component")?
-            }
-            (None, None) => bail!("say the component"),
-        };
+        let id = self.component_or_its_layer(asked.component.as_deref(), asked.id.as_deref())?;
         let first = self.component(id)?;
         ensure!(first.get(key("variant-id")).truthy(), "that is not a variant");
         let main = first.get(kw::MAIN_INSTANCE_ID).as_uuid().context("the component has no main")?;
@@ -61,7 +50,7 @@ impl<W: Watch> Session<'_, W> {
     }
 
     /// `find-variant-components`
-    fn variants(&self, board: Uuid) -> Result<Vec<Value>> {
+    pub(crate) fn variants(&self, board: Uuid) -> Result<Vec<Value>> {
         let objects = self.open.now();
         let board = objects.get(board).context("the variants have no board")?;
         let mains = board.children().iter().rev().filter_map(|id| objects.get(*id));
@@ -69,7 +58,7 @@ impl<W: Watch> Session<'_, W> {
     }
 
     /// `add-new-variant`
-    fn duplicate(&mut self, first: &Value, main: Uuid) -> Result<New> {
+    pub(crate) fn duplicate(&mut self, first: &Value, main: Uuid) -> Result<New> {
         let new = New {
             component: next_id(),
             main: next_id(),
@@ -137,11 +126,7 @@ impl<W: Watch> Session<'_, W> {
             values[at.with_context(|| format!("no property {name}"))?] = plain(value);
         }
         for (at, value) in values.iter().enumerate() {
-            let component = with_value(&self.component(new.component)?, at, &prepared(value)?);
-            let main = self.open.now().get(new.main).context("the new main is not there")?;
-            let same = main.get(key("variant-name")).as_text() == Some(name_of(&component).as_str());
-            let actions = if same { Vec::new() } else { vec![variant_name(new.main, &component)] };
-            self.commit_component(new.component, &component, actions)?;
+            self.write_property(new.component, at, value)?;
             self.settle()?;
         }
         let main = self.open.now().get(new.main).context("the new main is not there")?;

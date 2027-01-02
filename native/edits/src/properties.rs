@@ -34,13 +34,49 @@ pub fn with(value: &Value, others: &[(Keyword, Value)]) -> Value {
     Value::Map(Arc::new(map))
 }
 
-/// The component with another value in one of its properties.
-pub fn with_value(component: &Value, at: usize, value: &str) -> Value {
+fn change(component: &Value, at: usize, name: &str, value: &str) -> Value {
     let mut all = component.get(key("variant-properties")).items().unwrap_or_default().to_vec();
     if let Some(Value::Map(property)) = all.get_mut(at) {
-        Arc::make_mut(property).set(key("value"), value);
+        Arc::make_mut(property).set(key(name), value);
     }
     with(component, &[(key("variant-properties"), Value::vector(all))])
+}
+
+/// The component with another value in one of its properties.
+pub fn with_value(component: &Value, at: usize, value: &str) -> Value {
+    change(component, at, "value", value)
+}
+
+/// The component with another name for one of its properties.
+pub fn with_name(component: &Value, at: usize, name: &str) -> Value {
+    change(component, at, "name", name)
+}
+
+/// The component with one more property.
+pub fn with_new(component: &Value, name: &str, value: &str) -> Value {
+    let mut all = component.get(key("variant-properties")).items().unwrap_or_default().to_vec();
+    all.push(Value::map([(key("name"), name.into()), (key("value"), value.into())]));
+    with(component, &[(key("variant-properties"), Value::vector(all))])
+}
+
+/// A text and the number in parentheses at its end: `split-base-name-and-number`.
+fn base_and_number(text: &str) -> (&str, u32) {
+    let inside = text.strip_suffix(')').and_then(|text| text.rsplit_once('('));
+    let number = inside.filter(|(_, number)| !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit()));
+    match number.and_then(|(base, number)| Some((base, number.parse().ok()?))) {
+        Some((base, number)) => (base.trim(), number),
+        None => (text.trim(), 0),
+    }
+}
+
+/// `update-number-in-repeated-item`: a name that nothing else has.
+pub fn unique(taken: &[String], name: &str) -> String {
+    let (base, mut number) = base_and_number(name);
+    let taken: Vec<(&str, u32)> = taken.iter().map(|name| base_and_number(name)).collect();
+    while taken.contains(&(base, number)) {
+        number += 1;
+    }
+    if number == 0 { base.to_owned() } else { format!("{base} ({number})") }
 }
 
 /// `properties-to-name`
@@ -67,13 +103,24 @@ pub fn next_value(variants: &[Value]) -> String {
     format!("Value {}", values.len() + 1)
 }
 
+/// `sanitize-property-value`: what is too long is cut.
+pub fn clipped(value: &str) -> String {
+    let value = value.replace([',', '='], "");
+    let mut units = 0;
+    let short = |letter: &char| {
+        units += letter.len_utf16();
+        units <= LONGEST
+    };
+    value.trim().chars().take_while(short).collect::<String>().trim().to_owned()
+}
+
 /// `prepare-property-value`
 pub fn prepared(value: &str) -> Result<String> {
     let value = value.replace([',', '='], "");
     let value = value.trim();
     ensure!(
         value.encode_utf16().count() <= LONGEST,
-        "a value of a property has no more than {LONGEST} letters"
+        "the name or the value of a property has no more than {LONGEST} letters"
     );
     Ok(value.to_owned())
 }
@@ -86,6 +133,13 @@ mod tests {
         let property = |(name, value): &(&str, &str)| with(&Value::Nil, &[(key("name"), (*name).into()), (key("value"), (*value).into())]);
         let all = Value::vector(values.iter().map(property).collect());
         with(&Value::Nil, &[(key("variant-properties"), all)])
+    }
+
+    #[test]
+    fn a_name_that_is_taken_gets_a_number() {
+        let taken = ["size".to_owned(), "size (1)".to_owned()];
+        assert_eq!(unique(&taken, "size"), "size (2)");
+        assert_eq!(unique(&taken, "state"), "state");
     }
 
     #[test]

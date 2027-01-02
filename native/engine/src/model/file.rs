@@ -282,8 +282,10 @@ fn put_component(file: &mut Value, id: Uuid, change: &Value) {
     const SOMETIMES: [&str; 4] = ["objects", "annotation", "variant-id", "variant-properties"];
     let Value::Map(file) = file else { return };
     let Value::Map(mut data) = file.get(kw::DATA).clone() else { return };
-    let Value::Map(mut components) = data.get(kw::COMPONENTS).clone() else {
-        return;
+    // A file without components does not always have the map.
+    let mut components = match data.get(kw::COMPONENTS) {
+        Value::Map(components) => components.clone(),
+        _ => Arc::new(Map::default()),
     };
     let mut component = match components.get(id) {
         Value::Map(component) => component.as_ref().clone(),

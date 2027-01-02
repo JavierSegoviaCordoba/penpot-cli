@@ -1,0 +1,116 @@
+{
+ "steps": [
+  [
+   {
+    "op": "board",
+    "as": "$flag",
+    "name": "flag",
+    "page": "$first",
+    "x": 1000,
+    "y": 100,
+    "width": 48,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "path",
+    "to": "$flag",
+    "as": "$a",
+    "name": "field",
+    "d": "M1002 102h44v20l-10.5 3.25L1002 140z",
+    "fills": [
+     "#d80027"
+    ],
+    "strokes": [],
+    "constraints": {
+     "h": "scale",
+     "v": "scale"
+    }
+   },
+   {
+    "op": "path",
+    "to": "$flag",
+    "as": "$b",
+    "name": "round",
+    "d": "M1010 124a14 14 0 1 1 28 0 14 9.5 30 0 1-28 0zm8.32 0q5 6.25 12 0t3 4c1 1 2-3 4.5-1.25s-3 7 .5 2e0",
+    "fills": [
+     "#0052b4"
+    ],
+    "strokes": [],
+    "constraints": {
+     "h": "scale",
+     "v": "scale"
+    }
+   },
+   {
+    "op": "path",
+    "page": "$first",
+    "as": "$c",
+    "d": "M1100,100 L1160.5,110.25 V180 H1100 Z"
+   }
+  ],
+  [
+   {
+    "op": "path",
+    "id": "$c",
+    "d": "M1200 100l40 10v30z"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$b",
+    "x": 1005,
+    "y": 110
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$a",
+    "width": 30
+   }
+  ],
+  [
+   {
+    "op": "component",
+    "id": "$flag",
+    "as": "$f",
+    "name": "Flags / one"
+   }
+  ],
+  [
+   {
+    "op": "copy",
+    "component": "$f",
+    "as": "$copy",
+    "page": "$first",
+    "x": 1300,
+    "y": 100
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$copy",
+    "width": 96,
+    "height": 72
+   }
+  ],
+  [
+   {
+    "op": "path",
+    "id": "$a",
+    "d": "M1002 102h40v24h-40z"
+   }
+  ],
+  [
+   {
+    "op": "duplicate",
+    "id": "$flag"
+   }
+  ]
+ ]
+}

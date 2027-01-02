@@ -1,0 +1,395 @@
+{
+ "steps": [
+  [
+   {
+    "op": "board",
+    "as": "$card",
+    "name": "card",
+    "page": "$first",
+    "x": 1000,
+    "y": 100,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$card",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$card_label",
+    "name": "label",
+    "to": "$card",
+    "text": "John Doe",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$plain",
+    "name": "plain",
+    "page": "$first",
+    "x": 1000,
+    "y": 200,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$plain",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$plain_label",
+    "name": "label",
+    "to": "$plain",
+    "text": "Plain",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$one",
+    "name": "field",
+    "page": "$first",
+    "x": 1000,
+    "y": 300,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$one",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$one_label",
+    "name": "label",
+    "to": "$one",
+    "text": "One",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$two",
+    "name": "field",
+    "page": "$first",
+    "x": 1000,
+    "y": 400,
+    "width": 240,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$two",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$two_label",
+    "name": "label",
+    "to": "$two",
+    "text": "Two",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$three",
+    "name": "field",
+    "page": "$first",
+    "x": 1300,
+    "y": 300,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$three",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$three_label",
+    "name": "label",
+    "to": "$three",
+    "text": "Three",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$chip",
+    "name": "chip",
+    "page": "$first",
+    "x": 1000,
+    "y": 600,
+    "width": 200,
+    "height": 48,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$chip",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center",
+     "layout-padding": {
+      "p1": 8,
+      "p2": 16,
+      "p3": 8,
+      "p4": 16
+     }
+    }
+   },
+   {
+    "op": "text",
+    "as": "$chip_label",
+    "name": "label",
+    "to": "$chip",
+    "text": "Chip",
+    "growType": "auto-width",
+    "fontFamily": "Manrope",
+    "fontWeight": "500",
+    "fontSize": "14"
+   },
+   {
+    "op": "board",
+    "as": "$screen",
+    "name": "screen",
+    "page": "$first",
+    "x": 1600,
+    "y": 100,
+    "width": 400,
+    "height": 600,
+    "fills": [
+     "#FAFAFA"
+    ]
+   },
+   {
+    "op": "board",
+    "as": "$other",
+    "name": "other",
+    "page": "$first",
+    "x": 2100,
+    "y": 100,
+    "width": 400,
+    "height": 600,
+    "fills": [
+     "#FAFAFA"
+    ]
+   },
+   {
+    "op": "rectangle",
+    "as": "$button",
+    "name": "button",
+    "to": "$screen",
+    "parentX": 20,
+    "parentY": 20,
+    "width": 100,
+    "height": 40
+   }
+  ],
+  [
+   {
+    "op": "component",
+    "id": "$one",
+    "as": "$c1",
+    "name": "Fields / field"
+   },
+   {
+    "op": "component",
+    "id": "$two",
+    "as": "$c2",
+    "name": "Fields / field"
+   },
+   {
+    "op": "component",
+    "id": "$three",
+    "as": "$c3",
+    "name": "Fields / field"
+   }
+  ],
+  [
+   {
+    "op": "copy",
+    "component": "$c2",
+    "as": "$copy",
+    "to": "$screen",
+    "parentX": 20,
+    "parentY": 100
+   }
+  ],
+  [
+   {
+    "op": "combine",
+    "components": [
+     "$c1",
+     "$c2",
+     "$c3"
+    ],
+    "as": "$g"
+   }
+  ],
+  [
+   {
+    "op": "property",
+    "id": "$g",
+    "rename": [
+     0,
+     "state"
+    ]
+   }
+  ],
+  [
+   {
+    "op": "property",
+    "component": "$c1",
+    "value": {
+     "state": "default"
+    }
+   },
+   {
+    "op": "property",
+    "component": "$c2",
+    "value": {
+     "state": "open"
+    }
+   },
+   {
+    "op": "property",
+    "component": "$c3",
+    "value": {
+     "state": "error"
+    }
+   }
+  ],
+  [
+   {
+    "op": "property",
+    "id": "$g",
+    "add": "size"
+   }
+  ],
+  [
+   {
+    "op": "property",
+    "component": "$c1",
+    "value": {
+     "size": "large"
+    }
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$g",
+    "name": "Fields / input"
+   }
+  ],
+  [
+   {
+    "op": "component",
+    "id": "$card",
+    "as": "$cardc",
+    "name": "Cards / person"
+   }
+  ],
+  [
+   {
+    "op": "to-variants",
+    "component": "$cardc",
+    "as": "$v"
+   }
+  ],
+  [
+   {
+    "op": "component",
+    "id": "$chip",
+    "as": "$chipc",
+    "name": "chip"
+   },
+   {
+    "op": "to-variants",
+    "component": "$chipc",
+    "as": "$w"
+   }
+  ]
+ ]
+}

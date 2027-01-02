@@ -5,15 +5,13 @@
 
 use anyhow::{Context, Result, bail};
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
-use penpot_sync_engine::component::component_of;
-use penpot_sync_engine::value::Shape;
 
 use crate::arranging::not_taken;
 use crate::asked::Set;
 use crate::giving::attributes;
 use crate::moving::place;
 use crate::painting::fills;
-use crate::properties::{key, with};
+use crate::properties::key;
 use crate::session::Session;
 use crate::watch::Watch;
 
@@ -45,8 +43,12 @@ impl<W: Watch> Session<'_, W> {
         }
         self.paint_layer(id, set)?;
         if let Some(hidden) = set.hidden {
-            self.hide(id, hidden)?;
+            self.together(|session| session.hide(id, hidden))?;
         }
+        if let Some(align) = &set.vertical_align {
+            self.align_down(id, align)?;
+        }
+        self.drop_tokens(id, &set.drop_tokens)?;
         for (token, asked) in &set.tokens {
             self.give(id, token, &attributes(asked)?)?;
             self.settle()?;
@@ -81,31 +83,9 @@ impl<W: Watch> Session<'_, W> {
         let objects = self.open.now();
         let parent = objects.get(id).and_then(|layer| objects.get(layer.parent_id()?));
         let parent = parent.context("the layer has no parent")?;
-        let number = |key| parent.get(key).as_number();
-        number(kw::X).zip(number(kw::Y)).context("the parent has no place")
-    }
-
-    /// `rename-shape-or-variant`
-    fn rename(&mut self, id: Uuid, name: &str) -> Result<()> {
-        let name = name.trim();
-        if name.is_empty() || name.contains('/') {
-            bail!("a name that is empty or that has a path is not done yet");
-        }
-        let layer = self.open.now().get(id).context("the layer is not there")?.clone();
-        if layer.get(key("is-variant-container")).truthy() || layer.get(key("variant-id")).truthy() {
-            bail!("another name for a component with variants is not done yet");
-        }
-        self.update(&[id], &[], |layer, _| {
-            layer.set(kw::NAME, name);
-            Ok(())
-        })?;
-        match component_of(&layer) {
-            Some(component) if layer.get(kw::MAIN_INSTANCE).truthy() => {
-                let named = with(&self.component(component)?, &[(kw::NAME, name.into()), (key("path"), "".into())]);
-                self.commit_component(component, &named, Vec::new())
-            }
-            _ => Ok(()),
-        }
+        // A group and a boolean do not say where they are, and there the page counts from the corner of the page.
+        let number = |key| parent.get(key).as_number().unwrap_or_default();
+        Ok((number(kw::X), number(kw::Y)))
     }
 
     /// `update-shape-flags`
@@ -125,8 +105,8 @@ impl<W: Watch> Session<'_, W> {
         let by_token = |name: &str| given.iter().any(|attribute| attribute.name() == name);
         let corner = self.corner_of_parent(id)?;
         let numbers = [
-            ("width", set.width, number(layer, kw::WIDTH)),
-            ("height", set.height, number(layer, kw::HEIGHT)),
+            ("width", set.width, layer.selrect().map(|size| size.width)),
+            ("height", set.height, layer.selrect().map(|size| size.height)),
             ("x", set.x, place(layer).map(|place| place.x)),
             ("y", set.y, place(layer).map(|place| place.y)),
             ("parentX", set.parent_x, place(layer).map(|place| place.x - corner.0)),
@@ -155,8 +135,4 @@ impl<W: Watch> Session<'_, W> {
         }
         Ok(())
     }
-}
-
-fn number(layer: &Shape, key: Keyword) -> Option<f64> {
-    layer.get(key).as_number()
 }

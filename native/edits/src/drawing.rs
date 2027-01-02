@@ -13,6 +13,7 @@ use penpot_sync_engine::value::{Matrix, Point, Rect, Shape, Value};
 
 use crate::asked::{New, Place, Set};
 use crate::commit::By;
+use crate::gridding::Where;
 use crate::lettering::content;
 use crate::operation::{Plain, Text};
 use crate::painting::paint;
@@ -23,7 +24,7 @@ use crate::watch::Watch;
 const SIDE: f64 = 100.0;
 
 /// `setup-rect`, in the corner of the page.
-fn new_layer(id: Uuid, kind: Keyword, side: f64) -> Shape {
+pub fn new_layer(id: Uuid, kind: Keyword, side: f64) -> Shape {
     let mut shape = Shape::default();
     let corners = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
     shape.set(kw::ID, id);
@@ -71,6 +72,23 @@ fn new_box(id: Uuid, kind: Keyword) -> Shape {
     shape
 }
 
+/// An empty board with a size and a place.
+pub fn board_of_size(id: Uuid, size: Rect) -> Shape {
+    let mut board = new_box(id, kw::FRAME);
+    let corners = [
+        (size.x, size.y),
+        (size.x + size.width, size.y),
+        (size.x + size.width, size.y + size.height),
+        (size.x, size.y + size.height),
+    ];
+    for (key, value) in [(kw::X, size.x), (kw::Y, size.y), (kw::WIDTH, size.width), (kw::HEIGHT, size.height)] {
+        board.set(key, value);
+    }
+    board.set(kw::SELRECT, size);
+    board.set(kw::POINTS, Value::vector(corners.map(|(x, y)| Point { x, y }.into()).to_vec()));
+    board
+}
+
 impl<W: Watch> Session<'_, W> {
     pub(crate) fn draw(&mut self, kind: Keyword, new: &New<Plain>) -> Result<()> {
         self.open_place(&new.place)?;
@@ -110,10 +128,6 @@ impl<W: Watch> Session<'_, W> {
 
     /// `where` of the program: the page where a new layer goes.
     pub(crate) fn open_place(&mut self, place: &Place) -> Result<()> {
-        ensure!(
-            place.row.is_none() && place.column.is_none(),
-            "a new layer in a cell of a grid is not done yet"
-        );
         match &place.to {
             Some(to) if to != "page" => self.layer(to).map(drop),
             _ => self.page(place.page.as_deref()),
@@ -127,7 +141,7 @@ impl<W: Watch> Session<'_, W> {
         }
         if let Some(to) = place.to.as_ref().filter(|to| *to != "page") {
             let board = self.layer(to)?;
-            self.put_in(id, board, place.index)?;
+            self.put_in(id, board, Where::new(place.index, place.row, place.column)?)?;
         }
         if set.says_nothing() {
             return Ok(());

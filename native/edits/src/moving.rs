@@ -5,7 +5,7 @@
 
 use anyhow::{Context, Result};
 use penpot_renderer::page::{Ask, Rounding};
-use penpot_sync_engine::apply::resize_parents;
+use penpot_sync_engine::apply::{resize_parents, settle_grids, writes_order};
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::component::has_any_layout;
 use penpot_sync_engine::geom::Modifiers;
@@ -79,7 +79,7 @@ impl<W: Watch> Session<'_, W> {
     }
 
     /// `update-dimensions`
-    fn resize_side(&mut self, id: Uuid, side: Keyword, value: f64) -> Result<()> {
+    pub(crate) fn resize_side(&mut self, id: Uuid, side: Keyword, value: f64) -> Result<()> {
         let layer = self.open.now().get(id).context("the layer is not there")?.clone();
         let now = layer.selrect().context("the layer has no size")?;
         let (width, height) = new_size(&layer, &now, side, value);
@@ -108,7 +108,7 @@ impl<W: Watch> Session<'_, W> {
             }
             let moved = session.open.stage.lay_out(&asked, Rounding::No)?;
             let ids: Vec<Uuid> = moved.iter().map(|(id, _)| *id).collect();
-            session.write_moved(&before, &moved, &ids)
+            session.write_moved(&before, &moved, &ids, true)
         })
     }
 
@@ -123,13 +123,14 @@ impl<W: Watch> Session<'_, W> {
         let group = self.history.new_group();
         // The components do not follow a layer that only moves.
         let heard = self.heard.len();
-        self.commit(By::Edit, group, |session| session.write_moved(&before, &moved, &[id]))?;
+        self.commit(By::Edit, group, |session| session.write_moved(&before, &moved, &[id], false))?;
         self.heard.truncate(heard);
         Ok(())
     }
 
     /// `apply-wasm-modifiers` of something that a person does. `before`: the page before it. `heads`: the ones whose groups are measured again.
-    fn write_moved(&mut self, before: &Objects, moved: &[(Uuid, Matrix)], heads: &[Uuid]) -> Result<()> {
+    /// `settles`: whether some layer does more than move.
+    fn write_moved(&mut self, before: &Objects, moved: &[(Uuid, Matrix)], heads: &[Uuid], settles: bool) -> Result<()> {
         let page = &mut self.open.pages[self.open.page];
         for (id, matrix) in moved {
             let Some(mut layer) = page.objects.get(*id).map(|layer| layer.as_ref().clone()) else {
@@ -149,12 +150,19 @@ impl<W: Watch> Session<'_, W> {
             ..Way::default()
         };
         mark(before, &mut page.objects, &ids, way)?;
+        if settles {
+            settle_grids(&mut page.objects, &ids)?;
+        }
         for id in &ids {
             if let (Some(before), Some(after)) = (before.get(*id), page.objects.get(*id)) {
                 page.guides.follow(before, after);
             }
         }
-        resize_parents(&mut page.objects, heads)?;
+        // Penpot does not look at the groups when nothing changed.
+        let changed = |id: &Uuid| before.get(*id) != page.objects.get(*id);
+        if ids.iter().any(changed) || (settles && writes_order(&page.objects, &ids)) {
+            resize_parents(&mut page.objects, heads)?;
+        }
         self.order.extend(&ids);
         self.open.stage.update(&self.open.pages[self.open.page].objects)
     }

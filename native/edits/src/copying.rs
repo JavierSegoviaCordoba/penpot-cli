@@ -6,6 +6,7 @@
 
 use anyhow::{Context, Result, bail};
 use penpot_sync_engine::cljs::{Uuid, kw};
+use penpot_sync_engine::component::component_of;
 use penpot_sync_engine::model::File;
 use penpot_sync_engine::sync::new_copy;
 use penpot_sync_engine::value::Value;
@@ -46,6 +47,35 @@ fn has_props(component: &Value, props: &Map<String, Json>) -> bool {
 impl<W: Watch> Session<'_, W> {
     /// `find-component`: the library and the component.
     pub(crate) fn find_component(&self, asked: &Copy) -> Result<(Uuid, Uuid)> {
+        self.find_in(asked, false)
+    }
+
+    /// A component of the file.
+    pub(crate) fn own_component(&self, name: &str) -> Result<Uuid> {
+        let asked = Copy {
+            component: name.to_owned(),
+            library: None,
+            props: Map::new(),
+        };
+        Ok(self.find_in(&asked, true)?.1)
+    }
+
+    /// `ctx.componentOf` of the program: the one of a main, of a copy, or the first one of a board with variants.
+    pub(crate) fn component_or_its_layer(&mut self, component: Option<&str>, layer: Option<&str>) -> Result<Uuid> {
+        if let Some(component) = component {
+            return self.own_component(component);
+        }
+        let id = self.layer(layer.context("say the component")?)?;
+        let layer = self.open.now().get(id).context("the layer is not there")?;
+        if let Some(component) = component_of(layer) {
+            self.component(component)?;
+            return Ok(component);
+        }
+        let first = self.variants(id)?.first().and_then(|component| component.get(kw::ID).as_uuid());
+        first.context("the layer is not a component")
+    }
+
+    fn find_in(&self, asked: &Copy, own: bool) -> Result<(Uuid, Uuid)> {
         let name = match self.names.get(&asked.component) {
             Some(id) => id.to_string(),
             None => asked.component.clone(),
@@ -55,7 +85,12 @@ impl<W: Watch> Session<'_, W> {
             Some(library) => called(file) == *library || file.id.to_string() == *library,
             None => true,
         };
-        let files: Vec<_> = self.open.files.values().filter(|file| wanted(file)).collect();
+        let files: Vec<_> = self
+            .open
+            .files
+            .values()
+            .filter(|file| wanted(file) && (!own || file.id == self.open.id))
+            .collect();
         if files.is_empty() {
             bail!("no library {}", asked.library.as_deref().unwrap_or_default());
         }

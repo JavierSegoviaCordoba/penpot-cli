@@ -576,6 +576,7 @@ name = "penpot-edits"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "libm",
  "penpot-checks",
  "penpot-renderer",
  "penpot-sync-engine",

@@ -24,8 +24,9 @@ mod text;
 mod tokens;
 
 pub use builder::Changes;
+pub use clone::remap_cells;
 pub use duplicate::{New, duplicate_main};
-pub use instance::new_copy;
+pub use instance::{new_copy, new_copy_at};
 pub use outcome::{Outcome, frames, outcome};
 
 use std::collections::VecDeque;

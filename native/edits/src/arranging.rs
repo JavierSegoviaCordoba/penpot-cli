@@ -6,6 +6,7 @@
 use anyhow::{Context, Result, bail};
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::component::has_layout;
+use penpot_sync_engine::grid::assign;
 use penpot_sync_engine::value::{Map, Shape, Value};
 use serde_json::Value as Json;
 
@@ -29,6 +30,7 @@ fn takes(attribute: &str) -> Option<Takes> {
     Some(match attribute {
         "layout-flex-dir" => Takes::One(&["row", "row-reverse", "column", "column-reverse"]),
         "layout-gap-type" | "layout-padding-type" | "layout-item-margin-type" => Takes::One(KINDS),
+        "layout-grid-dir" => Takes::One(&["row", "column"]),
         "layout-wrap-type" => Takes::One(&["wrap", "nowrap"]),
         "layout-justify-content" | "layout-align-items" | "layout-align-content" | "layout-justify-items" | "layout-item-align-self" => {
             Takes::One(PLACES)
@@ -149,7 +151,7 @@ impl<W: Watch> Session<'_, W> {
             self.arrange_board(id, &own)?;
         }
         if !item.is_empty() {
-            self.arrange_child(id, &item)?;
+            self.together(|session| session.arrange_child(id, &item))?;
         }
         Ok(())
     }
@@ -170,9 +172,6 @@ impl<W: Watch> Session<'_, W> {
         let before = self.open.now().clone();
         let layer = before.get(id).context("the layer is not there")?;
         let parent = layer.parent_id().context("the layer has no board")?;
-        if before.get(parent).is_some_and(|parent| has_layout(parent, kw::GRID)) {
-            bail!("the place of a layer in a grid is not done yet");
-        }
         let mut board = layer.as_ref().clone();
         patch(&mut board, given);
         self.update(&[id], &sides(given, kw::LAYOUT_ITEM_MARGIN), |layer, _| {
@@ -187,6 +186,9 @@ impl<W: Watch> Session<'_, W> {
         self.update(&[parent], &[], |parent, objects| {
             let fixed = fixed_parent(objects, parent);
             fix(parent, fixed);
+            if has_layout(parent, kw::GRID) {
+                assign(parent, objects)?;
+            }
             Ok(())
         })?;
         self.lay_out_later(None, vec![id]);

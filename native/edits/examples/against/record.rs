@@ -9,7 +9,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
-use penpot_sync_engine::model::{Change, File};
+use penpot_sync_engine::model::{Action, Change, ContainerId, File, Operation};
 use penpot_sync_engine::transit::read_from;
 use penpot_sync_engine::value::{Pool, Value};
 use serde::Deserialize;
@@ -41,6 +41,16 @@ impl Commit {
             .flatten()
     }
 
+    /// Whether it changes no layer and no component, and so nobody compares it.
+    pub fn is_of_the_library(&self) -> bool {
+        let object = |change: &Value| change.get(Keyword::new("object-type")).as_keyword().map(Keyword::name);
+        self.redo.iter().all(|change| match change.get(kw::TYPE).as_keyword().map(Keyword::name) {
+            Some("set-token" | "set-flow" | "set-guide" | "mod-page") => true,
+            Some("set-plugin-data") => object(change) != Some("shape"),
+            _ => false,
+        })
+    }
+
     pub fn layers(&self) -> usize {
         self.redo.len()
     }
@@ -52,12 +62,35 @@ impl Commit {
             match change.get(kw::TYPE).as_keyword().map(Keyword::name) {
                 Some("set-token") => set_token(file, change)?,
                 Some("add-component" | "mod-component") => file.change_component(change)?,
+                Some("set-flow" | "set-guide" | "mod-page") => {}
+                Some("set-plugin-data") => changes.extend(plugin_data(file, change)),
                 _ => changes.push(Change::from_value(change)?),
             }
         }
         file.apply(&changes)?;
         Ok(changes)
     }
+}
+
+/// The data of a plugin in a layer, as a change of the layer.
+fn plugin_data(file: &File, change: &Value) -> Option<Change> {
+    let get = |name: &str| change.get(Keyword::new(name));
+    let (page, id) = (get("page-id").as_uuid()?, get("object-id").as_uuid()?);
+    let (attribute, space) = (Keyword::new("plugin-data"), get("namespace").as_keyword()?);
+    let map = |value: Value| value.as_map().cloned().unwrap_or_default();
+    let mut all = map(file.page(page)?.objects.get(id)?.get(attribute));
+    let mut inside = map(all.get(space).clone());
+    match get("value") {
+        Value::Nil => inside.remove(&get("key")),
+        value => inside.insert(get("key"), value),
+    }
+    all.set(space, Value::Map(inside.into()));
+    let operations = vec![Operation::untouched(attribute, Value::Map(all.into()))];
+    let action = Action::Modify { id, operations };
+    Some(Change {
+        container: ContainerId::Page(page),
+        action,
+    })
 }
 
 fn set_token(file: &mut File, change: &Value) -> Result<()> {
@@ -119,7 +152,12 @@ impl Record {
         };
         let commits = self.0.iter();
         commits
-            .flat_map(|commit| [of(commit, "add-component"), of(commit, "add-obj")].concat())
+            .flat_map(|commit| {
+                let token = commit.redo.first().filter(|_| commit.origin == "create-token");
+                let token = token.and_then(|change| change.get(Keyword::new("token-id")).as_uuid());
+                let others = ["add-component", "add-obj", "set-flow"].map(|kind| of(commit, kind)).concat();
+                token.into_iter().chain(others).collect::<Vec<_>>()
+            })
             .collect()
     }
 

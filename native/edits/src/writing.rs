@@ -10,7 +10,7 @@ use penpot_sync_engine::model::ContainerId;
 
 use crate::asked::Set;
 use crate::commit::By;
-use crate::lettering::{Style, common, default_variant, font_style, variant_style, with_style};
+use crate::lettering::{Style, common, default_variant, font_style, variant_style, with_style, with_words, words};
 use crate::painting::fills;
 use crate::session::Session;
 use crate::watch::Watch;
@@ -22,6 +22,15 @@ impl<W: Watch> Session<'_, W> {
 
     /// The letters of a text, in the order of the program.
     pub(crate) fn write_letters(&mut self, id: Uuid, text: &Set) -> Result<()> {
+        if let Some(asked) = &text.text {
+            ensure!(!asked.is_empty(), "the text must have letters");
+            let layer = self.open.now().get(id).context("the text is not there")?;
+            let content = layer.get(kw::CONTENT);
+            if words(&content) != *asked {
+                self.write(id, kw::CONTENT, with_words(&content, asked))?;
+                self.measure_later(&[id], None, false);
+            }
+        }
         if let Some(grow_type) = &text.grow_type {
             if !matches!(grow_type.as_str(), "auto-width" | "auto-height" | "fixed") {
                 bail!("growType is auto-width, auto-height or fixed");
@@ -48,9 +57,9 @@ impl<W: Watch> Session<'_, W> {
         }
         if let Some(size) = &text.font_size {
             let size = plain(size);
-            size.parse::<f64>().ok().filter(|size| *size > 0.0).context("fontSize is a number")?;
-            self.write_style(id, &vec![(Keyword::new("font-size"), size.as_str().into())])?;
+            self.write_number(id, "fontSize", "font-size", &size, (3.0, 1000.0))?;
         }
+        self.write_spaces(id, text)?;
         if let Some(align) = &text.align {
             ensure!(
                 ["center", "left", "right", "justify"].contains(&align.as_str()),
@@ -62,6 +71,55 @@ impl<W: Watch> Session<'_, W> {
             self.write_style(id, &vec![(kw::FILLS, fills(asked)?)])?;
         }
         Ok(())
+    }
+
+    /// What goes between the size and the side of the letters.
+    fn write_spaces(&mut self, id: Uuid, text: &Set) -> Result<()> {
+        let numbers = [
+            ("lineHeight", "line-height", &text.line_height),
+            ("letterSpacing", "letter-spacing", &text.letter_spacing),
+        ];
+        for (name, attribute, asked) in numbers {
+            if let Some(asked) = asked {
+                self.write_number(id, name, attribute, &plain(asked), (-200.0, 200.0))?;
+            }
+        }
+        let cases = ["uppercase", "capitalize", "lowercase", "none", "unset"].as_slice();
+        let words = [
+            ("textTransform", "text-transform", &text.text_transform, cases),
+            (
+                "textDecoration",
+                "text-decoration",
+                &text.text_decoration,
+                &["underline", "line-through", "none"],
+            ),
+            ("direction", "text-direction", &text.direction, &["ltr", "rtl"]),
+        ];
+        for (name, attribute, asked, all) in words {
+            if let Some(asked) = asked {
+                ensure!(all.contains(&asked.as_str()), "{name} is one of {}", all.join(", "));
+                self.write_style(id, &vec![(Keyword::new(attribute), asked.as_str().into())])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `valid-numeric-text-in-range?`
+    fn write_number(&mut self, id: Uuid, name: &str, attribute: &str, asked: &str, (least, most): (f64, f64)) -> Result<()> {
+        let asked = asked.trim();
+        let digits = |letter: char| letter.is_ascii_digit() || letter == '.' || letter == '-';
+        let number = asked
+            .parse::<f64>()
+            .ok()
+            .filter(|number| asked.chars().all(digits) && (least..=most).contains(number));
+        number.with_context(|| format!("{name} is a number from {least} to {most}"))?;
+        self.write_style(id, &vec![(Keyword::new(attribute), asked.into())])
+    }
+
+    /// Where the words are in a text that is higher than them.
+    pub(crate) fn align_down(&mut self, id: Uuid, align: &str) -> Result<()> {
+        ensure!(["top", "center", "bottom"].contains(&align), "verticalAlign is top, center or bottom");
+        self.write_style(id, &vec![(Keyword::new("vertical-align"), align.into())])
     }
 
     fn letters(&self, id: Uuid, attribute: &str) -> Result<String> {
@@ -124,10 +182,17 @@ impl<W: Watch> Session<'_, W> {
             anyhow::ensure!(self.open.pages.len() == 1, "say \"to\", the layer where it goes, or \"page\"");
             return Ok(());
         };
-        let named = self.names.get(page).copied();
-        let id = named.or_else(|| Uuid::parse(page)).context("a page goes by its id")?;
+        let id = self.page_id(page)?;
         let page = self.open.pages.iter().position(|known| known.id == id).context("no page with that id")?;
         self.go_to(page)
+    }
+
+    /// A page by its id, or by the name that an operation gave it.
+    pub(crate) fn page_id(&self, page: &str) -> Result<Uuid> {
+        let named = self.names.get(page).copied();
+        let id = named.or_else(|| Uuid::parse(page)).context("a page goes by its id")?;
+        anyhow::ensure!(self.open.pages.iter().any(|known| known.id == id), "no page with that id");
+        Ok(id)
     }
 }
 

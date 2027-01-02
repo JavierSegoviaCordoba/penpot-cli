@@ -9,8 +9,10 @@
 //! The new file is for `oracle.js files`, which compares it whole. With `own-order` nobody looks: the work goes in its usual order, only with the ids
 //! of Penpot.
 
+mod cells;
 #[path = "../../../update/examples/against/differences.rs"]
 mod differences;
+mod lines;
 mod record;
 mod theirs;
 
@@ -21,16 +23,15 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use penpot_edits::{Alone, Session, operation::Operation};
-use penpot_renderer::booleans::draw_with;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
-use penpot_sync_engine::cljs::{Uuid, use_these_ids};
+use penpot_sync_engine::cljs::{Uuid, keep_these_ids_from_cells, use_these_ids};
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::value::Pool;
 use penpot_update::Open;
 use penpot_update::disk::{read, write};
-use penpot_update::fonts::known_fonts;
+use penpot_update::fonts::{draw_booleans, known_fonts};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -61,17 +62,18 @@ fn main() -> Result<()> {
     let mut record = record::Record::read(run, &mut pool)?;
     record.skip(first, &mut file)?;
     use_these_ids(record.new_ids());
+    keep_these_ids_from_cells();
     let id = file.id;
     let theirs = theirs::Theirs::new(file.clone(), record);
     let files: Files = [(id, Arc::new(file))].into_iter().collect();
 
     let google = std::fs::read_to_string(renderer.join("google-fonts.json"))?;
-    let catalog = Catalog::read(&google, &[])?;
+    let catalog = Arc::new(Catalog::read(&google, &[])?);
     let code = Code::open(renderer, &renderer.join("compiled"))?;
-    draw_with(renderer);
     let known = known_fonts(&google)?;
     let stage = Stage::new(&code, &catalog)?;
     let fonts = run.join("assets");
+    draw_booleans(renderer, &catalog, &fonts);
     let mut open = Open::new(files, id, stage, &fonts)?;
     open.show()?;
 

@@ -4,12 +4,18 @@
 
 //! The operations that somebody can ask for, as the program reads them: `ops.js` of penpot-cli.
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use penpot_sync_engine::cljs::{Keyword, kw};
 use serde::Deserialize;
 
 use crate::asked::{New, Own, Set, tidy_set};
+use crate::gridding::Where;
+use crate::linking::Link;
+use crate::pathing::Path;
+use crate::plugin_data::PluginData;
+use crate::property::Property;
 use crate::session::Session;
+use crate::tracking::{Cell, Track, tidy_cell};
 use crate::watch::Watch;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -19,12 +25,16 @@ pub enum Operation {
         set: String,
         name: String,
         value: String,
+        /// Only of a new one.
+        r#type: Option<String>,
+        description: Option<String>,
     },
     Set(#[serde(deserialize_with = "tidy_set")] Box<Set>),
     Text(Box<New<Text>>),
     Board(Box<New<Plain>>),
     Rectangle(Box<New<Plain>>),
     Ellipse(Box<New<Plain>>),
+    Path(Path),
     Copy(Box<New<Copy>>),
     /// A board that lays out what it has inside.
     Layout {
@@ -37,7 +47,13 @@ pub enum Operation {
         id: String,
         to: Option<String>,
         index: Option<usize>,
+        /// The cell of a grid, from 1.
+        row: Option<usize>,
+        column: Option<usize>,
     },
+    Track(Track),
+    #[serde(deserialize_with = "tidy_cell")]
+    Cell(Cell),
     Remove {
         id: Option<String>,
         #[serde(default)]
@@ -48,7 +64,37 @@ pub enum Operation {
         id: String,
         children: Vec<String>,
     },
+    /// A layer again, over itself.
+    Duplicate {
+        id: String,
+        #[serde(rename = "as")]
+        as_name: Option<String>,
+    },
     AddVariant(AddVariant),
+    /// A board that is a component from now on.
+    Component {
+        id: Option<String>,
+        #[serde(default)]
+        ids: Vec<String>,
+        #[serde(rename = "as")]
+        as_name: Option<String>,
+        name: Option<String>,
+    },
+    /// A component that is a variant, with another one beside it.
+    ToVariants {
+        component: String,
+        #[serde(rename = "as")]
+        as_name: Option<String>,
+    },
+    /// Several components that are the variants of one.
+    Combine {
+        components: Vec<String>,
+        #[serde(rename = "as")]
+        as_name: Option<String>,
+    },
+    Property(Property),
+    Link(Link),
+    PluginData(PluginData),
 }
 
 impl Operation {
@@ -59,11 +105,20 @@ impl Operation {
             Self::Set(set) => vec![&set.id],
             Self::Text(new) => new.place.as_name.iter().collect(),
             Self::Board(new) | Self::Rectangle(new) | Self::Ellipse(new) => new.place.as_name.iter().collect(),
+            Self::Path(Path::New(new)) => new.place.as_name.iter().collect(),
+            Self::Path(Path::Again(again)) => vec![&again.id],
             Self::Copy(new) => new.place.as_name.iter().collect(),
             Self::Layout { id, .. } | Self::Move { id, .. } => vec![id],
+            Self::Track(Track { id, .. }) | Self::Cell(Cell { id, .. }) => vec![id],
             Self::Remove { id, ids } => id.iter().chain(ids).collect(),
             Self::Order { id, .. } => vec![id],
+            Self::Duplicate { id, as_name } => std::iter::once(id).chain(as_name).collect(),
             Self::AddVariant(variant) => variant.id.iter().chain(&variant.as_name).collect(),
+            Self::Component { id, ids, .. } => id.iter().chain(ids).collect(),
+            Self::ToVariants { as_name, .. } | Self::Combine { as_name, .. } => as_name.iter().collect(),
+            Self::Property(property) => property.id.iter().collect(),
+            Self::Link(link) => vec![&link.id],
+            Self::PluginData(data) => data.id.iter().collect(),
         }
     }
 
@@ -73,6 +128,7 @@ impl Operation {
             Self::Set(set) => Some(&set.tokens),
             Self::Text(new) => Some(&new.set.tokens),
             Self::Board(new) | Self::Rectangle(new) | Self::Ellipse(new) => Some(&new.set.tokens),
+            Self::Path(Path::New(new)) => Some(&new.set.tokens),
             Self::Copy(new) => Some(&new.set.tokens),
             _ => None,
         };
@@ -83,19 +139,40 @@ impl Operation {
 impl<W: Watch> Session<'_, W> {
     pub fn run(&mut self, operation: &Operation) -> Result<()> {
         match operation {
-            Operation::Token { set, name, value } => self.token(set, name, value)?,
+            Operation::Token {
+                set,
+                name,
+                value,
+                r#type,
+                description,
+            } => self.token(set, name, value, r#type.as_deref(), description.as_deref())?,
             Operation::Set(set) => self.set(set)?,
             Operation::Text(new) => self.text(new)?,
             Operation::Board(new) => self.draw(kw::FRAME, new)?,
             Operation::Rectangle(new) => self.draw(Keyword::new("rect"), new)?,
             Operation::Ellipse(new) => self.draw(Keyword::new("circle"), new)?,
+            Operation::Path(path) => self.path(path)?,
             Operation::Copy(new) => self.copy(new)?,
             Operation::Layout { id, r#type, layout } => self.add_layout(id, r#type, layout.as_ref())?,
-            Operation::Move { id, to, index } => self.move_to(id, to.as_deref(), *index)?,
+            Operation::Move { id, to, index, row, column } => self.move_to(id, to.as_deref(), Where::new(*index, *row, *column)?)?,
+            Operation::Track(track) => self.track(track)?,
+            Operation::Cell(cell) => self.cell(cell)?,
             Operation::Remove { ids, .. } if !ids.is_empty() => self.remove(ids)?,
             Operation::Remove { id, .. } => self.remove(id.as_slice())?,
             Operation::Order { id, children } => self.order(id, children)?,
+            Operation::Duplicate { id, as_name } => self.duplicate_layer(id, as_name.as_deref())?,
             Operation::AddVariant(variant) => self.add_variant(variant)?,
+            Operation::Component { id, ids, as_name, name } => {
+                let [layer] = ids.iter().chain(id).collect::<Vec<_>>()[..] else {
+                    bail!("a component of several layers is not done yet: put them in a board first");
+                };
+                self.add_component(layer, as_name.as_deref(), name.as_deref())?;
+            }
+            Operation::ToVariants { component, as_name } => self.make_variants(component, as_name.as_deref())?,
+            Operation::Combine { components, as_name } => self.combine(components, as_name.as_deref())?,
+            Operation::Property(property) => self.property(property)?,
+            Operation::Link(link) => self.link(link)?,
+            Operation::PluginData(data) => self.plugin_data(data)?,
         }
         self.settle()
     }

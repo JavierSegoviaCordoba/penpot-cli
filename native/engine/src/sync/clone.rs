@@ -74,7 +74,8 @@ fn clone_layer(copied: &Copied<'_>, main: &Arc<Shape>, parent: Uuid, frame: Opti
 }
 
 /// `remap-grid-cells`: the cells have the new layers.
-pub(super) fn remap_cells(cells: &Value, layers: &[(Uuid, Uuid)]) -> Value {
+/// `remap-grid-cells`
+pub fn remap_cells(cells: &Value, layers: &[(Uuid, Uuid)]) -> Value {
     let new = |id: &Value| {
         let found = layers.iter().find(|(main, _)| id.as_uuid() == Some(*main));
         found.map_or_else(|| id.clone(), |(_, layer)| (*layer).into())

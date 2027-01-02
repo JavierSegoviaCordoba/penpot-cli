@@ -13,7 +13,9 @@ use penpot_sync_engine::model::{Action, ContainerId, File, Objects};
 use penpot_update::Open;
 use rustc_hash::FxHashSet;
 
+use crate::cells;
 use crate::differences::{Differences, compare};
+use crate::lines::meant;
 use crate::record::{self, Record};
 
 pub struct Theirs {
@@ -43,7 +45,7 @@ fn only(objects: &Objects, ids: &[Uuid]) -> Objects {
     let mut some = Objects::default();
     for id in ids {
         if let Some(layer) = objects.get(*id) {
-            some.set(*id, layer.clone());
+            some.set(*id, meant(cells::in_order(layer)));
         }
     }
     some
@@ -64,6 +66,9 @@ impl Theirs {
     pub fn end(&mut self, step: usize) {
         // The next commit says it when this fails.
         self.skip_same_lines().ok();
+        if self.record.left(step) > 0 {
+            self.skip_nothing().ok();
+        }
         println!(
             "   {} commits equal and {} different so far, {} in another order than the usual one, {} of Penpot left",
             self.equal,
@@ -75,7 +80,7 @@ impl Theirs {
 
     /// The commits of the library itself go before the ones of the layers.
     fn skip_library(&mut self) -> Result<()> {
-        while self.record.next().is_some_and(|commit| commit.origin == "update-token") {
+        while self.record.next().is_some_and(record::Commit::is_of_the_library) {
             if let Some(commit) = self.record.take() {
                 commit.apply(&mut self.file)?;
             }
@@ -83,19 +88,39 @@ impl Theirs {
         Ok(())
     }
 
+    /// Whether it writes what its layers have already.
+    fn says_nothing(&self, commit: &record::Commit) -> Result<bool> {
+        let mut file = self.file.clone();
+        let changes = commit.apply(&mut file)?;
+        Ok(changes.iter().all(|change| {
+            let id = match &change.action {
+                Action::Reorder { parent_id, .. } => Some(*parent_id),
+                action => action.layer(),
+            };
+            let layer = |file: &File| match (change.container, id) {
+                (ContainerId::Page(page), Some(id)) => file.page(page).and_then(|page| page.objects.get(id).cloned()),
+                _ => None,
+            };
+            layer(&file).is_some() && layer(&file) == layer(&self.file)
+        }))
+    }
+
+    /// Penpot writes again the order of a grid and the cells that it has, and we do not when its boards are laid out.
+    fn skip_nothing(&mut self) -> Result<()> {
+        while let Some(commit) = self.record.next().filter(|commit| commit.origin == "update-shapes") {
+            if !self.says_nothing(commit)? {
+                break;
+            }
+            self.record.take();
+        }
+        Ok(())
+    }
+
     /// Penpot writes again the lines of a text that are where they were, and we do not.
     fn skip_same_lines(&mut self) -> Result<()> {
         while self.record.next().and_then(kind) == Some(By::Lines) {
-            let mut file = self.file.clone();
             let commit = self.record.next().context("there is a commit")?;
-            let says_nothing = commit.apply(&mut file)?.iter().all(|change| {
-                let layer = |file: &File| match (change.container, change.action.layer()) {
-                    (ContainerId::Page(page), Some(id)) => file.page(page).and_then(|page| page.objects.get(id).cloned()),
-                    _ => None,
-                };
-                layer(&file).is_some() && layer(&file) == layer(&self.file)
-            });
-            if !says_nothing {
+            if !self.says_nothing(commit)? {
                 break;
             }
             self.record.take();
@@ -108,15 +133,22 @@ impl Watch for Theirs {
     fn turn(&mut self, waiting: &[Turn]) -> Turn {
         // The next commit says it when this fails.
         self.skip_same_lines().ok();
-        let next = self.record.next().and_then(|commit| match commit.origin.as_str() {
-            "touch-component" => Some(Turn::Components),
-            _ => match kind(commit)? {
-                By::Boards if commit.layers() == 1 && waiting.contains(&Turn::Fonts) => Some(Turn::Fonts),
-                By::Boards => Some(Turn::Boards),
-                By::Texts => Some(Turn::Texts),
-                _ => None,
-            },
-        });
+        let turn_of = |record: &Record| {
+            record.next().and_then(|commit| match commit.origin.as_str() {
+                "touch-component" => Some(Turn::Components),
+                _ => match kind(commit)? {
+                    By::Boards if commit.layers() == 1 && waiting.contains(&Turn::Fonts) => Some(Turn::Fonts),
+                    By::Boards => Some(Turn::Boards),
+                    By::Texts => Some(Turn::Texts),
+                    _ => None,
+                },
+            })
+        };
+        let mut next = turn_of(&self.record);
+        if next.is_none_or(|turn| !waiting.contains(&turn)) {
+            self.skip_nothing().ok();
+            next = turn_of(&self.record);
+        }
         let turn = next.filter(|turn| waiting.contains(turn)).unwrap_or(waiting[0]);
         self.other_order += usize::from(turn != waiting[0]);
         turn
@@ -131,6 +163,9 @@ impl Watch for Theirs {
         self.skip_library()?;
         if commit.by != By::Lines {
             self.skip_same_lines()?;
+        }
+        if !commit.layers.is_empty() {
+            self.skip_nothing()?;
         }
         let theirs = self.record.take().context("Penpot has no more commits")?;
         let changes = theirs.apply(&mut self.file)?;

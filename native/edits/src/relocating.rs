@@ -8,11 +8,11 @@ use anyhow::{Context, Result, bail, ensure};
 use penpot_sync_engine::apply::resize_parents;
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::component::{component_shape, has_any_layout, has_layout, in_copy, is_head, is_main, is_root_of_component};
-use penpot_sync_engine::model::{Action, Container, Objects, tree};
+use penpot_sync_engine::model::{Action, Objects, tree};
 use penpot_sync_engine::sync::Changes;
 use penpot_sync_engine::value::{Map, Shape, Value};
 
-use crate::commit::By;
+use crate::gridding::{Where, arrive_in_grid};
 use crate::properties::key;
 use crate::session::Session;
 use crate::sizing::{collapsed_by, fixed_child};
@@ -123,12 +123,9 @@ fn check(objects: &Objects, id: Uuid, parent: Uuid) -> Result<()> {
     let copied = |from: Uuid| tree::with_parents(objects, from).any(|layer| in_copy(layer));
     let above = objects.get(id).and_then(|layer| layer.parent_id()).unwrap_or(Uuid::ZERO);
     ensure!(!copied(parent) && !copied(above), "the layers of a copy are the ones of its component");
-    if has_layout(board, kw::GRID) || objects.get(above).is_some_and(|above| has_layout(above, kw::GRID)) {
-        bail!("a layer that goes in a grid, or out of it, is not done yet");
-    }
     let variants = |id: Uuid| objects.get(id).is_some_and(|layer| layer.get(key("is-variant-container")).truthy());
-    if variants(parent) || variants(above) {
-        bail!("a layer that goes in the board of some variants, or out of it, is not done yet");
+    if variants(above) {
+        bail!("a layer that goes out of the board of some variants is not done yet");
     }
     let is_group = |layer: &Shape| [kw::GROUP, kw::BOOL].iter().any(|kind| layer.kind() == Some(*kind));
     if above != parent && objects.get(above).is_some_and(|above| is_group(above)) {
@@ -156,7 +153,7 @@ fn without_tokens_of_layout(layer: &mut Shape) {
 }
 
 /// `remove-swap-slot`
-fn without_slot(layer: &mut Shape) {
+pub fn without_slot(layer: &mut Shape) {
     let touched = layer.get(kw::TOUCHED);
     let groups = touched.items().unwrap_or_default().iter();
     let is_slot = |group: &Value| group.as_keyword().is_some_and(|group| group.name().starts_with("swap-slot-"));
@@ -174,20 +171,28 @@ fn board_of(board: &Shape) -> Option<Uuid> {
 impl<W: Watch> Session<'_, W> {
     /// The operation `move`, and the place of a new layer. The program asks for `naturalChildOrdering`, and the layers of a flex are kept from
     /// the last one.
-    pub(crate) fn put_in(&mut self, id: Uuid, board: Uuid, index: Option<usize>) -> Result<()> {
+    pub(crate) fn put_in(&mut self, id: Uuid, board: Uuid, place: Where) -> Result<()> {
         let parent = self.open.now().get(board).context("the board is not there")?;
         let count = parent.children().len();
+        let is_grid = has_layout(parent, kw::GRID);
+        let Where::Index(index) = place else {
+            ensure!(is_grid, "the board has no grid");
+            self.relocate(id, board, place)?;
+            self.settle()?;
+            return self.assign_cells(board);
+        };
         ensure!(index.is_none_or(|index| index <= count), "index is after the last layer of the board");
         let index = if has_layout(parent, kw::FLEX) {
             index.map_or(0, |index| count - index)
         } else {
             index.unwrap_or(count)
         };
-        self.relocate(id, board, index)?;
-        self.settle()
+        self.relocate(id, board, Where::Index(Some(index)))?;
+        self.settle()?;
+        if is_grid { self.assign_cells(board) } else { Ok(()) }
     }
 
-    pub(crate) fn move_to(&mut self, id: &str, to: Option<&str>, index: Option<usize>) -> Result<()> {
+    pub(crate) fn move_to(&mut self, id: &str, to: Option<&str>, place: Where) -> Result<()> {
         let id = self.layer(id)?;
         let page = self.open.page;
         let own = self.open.now().get(id).and_then(|layer| layer.parent_id());
@@ -197,29 +202,30 @@ impl<W: Watch> Session<'_, W> {
             Some(to) => self.layer(to)?,
         };
         ensure!(self.open.page == page, "a layer cannot go to another page");
-        self.put_in(id, board, index)
+        self.put_in(id, board, place)
     }
 
     /// `relocate-shapes`
-    fn relocate(&mut self, id: Uuid, parent: Uuid, index: usize) -> Result<()> {
+    pub(crate) fn relocate(&mut self, id: Uuid, parent: Uuid, place: Where) -> Result<()> {
         let objects = self.open.now().clone();
         check(&objects, id, parent)?;
         let trip = Trip::new(&objects, id, parent)?;
-        let id_of_page = self.here();
-        let mut changes = Changes::new(&Container {
-            id: id_of_page,
-            objects: objects.clone(),
-        });
-        relocate(&mut changes, &objects, &trip, index)?;
-        let group = self.history.new_group();
-        self.commit_changes(By::Edit, group, &changes.into_lists().0)?;
-        self.lay_out_later(None, std::iter::once(parent).chain(trip.old).chain([id]).collect());
+        let mut batch = self.batch();
+        leave(batch.changes(), &objects, &trip)?;
+        let board = objects.get(parent).context("the board is not there")?;
+        if board.get(key("is-variant-container")).truthy() {
+            self.join_variants(&mut batch, objects.get(id).context("the layer is not there")?, board)?;
+        }
+        arrive(batch.changes(), &objects, &trip, place)?;
+        self.commit_batch(batch)?;
+        let others = trip.old.into_iter().chain([id]).filter(|_| matches!(place, Where::Index(_)));
+        self.lay_out_later(None, std::iter::once(parent).chain(others).collect());
         Ok(())
     }
 }
 
-/// `generate-relocate`
-fn relocate(changes: &mut Changes, objects: &Objects, trip: &Trip, index: usize) -> Result<()> {
+/// `generate-relocate`, until the layer moves.
+fn leave(changes: &mut Changes, objects: &Objects, trip: &Trip) -> Result<()> {
     let ids = [trip.id];
     let parent = objects.get(trip.parent).context("the board is not there")?;
     let mut each = |ids: &[Uuid], untouched: bool, change: &mut dyn FnMut(&mut Shape)| {
@@ -246,10 +252,17 @@ fn relocate(changes: &mut Changes, objects: &Objects, trip: &Trip, index: usize)
     } else {
         each(&trip.heads, false, &mut |layer| layer.set(kw::COMPONENT_ROOT, true))?;
     }
+    Ok(())
+}
+
+/// `generate-relocate`, from when the layer moves.
+fn arrive(changes: &mut Changes, objects: &Objects, trip: &Trip, place: Where) -> Result<()> {
+    let ids = [trip.id];
+    let parent = objects.get(trip.parent).context("the board is not there")?;
     changes.redo(Action::Move {
         parent_id: trip.parent,
         shapes: ids.to_vec(),
-        index: Some(index),
+        index: place.index(),
         ignore_touched: false,
         allow_altering_copies: false,
     });
@@ -275,7 +288,10 @@ fn relocate(changes: &mut Changes, objects: &Objects, trip: &Trip, index: usize)
             }
         }
     })?;
-    arrive(changes, objects, trip)?;
+    fix_sizes(changes, objects, trip)?;
+    if has_layout(parent, kw::GRID) {
+        arrive_in_grid(changes, objects, trip.id, trip.parent, place)?;
+    }
     if parent.get(key("blocked")).truthy() {
         changes.update(&ids, false, |layer| {
             layer.set(key("blocked"), true);
@@ -295,7 +311,7 @@ fn relocate(changes: &mut Changes, objects: &Objects, trip: &Trip, index: usize)
 }
 
 /// The sizes that the layer cannot have in its new board, and the ones that the old board cannot have without it.
-fn arrive(changes: &mut Changes, objects: &Objects, trip: &Trip) -> Result<()> {
+fn fix_sizes(changes: &mut Changes, objects: &Objects, trip: &Trip) -> Result<()> {
     let Some(old) = trip.old else { return Ok(()) };
     let fix = |layer: &mut Shape, sides: Vec<Keyword>| {
         sides.into_iter().for_each(|side| layer.set(side, key("fix")));

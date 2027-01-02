@@ -7,7 +7,7 @@
 use anyhow::{Context, Result, bail};
 use penpot_sync_engine::apply::resize_parents;
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
-use penpot_sync_engine::component::{has_layout, in_copy};
+use penpot_sync_engine::component::in_copy;
 use penpot_sync_engine::model::tree::{children_ids, parent_ids, with_children_ids};
 use penpot_sync_engine::model::{Action, Change, ContainerId, Objects};
 use penpot_sync_engine::value::{Shape, Value};
@@ -37,9 +37,9 @@ impl<W: Watch> Session<'_, W> {
                 bail!("a layer and one that is inside of it, in the same remove, is not done yet");
             }
             if is_inside_copy(self.open.now(), id) {
-                self.hide_piece(id)?;
+                self.together(|session| session.hide_piece(id))?;
             } else {
-                self.remove_layer(id)?;
+                self.together(|session| session.remove_layer(id))?;
             }
         }
         Ok(())
@@ -161,10 +161,6 @@ fn check(objects: &Objects, roots: &[Uuid], inside: &[Uuid]) -> Result<()> {
             if parent.get(Keyword::new("is-variant-container")).truthy() && parent.children().iter().all(|child| roots.contains(child)) {
                 bail!("taking away all the variants is not done yet");
             }
-        }
-        let parent = objects.get(*id).and_then(|layer| objects.get(layer.parent_id()?));
-        if parent.is_some_and(|parent| has_layout(parent, kw::GRID)) {
-            bail!("taking a layer out of a grid is not done yet");
         }
     }
     let mut gone = roots.iter().chain(inside).filter_map(|id| objects.get(*id));

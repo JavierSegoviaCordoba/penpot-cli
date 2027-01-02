@@ -17,6 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+libm = "0.2.16"
 penpot-checks = { path = "../checks" }
 penpot-renderer = { path = "../renderer" }
 penpot-sync-engine = { path = "../engine" }

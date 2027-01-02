@@ -183,6 +183,7 @@ impl<W: Watch> Session<'_, W> {
         if let Some(shadows) = &set.shadows {
             self.write(id, kw::SHADOW, list(shadows, "shadows", shadow)?)?;
         }
+        self.blur_layer(id, set)?;
         if let Some(asked) = &set.corners {
             self.round(id, &corners(asked)?, asked.is_array())?;
         }
@@ -198,6 +199,7 @@ impl<W: Watch> Session<'_, W> {
             ensure!((0.0..=1.0).contains(&opacity), "opacity goes from 0 to 1");
             self.write(id, key("opacity"), opacity.into())?;
         }
+        self.switch(id, set)?;
         Ok(())
     }
 

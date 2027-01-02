@@ -1,0 +1,181 @@
+{
+ "steps": [
+  [
+   {
+    "op": "board",
+    "as": "$row",
+    "name": "row",
+    "page": "$first",
+    "x": 1000,
+    "y": 100,
+    "width": 300,
+    "height": 60,
+    "fills": [
+     "#FFEEDD"
+    ]
+   },
+   {
+    "op": "layout",
+    "id": "$row",
+    "type": "flex",
+    "layout": {
+     "layout-align-items": "center"
+    }
+   },
+   {
+    "op": "text",
+    "as": "$t",
+    "name": "label",
+    "to": "$row",
+    "text": "John Doe",
+    "growType": "auto-width",
+    "fontSize": "14",
+    "fontFamily": "Manrope",
+    "fontWeight": "500"
+   },
+   {
+    "op": "text",
+    "as": "$u",
+    "name": "note",
+    "page": "$first",
+    "x": 1000,
+    "y": 300,
+    "text": "A note of some words",
+    "growType": "fixed",
+    "width": 120,
+    "height": 90,
+    "fontSize": "16",
+    "fontFamily": "Manrope",
+    "fontWeight": "500"
+   },
+   {
+    "op": "rectangle",
+    "as": "$r",
+    "name": "box",
+    "page": "$first",
+    "x": 1000,
+    "y": 500,
+    "width": 80,
+    "height": 40
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$t",
+    "text": "Jane Doe Junior"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$t",
+    "text": "Jane\nDoe"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$t",
+    "lineHeight": 1.5
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$t",
+    "letterSpacing": "2"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$t",
+    "textTransform": "uppercase",
+    "textDecoration": "underline"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$t",
+    "direction": "rtl"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$u",
+    "verticalAlign": "center"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$u",
+    "text": "Other words",
+    "lineHeight": "2"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$r",
+    "blur": 6,
+    "blocked": true,
+    "proportionLock": true,
+    "blendMode": "multiply",
+    "fixedWhenScrolling": true
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$r",
+    "backgroundBlur": {
+     "value": 3
+    }
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$r",
+    "blur": null
+   }
+  ],
+  [
+   {
+    "op": "component",
+    "id": "$row",
+    "as": "$c",
+    "name": "Rows / row"
+   }
+  ],
+  [
+   {
+    "op": "copy",
+    "component": "$c",
+    "as": "$copy",
+    "page": "$first",
+    "x": 1400,
+    "y": 100
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$t",
+    "text": "Main again"
+   }
+  ],
+  [
+   {
+    "op": "set",
+    "id": "$t",
+    "lineHeight": 1.2,
+    "textTransform": "none"
+   }
+  ]
+ ]
+}
