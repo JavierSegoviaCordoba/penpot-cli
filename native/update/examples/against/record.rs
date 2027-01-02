@@ -68,7 +68,9 @@ impl Record {
                 changes: changes.collect::<Result<_, _>>()?,
             })
         });
-        Ok(Self(commits.collect::<Result<_>>()?))
+        // One that only has guides would look like the end of a step.
+        let has_layers = |commit: &Result<Commit>| commit.as_ref().map_or(true, |commit| !commit.changes.is_empty());
+        Ok(Self(commits.filter(has_layers).collect::<Result<_>>()?))
     }
 
     pub fn first(&self) -> &[Change] {

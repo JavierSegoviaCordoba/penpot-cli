@@ -77,9 +77,9 @@ pub fn resize_texts(stage: &mut Stage, page: &mut impl Page, texts: &[Uuid]) -> 
     apply(stage, page, &sizes, other_size)
 }
 
-/// `:layout/update` in the page that is open.
+/// `:layout/update` in the page that is open. The root lays out nothing, so Penpot drops it (`without-root-board`): the renderer would lay out the whole page.
 pub fn lay_out_boards(stage: &mut Stage, page: &mut impl Page, boards: &[Uuid]) -> Result<()> {
-    let known = boards.iter().filter(|id| page.objects().contains(**id));
+    let known = boards.iter().filter(|id| **id != Uuid::ZERO && page.objects().contains(**id));
     let boards: Vec<_> = known.map(|id| (*id, Ask::LayOut)).collect();
     apply(stage, page, &boards, true)
 }

@@ -1,0 +1,13 @@
+{
+  "library": [
+    {"op": "board", "as": "$card", "name": "card", "page": "$first", "x": 3000, "y": 500, "width": 300, "height": 100, "fills": ["#FAFAFA"]},
+    {"op": "text", "as": "$title", "name": "title", "to": "$card", "text": "John Doe and Jane Roe", "fontFamily": "sourcesanspro", "fontWeight": "400", "fontSize": "20", "parentX": 20, "parentY": 20, "fills": ["#112233"]},
+    {"op": "component", "id": "$card", "as": "$cards", "name": "Card"}
+  ],
+  "file": [
+    {"op": "copy", "component": "$cards", "library": "$library", "as": "$one", "page": "$first", "x": 3300, "y": 500}
+  ],
+  "changed": [
+    {"op": "set", "id": "$title", "fontWeight": "900"}
+  ]
+}
