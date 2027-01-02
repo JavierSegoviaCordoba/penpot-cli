@@ -12,6 +12,7 @@
    [penpot-cli.fake-server :as fake]
    [penpot-cli.guard :as guard]
    [penpot-cli.history :as history]
+   [penpot-cli.patience :as patience]
    [penpot-cli.server :as server]
    [penpot-cli.turn :as turn]
    [penpot-cli.write :as write]
@@ -159,13 +160,13 @@
   (async done
     (in-turn done
       (fn []
-        (let [{:keys [f there name-of]} (both) was write/patience ours [(set-of f :one {:name "Ours"})]]
-          (set! write/patience 600)
+        (let [{:keys [f there name-of]} (both) was patience/most ours [(set-of f :one {:name "Ours"})]]
+          (set! patience/most 600)
           ;; nobody hears it, and the server ends it a while after it was looked at for the first time
           (->> (p/let [r (fake/with there {["update-file" 1] :lose-later} #(write! there ours))]
                  (is (= "SAVED" (:state r)))
                  (is (= "Ours" (name-of :one))))
-               (p/fnly (fn [_ _] (set! write/patience was)))))))))
+               (p/fnly (fn [_ _] (set! patience/most was)))))))))
 
 (deftest what-the-server-says-is-not-asked-again
   (async done
@@ -184,5 +185,75 @@
           (p/let [r (fake/with there {} #(write/restore {:file (str (:id f)) :version (str version)}))]
             (is (= "SAVED" (:state r)))
             (is (empty? (:colors (fake/data-of there))))
-            (is (history/can-undo? (history/record (:job r)))))
-          (fake/save! there [(colour)]))))))
+            (is (history/can-undo? (history/record (:job r))))))))))
+
+(defn- soon "With little patience for a server that does not answer." [work]
+  (let [was patience/most] (set! patience/most 200) (p/fnly (fn [_ _] (set! patience/most was)) (p/do (work)))))
+
+(defn- asked [there cmd] (count (filter #{cmd} (:asked @there))))
+
+(deftest a-save-that-arrives-after-its-end-is-refused
+  (async done
+    (in-turn done
+      (fn []
+        (let [{:keys [f there name-of]} (both)]
+          (p/let [r (soon #(fake/with there {["update-file" 1] :on-its-way} (fn [] (write! there [(set-of f :one {:name "Ours"})]))))]
+            (is (= "NOTHING WRITTEN" (:state r)))
+            (is (not (fake/arrive! there)) "the way to it is closed")
+            (is (= "Rect1" (name-of :one)))))))))
+
+(deftest nothing-is-put-over-a-file-whose-save-was-refused
+  (async done
+    (in-turn done
+      (fn []
+        (let [{:keys [f there]} (both)]
+          (p/let [r (fake/with there {["update-file" 1] :break} #(write! there [(set-of f :one {:name "Ours"})]))]
+            (is (= "NOTHING WRITTEN" (:state r)))
+            (is (zero? (asked there "restore-file-snapshot")) "the server said no: nothing is on its way")))))))
+
+(deftest a-save-just-before-a-version-goes-back-is-not-lost
+  (async done
+    (in-turn done
+      (fn []
+        (let [{:keys [f there theirs! name-of]} (both)]
+          (p/let [r (soon #(fake/with there {["update-file" 1] :on-its-way ["restore-file-snapshot" 1] theirs!} (fn [] (write! there [(set-of f :one {:name "Ours"})]))))]
+            (is (= "NOTHING WRITTEN" (:state r)))
+            (is (re-find #"with what somebody else saved meanwhile" (str (:error r))))
+            (is (not (re-find #"As it was before" (str (:error r)))))
+            (is (= ["Rect1" "Theirs"] [(name-of :one) (name-of :two)]))
+            (is (not (fake/arrive! there)))
+            (is (= "Rect1" (name-of :one)))))))))
+
+(deftest a-save-of-somebody-is-not-taken-for-ours-that-is-on-its-way
+  (async done
+    (in-turn done
+      (fn []
+        (let [{:keys [f there theirs! name-of]} (both)]
+          ;; the one that is seen there is theirs, and ours has no answer
+          (p/let [r (soon #(fake/with there {["update-file" 1] :on-its-way ["get-project-files" 2] theirs!} (fn [] (write! there [(set-of f :one {:name "Ours"})]))))]
+            (is (= "NOTHING WRITTEN" (:state r)))
+            (is (not (fake/arrive! there)))
+            (is (= ["Rect1" "Theirs"] [(name-of :one) (name-of :two)]))))))))
+
+(deftest a-write-that-goes-back-after-its-marks-says-when
+  (async done
+    (in-turn done
+      (fn []
+        (let [{:keys [f there name-of]} (both) changes [(set-of f :one {:name "Ours"})]]
+          (p/let [r (fake/with there {} (fn [] (p/catch (write/finish [{:file (:file @there) :data (ch/process-changes (:data f) changes false) :redo changes :what "proof"}]
+                                                                      {:allow guard/kinds :after (fn [] (p/rejected (ex-info "no mark" {})))})
+                                                       turn/last-word)))]
+            (is (= "ROLLED BACK" (:state r)))
+            (is (= "Rect1" (name-of :one)))
+            (is (string? (:back (first (history/records)))))))))))
+
+(deftest a-save-just-before-the-parts-go-back-is-not-lost
+  (async done
+    (in-turn done
+      (fn []
+        (let [{:keys [f there theirs! name-of]} (both) version (fake/version! there) ours [(set-of f :one {:name "Ours"})]
+              delta (history/delta (:data f) (ch/process-changes (:data f) ours false)) lists [#{[(example/page-id f) (example/id :one)]}]]
+          (fake/save! there ours)
+          (p/let [r (fake/with there {["restore-file-snapshot" 1] theirs!} #(give-back! {:id (:id f) :name "File" :version version :revn 1 :n 1 :answer "taken"} delta lists))]
+            (is (= [true true false] [(:ok r) (:others r) (boolean (:was r))]) (str (:why r)))
+            (is (= ["Rect1" "Theirs"] [(name-of :one) (name-of :two)]))))))))

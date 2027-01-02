@@ -12,8 +12,10 @@
    [penpot-cli.files :as files]
    [penpot-cli.guard :as guard]
    [penpot-cli.history :as history]
+   [penpot-cli.late :as late]
    [penpot-cli.log :as log]
    [penpot-cli.parts :as parts]
+   [penpot-cli.patience :as patience :refer [answered? later patient]]
    [penpot-cli.resting :as resting]
    [penpot-cli.server :as server]
    [penpot-cli.together :as together]
@@ -58,20 +60,6 @@
 
 (defn nothing! [& xs] (stop! "NOTHING WRITTEN" (apply str xs)))
 
-(defn- later [ms] (js/Promise. (fn [ok] (js/setTimeout ok ms))))
-
-(def patience "How long an answer that does not come is asked for again, in ms." 60000)
-(defn- answered? "Whether an error is what the server says. 502, 503 and 504 are of the door before it, when there is nobody behind." [e]
-  (let [status (:status (ex-data e))] (and (some? status) (not (contains? #{502 503 504} status)))))
-(defn- patient
-  "Asks again for a minute while the server does not answer. What it does say, also that it is an error, is not asked again."
-  [f]
-  (let [t (js/Date.now)]
-    (p/loop [n 0]
-      (p/let [r (p/catch (f) (fn [e] {::error e}))]
-        (cond (not (::error r)) r
-              (or (answered? (::error r)) (> (- (js/Date.now) t) patience)) (throw (::error r))
-              :else (p/let [_ (later (min 1000 patience))] (p/recur (inc n))))))))
 (defn- row-after
   "The file as the list of its project has it, after a message that ended in `error`. Without an answer the server may be saving it still: it is looked at until it
   is saved or a minute goes by, and only then it was not taken."
@@ -79,8 +67,8 @@
   (let [t (js/Date.now)]
     (p/loop [n 0]
       (p/let [row (p/catch (patient #(files/row-of file)) (fn [_] nil))]
-        (if (or (nil? row) (not= revn (:revn row)) (answered? error) (> (- (js/Date.now) t) patience)) row
-            (p/let [_ (later (min 2000 patience))] (p/recur (inc n))))))))
+        (if (or (nil? row) (not= revn (:revn row)) (answered? error) (> (- (js/Date.now) t) patience/most)) row
+            (p/let [_ (later (min 2000 patience/most))] (p/recur (inc n))))))))
 
 (defn- unlike
   "Layers that are not equal in two states of a page: order, parents and every attribute."
@@ -152,42 +140,62 @@
 (defn- give-parts [f changes]
   (if (<= (mb (body-of f changes)) part-mb) [changes] (parts/split (:data f) (ch/process-changes (:data f) (vec changes) false) changes (* part-mb 0.95e6))))
 
+(defn- look "How the file is now, and what of the write of `delta` is left to put back in it." [id delta]
+  (p/let [f (read-whole id) {:keys [changes conflicts]} (history/back (:data f) delta) todo (vec (to-put-back (:data f) changes))]
+    {:f f :revn (:revn f) :todo todo :conflicts conflicts :nothing? (and (empty? todo) (empty? conflicts))}))
+
+(defn- send-back! "Sends what is left. Resolves to how many messages the server took, and the error of the next one." [{:keys [f todo]}]
+  (p/loop [l (map-indexed (fn [i l] (body-of (update f :revn + i) l)) (give-parts f todo)) taken 0]
+    (if (empty? l) {:taken taken} (p/let [r (save! (:id f) (first l) 3)] (if (:error r) {:taken taken :error (:error r)} (p/recur (next l) (inc taken)))))))
+
+(defn- finish-back!
+  "What is left goes back layer by layer and, if the server does not take it, with the version of before. `alone`: every save since that version was ours."
+  [{:keys [id version]} delta now alone]
+  (if (seq (:conflicts now))
+    {:why (str "somebody changed the same after us: " (apply str (interpose "; " (map #(str (:name %) ", " (:what %)) (take 3 (:conflicts now))))))}
+    (p/let [{:keys [taken error]} (send-back! now)
+            open   (fn [] (p/let [{:keys [f todo] :as l} (look id delta)] (assoc l :left (open-changes (:data f) todo))))
+            there? (fn [{:keys [left conflicts]}] (and (empty? left) (empty? conflicts)))
+            after  (open)
+            alone  (and alone (= (:revn after) (+ (:revn now) taken)))
+            whole  (and version (not (there? after)))
+            put    (when (and whole alone) (late/put! (:f after) version (:revn after)))
+            end    (if put (open) after)
+            others (or (> (:revn after) (+ (:revn now) taken)) (boolean (some-> put pos?)))]
+      (if (there? end) {:ok true :others others}
+          {:why (str (+ (count (:left end)) (count (:conflicts end))) " changes could not go back" (when error (str ": " (ex-message error)))
+                     (when (and whole (or others (not alone))) "; there are saves after it that may be of somebody else, so its version of before was not put over them"))}))))
+
 (defn- give-back!
   "Puts one file as it was before the write of `delta`. What somebody else changed after, in other places, stays.
-  {:name :ok :was (nothing had been written) :why}. What went in parts goes back with its version, one small message, whole on the server, and so does what the
-  server does not take back. The version of before also takes away what came after it, so it is only for when every save since then is ours, one for each message
-  of ours that is there. With one more, or one that nobody can say whose it is, it stays as it is and that is said."
-  [{:keys [id name version revn n]} delta & [lists]]
-  (p/let [_ (test-hook! :die-while-return n)
-          f (read-whole id)
-          {:keys [changes conflicts]} (history/back (:data f) delta)
-          todo (vec (to-put-back (:data f) changes))
-          sent  (if lists (count (take-while #(history/there? (:data f) delta %) lists)) 1) ; one message is there whole, or there is nothing to put back
-          alone (= (:revn f) (+ revn sent))
-          ours (and lists version alone (seq todo) (empty? conflicts))
-          _    (when ours (log/log! "back with its version" name) (p/catch (server/rpc "restore-file-snapshot" {:file-id id :id version}) (fn [_] nil)))
-          seen (:revn f)
-          f    (if ours (read-whole id) f)
-          {:keys [changes conflicts]} (if ours (history/back (:data f) delta) {:changes changes :conflicts conflicts})
-          todo (if ours (vec (to-put-back (:data f) changes)) todo)]
+  {:name :ok :was (nothing had been written) :others (it has saves that are not ours) :why}. What went in parts goes back with its version, one small message, whole on
+  the server, and so does what the server does not take back. The version of before also takes away what came after it, so it is only for when every save since then
+  is ours, one for each message of ours that is there. With one more, or one that nobody can say whose it is, it stays as it is and that is said.
+  `answer`: what the server said of its save, \"taken\" or \"refused\". Without it, it may still be on its way, and that way is closed first."
+  [{:keys [id name version revn n answer state] :as entry} delta & [lists]]
+  (p/let [_      (test-hook! :die-while-return n)
+          ours   (fn [{:keys [f]}] (if lists (count (take-while #(history/there? (:data f) delta %) lists)) 1)) ; one message is there whole, or there is nothing to put back
+          answer (or answer (when (= "saved" state) "taken"))
+          first' (look id delta)
+          sent   (ours first')
+          alone  (= (:revn first') (+ revn sent))
+          parted (and lists version alone (seq (:todo first')) (empty? (:conflicts first')))
+          _      (when parted (log/log! "back with its version" name))
+          put    (when parted (late/put! (:f first') version (:revn first')))
+          now    (if parted (look id delta) first')
+          saved  (or put 0)
+          [sent alone] (if (pos? saved) [(ours now) false] [sent alone])
+          over   (or answer put (and (not lists) (not (:nothing? now))))
+          closed (if over 0 (late/close! (:f now) entry #(read-whole id)))
+          now    (if over now (look id delta))
+          [sent alone] (if over [sent alone] [(max sent (ours now)) false])
+          came   (+ (max 0 (- (:revn first') revn)) saved closed)
+          others (cond (= "taken" answer) (> came (if lists (count lists) 1)) (and (:nothing? now) (not lists)) (pos? came) :else (> came sent))]
     (swap! files/in-memory dissoc id)
-    (cond
-      (and (empty? todo) (empty? conflicts)) {:name name :ok true :was (= revn (:revn f))}
-      (seq conflicts) {:name name :ok false :version version :why (str "somebody changed the same after us: " (apply str (interpose "; " (map #(str (:name %) ", " (:what %)) (take 3 conflicts)))))}
-      :else
-      (p/let [{:keys [taken error]} (p/loop [l (map-indexed (fn [i l] (body-of (update f :revn + i) l)) (give-parts f changes)) taken 0]
-                                      (if (empty? l) {:taken taken} (p/let [r (save! id (first l) 3)] (if (:error r) {:taken taken :error (:error r)} (p/recur (next l) (inc taken))))))
-              again (fn [] (->> (read-whole id) (p/fmap (fn [g] (let [r (history/back (:data g) delta)] [(:revn g) (open-changes (:data g) (:changes r)) (:conflicts r)])))))
-              [now-revn left bad] (again)
-              alone (and alone (= seen (:revn f)) (= now-revn (+ seen taken)))
-              whole (and version (or (seq left) (seq bad)))
-              [_ left bad] (if (and whole alone)
-                             (p/let [_ (p/catch (server/rpc "restore-file-snapshot" {:file-id id :id version}) (fn [_] nil))] (again))
-                             [now-revn left bad])]
-        (if (and (empty? left) (empty? bad)) {:name name :ok true}
-            {:name name :ok false :version version
-             :why (str (count left) " changes could not go back" (when error (str ": " (ex-message error)))
-                       (when (and whole (not alone)) "; there are saves after it that may be of somebody else, so its version of before was not put over them"))})))))
+    (if (:nothing? now)
+      {:name name :ok true :others others :was (not (or (= "taken" answer) (and lists (pos? sent))))}
+      (p/let [end (finish-back! entry delta now alone)]
+        (merge {:name name} (if (:ok end) {:ok true :others (or others (:others end))} {:ok false :version version :why (:why end)}))))))
 
 (defonce ^:private live (atom {})) ;; the writes that go on now in this program: id -> clock
 
@@ -204,13 +212,18 @@
                               (fn [e'] {:name (:name e) :ok false :version (:version e) :why (ex-message e')}))]
                     (p/recur (rest l) (conj out (assoc r :n n))))
                   out))]
-    (let [ok? (every? :ok out) by-n (into {} (map (juxt :n identity)) out)]
+    (let [ok? (every? :ok out) by-n (into {} (map (juxt :n identity)) out) names (fn [l] (str/join ", " (map :name l))) bad (remove :ok out)
+          others (filter :others out) before (remove :others out)]
       (ended! (:id record))
       (history/put-record!
        (-> record
-           (assoc :state (cond (not ok?) "ROLLBACK FAILED" (or (empty? out) (every? :was out)) "NOTHING WRITTEN" :else "ROLLED BACK")
-                  :why (if ok? (str why (when (some (complement :was) out) (str ". As it was before: " (apply str (interpose ", " (map :name out))))))
-                           (str why ". Could not put back: " (apply str (interpose "; " (map #(str (:name %) " (" (:why %) "), version " (:version %)) (remove :ok out)))))))
+           (assoc :state (cond (not ok?) "ROLLBACK FAILED" (every? :was out) "NOTHING WRITTEN" :else "ROLLED BACK")
+                  :why (if ok?
+                         (str why
+                              (when (seq others) (str ". Without anything of this write, and with what somebody else saved meanwhile: " (names others)))
+                              (when (and (seq before) (some (complement :was) out)) (str ". As it was before: " (names before))))
+                         (str why ". Could not put back: " (str/join "; " (map #(str (:name %) " (" (:why %) "), version " (:version %)) bad)) ". `penpot-cli undo " (:id record) "` puts back what is left")))
+           (cond-> (:marked record) (assoc :back (.toISOString (js/Date.)))) ; Penpot has no way to take a mark back
            (update :files (partial mapv (fn [e] (if-let [r (by-n (:n e))] (assoc e :state (if (:ok r) "as before" "not back")) e)))))))))
 
 (defn- end-with! [{:keys [state why id]}] (stop! state why {:job id}))
@@ -227,12 +240,12 @@
 
 (defn- send-all!
   "The messages of one file, one after another. Before each one but the first, nobody may have the file open. Without an answer the server is asked what it
-  has; nothing is sent twice. Resolves to {:hears :others} or {:stop why}."
+  has; nothing is sent twice. Resolves to {:hears :others :sure} or {:stop why :sure}. `:sure`: nothing is on its way, as the server answered or nothing was sent."
   [file n bodies mark!]
   (let [total (count bodies) say (fn [i text] (cond->> text (> total 1) (str "part " (inc i) " of " total ": ")))]
-    (p/loop [i 0 others nil hears true sizes []]
+    (p/loop [i 0 others nil hears true sizes [] sure true]
       (if (= i total)
-        {:hears hears :others (seq others) :sizes sizes}
+        {:hears hears :others (seq others) :sizes sizes :sure sure}
         (p/let [why   (when (pos? i) (if-not hears "after the part before, the server does not say who has a file open any more"
                                              (->> (files/check-free! file) (p/fmap (fn [_] nil)) (p/merr (fn [e] (p/resolved (ex-message e)))))))
                 k     (str n "." (inc i)) _ (test-hook! :die-before-part k) t (log/now)
@@ -243,13 +256,14 @@
                 sent  (if (and (:answer sent) (or (test? :lose-answer n) (test? :lose-part k))) (-> (dissoc sent :answer) (assoc :error (ex-info "the answer was lost" {}))) sent)
                 _     (test-hook! :die-after-part k)
                 _     (when (test? :wait-after-part k) (p/loop [t 0] (when-not (or (> t 300) (fs/existsSync "go")) (p/let [_ (later 100)] (p/recur (inc t))))))
-                row   (when (:error sent) (row-after file (+ i (:revn file)) (:error sent)))]
-          (cond why {:stop (say i why)}
+                row   (when (:error sent) (row-after file (+ i (:revn file)) (:error sent)))
+                sure  (and sure (or (nil? (:error sent)) (answered? (:error sent))))]
+          (cond why {:stop (say i why) :sure sure}
                 (and (:error sent) (nil? row)) {:stop (say i "the server does not answer")}
-                (and (:error sent) (= (:revn row) (+ i (:revn file)))) {:stop (say i (let [m (ex-message (:error sent))] (str "the server did not take it: " (subs m 0 (min 300 (count m))))))}
+                (and (:error sent) (= (:revn row) (+ i (:revn file)))) {:stop (say i (let [m (ex-message (:error sent))] (str "the server did not take it: " (subs m 0 (min 300 (count m)))))) :sure sure}
                 :else (p/do (when (> total 1) (mark! {:part (str (inc i) " of " total)}))
                             (p/recur (inc i) (into (vec others) (remove #(= files/my-session (:session-id %))) (:lagged (:answer sent))) (:hears sent)
-                                     (conj sizes {:mb (mb (nth bodies i)) :seconds (:saved sent) :hears (:heard sent)})))))))))
+                                     (conj sizes {:mb (mb (nth bodies i)) :seconds (:saved sent) :hears (:heard sent)}) sure))))))))
 
 (defn- data-of "What a file of the write will have inside: what is given, or what the job has at rest." [{:keys [data now]}] (or data (:data now)))
 
@@ -262,6 +276,7 @@
           _     (test-hook! :die-before-write n)
           sent  (send-all! file n (cond-> bodies (test? :refuse n) (assoc 0 (body-of file (conj redo {:type :mod-page :id "no"})))) mark!)
           _     (test-hook! :die-after-write n)
+          _     (when (:sure sent) (mark! {:answer (if (:stop sent) "refused" "taken")}))
           _     (when (test? :wait-after-write n) (p/loop [k 0] (when-not (or (> k 300) (fs/existsSync "go")) (p/let [_ (later 100)] (p/recur (inc k))))))
           t     (log/now)
           ;; Without an answer the server is asked what it has; nothing is sent twice.
@@ -360,7 +375,8 @@
             (p/fmap end-with! (return! @state (str (:name file) ": " why)))
             (do (mark n {:state "saved" :now (:now r) :read-back (:read-back r) :mb (:mb r) :parts (:parts r)
                                :note (not-empty (apply str (interpose "; " (remove nil? [(:note r) (when (false? (:hears r)) "after this save the server does not say who has a file open: nothing more can be written until it does")]))))}) (p/recur (rest todo)))))
-        (p/let [bad (when after (p/catch (p/fmap (fn [_] nil) (after)) (fn [e] (str "the library could not be marked as taken: " (ex-message e)))))]
+        (p/let [_   (when after (swap! state assoc :marked true) (history/put-record! @state))
+                bad (when after (p/catch (p/fmap (fn [_] nil) (after)) (fn [e] (str "the library could not be marked as taken: " (ex-message e)))))]
           (if bad
             (p/fmap end-with! (return! @state bad))
             (do
