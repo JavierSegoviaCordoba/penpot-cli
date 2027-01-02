@@ -8,6 +8,8 @@ Nothing here is a release yet: the repository has no tags.
 
 - A program in Rust takes the changes of the libraries, in seconds and many files at once. What it does not know yet fails, nothing of the job is written, and the end says where to report it and the
   same command with `--engine page`, the way of before. `PENPOT_CLI_ENGINE=page` is that for every command. `npm run build` makes it if there is a Rust. See the README.
+- `update` and `undo` save with a program in Rust too (`native/save`) and take less than 1 GB in all, where they took up to 6. The guard, the version of before, the look back and all or nothing are the same.
+- `update --double-check`: the engine of Penpot also looks at how each file is laid out before it is saved, as it always did before. It takes some GB.
 - `plugin-data` with `value: null` takes the name of the plugin off the layer too, when it was its last data: in JSON it hid the data of a plugin whose name is written the same there.
 - `was` in the operation `plugin-data`: the value that was read. If somebody changed it meanwhile, nothing is written.
 - `fixes --json`: each fault has its `kind`, as `{ "type": "without-token", "property": "color" }`, so a program does not look for words in its text. See `docs/json.md`.
@@ -54,6 +56,9 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- A write that failed and went back right could say that it could not go back, when it had moved a page or changed a colour of the library: what has no number of its own was counted as not put back.
+- A program that was stopped while the server received its save could say that all was as before, and the save arrived after it. `update` and `undo` close the way to it first.
+- Each renderer asked the system for 270 MB that it did not use. It starts with 16 and grows.
 - An update that works out again a boolean, or other drawing, was sometimes refused with "the page has something that its changes do not give": its lines were compared with bytes that mean nothing.
 - `fonts` reads only the texts of each file, so it takes seconds and not minutes in a folder with many big files.
 - `undo`, and what puts back a save that fails, leave every number exactly as it was: what had moved less than 0.001 of a pixel stayed where the write left it.

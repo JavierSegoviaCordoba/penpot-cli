@@ -28,5 +28,8 @@ Also downloaded and compiled in the build:
 - The crates that native/update is made with, and the ones that those bring, all under MIT or Apache License 2.0 but for the ones with their licence here: anyhow, hashbrown, libm, rayon, regex,
   rustc-hash, serde, serde_json, windows-sys, ryu-js (Apache License 2.0 or BSL 1.0), and wasmtime (https://wasmtime.dev, Apache License 2.0 with LLVM exception). Of the others, foldhash is under
   zlib, aho-corasick, memchr, termcolor and winapi-util under MIT or the Unlicense, and unicode-ident also under Unicode 3.0. `cargo tree --format '{p} {l}'` in native/update says each one.
+- The crates that native/save is made with besides those, and the ones that those bring, all under MIT or Apache License 2.0 but for the ones with their licence here: chrono, rand, sha1, tungstenite,
+  ureq, rustls with ring (Apache License 2.0 and ISC), rustls-webpki and untrusted (ISC), webpki-roots (the certificates of Mozilla, CDLA-Permissive-2.0), subtle (BSD 3-Clause), zstd with the
+  library of Zstandard (https://github.com/facebook/zstd, BSD 3-Clause), and unicode-normalization also under Unicode 3.0. The same command in native/save says each one.
 
 The packages of package.json and shadow-cljs.edn keep their own licences.

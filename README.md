@@ -210,14 +210,17 @@ When the design cannot carry the marks, a JSON file named by `PENPOT_CLI_RULES` 
 | `PENPOT_CLI_CACHE_MB` | how much disk the downloaded files may take, 1000 MB if it is not said; `0` keeps none |
 | `PENPOT_CLI_RULES` | the file of rules above. Each one has a program in memory of its own |
 | `PENPOT_CLI_PAGES` | how many processes (pages, and the analyses of `fixes`) work at once at most, if they fit in the free memory; half of the cores if it is not said |
-| `PENPOT_CLI_ENGINE` | who takes the libraries: `rust`, if it is not said, `page`, or the path of another program in Rust; see [below](#libraries-in-rust). Each one has a program in memory of its own |
+| `PENPOT_CLI_ENGINE` | who takes the libraries: `rust`, if it is not said, `page`, or the path of another program in Rust; see [below](#libraries-in-rust) |
 | `PENPOT_CLI_MB` | the size where a big save is cut, in MB; see [jobs](docs/jobs.md#big-files) |
 | `PENPOT_CLI_IDLE` | minutes without work before the program that stays in memory ends, 15 if it is not said; `0`, never. It ends after one when the computer is short of memory or there is a newer build of it. `penpot-cli stop` ends it now |
 
 ### Libraries in Rust
 
-A program in Rust (`native/update`) takes the changes of a library in a file, and the new values of its tokens, in seconds. Only the work in the middle is its own: the
-guard, the version of before, the save, the look back and `undo` are the ones of any other write.
+A program in Rust (`native/update`) takes the changes of a library in a file, and the new values of its tokens, in seconds. Another one (`native/save`) downloads the files,
+saves them and does `undo`, with the same rules as any other write: the guard, a version of before, the look back, and all the files or none. So `update` and `undo` start no program that stays
+in memory, and the two in Rust never work at the same time: 13 files of 820 MB of data, all together, took less than 1 GB in all.
+
+How each file is laid out is looked at in Rust before it is saved. With `update --double-check` the engine of Penpot looks at it too: it opens the files whole, so it takes some GB and much longer.
 
 What it does not know how to do fails, and it is not given to another engine behind your back: that is how it is known what is left to mend. Nothing of the job is saved, in any
 file, also with `--independent`, and all the files that stopped it are said at once, with the layer or the component and the reason. So it is when the program is not there, is of another build or
@@ -232,13 +235,15 @@ Meanwhile, the slow way does it: penpot-cli update Shop --engine page
 `PENPOT_CLI_ENGINE=page` says it for every command. The other changes, as `do` or `text`, are always done by a page; a file of a job that takes a library and is changed too has its library from Rust and
 the rest from the page.
 
-`npm run build` makes the program if there is a [Rust](https://rustup.rs) of the version in `native/update/Cargo.toml` or newer, and `npm run build:native` makes only it.
+`npm run build` makes the two programs if there is a [Rust](https://rustup.rs) of the version in `native/update/Cargo.toml` or newer, and `npm run build:native` makes only them.
 
 Its result is the one of the page, number by number, with what the page itself does not repeat left out: see [docs/engine.md](docs/engine.md).
 
 ## Memory
 
-A big file takes some GB while it is looked at or changed. The program regulates itself: each file is a process of its own, and one starts only when the memory
+`update` and `undo` take less than 1 GB in all, see [above](#libraries-in-rust): as many files at once as fit there, or in less if the computer has less free.
+
+With any other command a big file takes some GB while it is looked at or changed. The program regulates itself: each file is a process of its own, and one starts only when the memory
 that is free at that moment has room for it, with some left for the other programs. It remembers on the disk of the user how much each file took. A process that has no memory
 is run again with half of the others beside it, and at last alone: nothing is written to the server there, so it can be repeated. Only when one does not fit even
 alone does the command end, and it says how much it needs and how much there is. A piece with a `script` is not repeated by itself, as it may have sent pictures.
