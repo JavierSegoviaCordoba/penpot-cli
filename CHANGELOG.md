@@ -61,6 +61,8 @@ Nothing here is a release yet: the repository has no tags.
 - Each renderer asked the system for 270 MB that it did not use. It starts with 16 and grows.
 - An update that works out again a boolean, or other drawing, was sometimes refused with "the page has something that its changes do not give": its lines were compared with bytes that mean nothing.
 - `fonts` reads only the texts of each file, so it takes seconds and not minutes in a folder with many big files.
+- `swap` of a copy that is directly in the page and has swapped pieces wrote on another layer, or said that Penpot had not put the new component: Penpot leaves the new copy behind other
+  layers, and it was looked for where the old one was. When the main of the new component was there, it was the main that moved and took the size of the copy. Now it is found by its id.
 - `undo`, and what puts back a save that fails, leave every number exactly as it was: what had moved less than 0.001 of a pixel stayed where the write left it.
 - In a computer with a lot of work the program had 15 seconds to start, and after them it was said that it had ended. Now it is waited for while it is alive, up to two minutes.
 - `--dry` with nothing to write says `NOTHING TO CHANGE`, and a file that has nothing to take from its libraries says it. In `--json`, `error` has the reasons of the first pieces that failed too.

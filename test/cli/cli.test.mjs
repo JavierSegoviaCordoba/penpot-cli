@@ -173,6 +173,28 @@ test('a value that Penpot does not take is said, also beside a token with a name
   assert.deepEqual(ignored({ ...layer, x: 5 }, { x: 9, tokens: { 'size.md': ['layout-item-max-w'] } }), ['x is 5 and not 9']);
 });
 
+test('`swap` writes on the new copy, also when Penpot leaves it in another place', async () => {
+  // A copy in the page with swapped pieces ends behind other layers. Where it was there is now the main of its new component.
+  const wide = { id: 'wide' }, page = { children: [] }, written = [];
+  const layer = (id, component, more) => new Proxy({ id, parent: page, interactions: [], component: () => component, ...more }, {
+    set: (one, key, value) => { written.push(`${id}.${String(key)}`); one[key] = value; return true },
+  });
+  const main = layer('main', wide, { name: 'bar', x: 0, y: 0, width: 460, height: 60 }), others = [layer('one'), layer('two')];
+  const old = { id: 'copy', name: 'mine', parent: page, interactions: [], x: 1000, y: 1300, width: 400, height: 60, component: () => ({ id: 'narrow' }) };
+  const copy = layer('copy', wide, { name: 'bar', x: 1000, y: 1290, width: 400, height: 60 }), helped = [];
+  page.children = [...others, main, old];
+  old.swapComponent = () => { page.children = [others[0], copy, others[1], main] };
+  const help = Object.fromEntries(['giveSize', 'givePlaceTokens', 'giveCorners', 'thinInside'].map(name => [name, id => { helped.push(id) }]));
+  const ctx = {
+    ...help, shape: async id => page.children.find(one => one.id === id), component: () => wide, givenName: () => 'mine', placeTokens: () => ({}), placeCorners: () => ({}),
+    givenSize: () => ({}), said: () => ({}), settle: async () => {}, giveBack: async (_, id) => { helped.push(id) },
+  };
+  await using({}, ctx).swap({ id: 'copy', component: 'wide' });
+  assert.deepEqual([copy.name, copy.x, copy.y, written], ['mine', 1000, 1300, ['copy.x', 'copy.y', 'copy.name']]);
+  assert.deepEqual([...new Set(helped)], ['copy']);
+  assert.deepEqual(page.children.map(one => one.id), ['one', 'copy', 'two', 'main'], 'it stays where Penpot leaves it');
+});
+
 test('`resume --fix` looks at the data of a plugin as `run` does', () => {
   const notes = { name: 'notes', data: { namespace: 'notes', check: ({ value }) => (value === 'bad' ? 'it is not right' : null) } }, op = value => ({ op: 'plugin-data', namespace: 'notes', key: 'k', value });
   for (const ops of [{ 2: op('bad') }, [op('bad')]]) assert.throws(() => guardedFix([notes], { ops }), /does not take this/);

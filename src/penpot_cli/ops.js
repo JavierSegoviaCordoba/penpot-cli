@@ -149,12 +149,12 @@ async function hold(s, was) {
 // and what the copy says of the layers that both have. Its lines go with its size.
 async function change(s, c) {
   const held = placeOf(s);
-  const up = s.parent, at = up.children.findIndex(k => k.id === s.id), name = ctx.givenName(s.id), links = s.interactions.map(i => ({ trigger: i.trigger, action: i.action, delay: i.delay }));
+  const up = s.parent, name = ctx.givenName(s.id), links = s.interactions.map(i => ({ trigger: i.trigger, action: i.action, delay: i.delay }));
   const fills = ['horizontalSizing', 'verticalSizing'].filter(k => s.layoutChild?.[k] === 'fill');
   const tokens = ctx.placeTokens(s.id), corners = ctx.placeCorners(s.id), size = ctx.givenSize(s.id);
   if (up.grid) { ctx.assignCells(up.id); await ctx.settle() } // a piece without a cell would take the one of another
   const said = ctx.said(s.id);
-  s.swapComponent(c); await ctx.settle(); const now = up.children[at]; if (now?.component()?.id !== c.id) no('Penpot has not put the new component');
+  s.swapComponent(c); await ctx.settle(); const now = await ctx.shape(s.id); if (now.component()?.id !== c.id) no('Penpot has not put the new component'); // by its id: Penpot can leave it in another place
   await hold(now, held); await ctx.giveSize(now.id, size);
   if (name && now.name !== name) now.name = name;
   if (!now.interactions.length) for (const l of links) now.addInteraction(l.trigger, l.action, l.delay ?? undefined);
