@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { writeOutcome } from '../../cli/format/write.mjs';
 import { behind } from '../../cli/take/plan.mjs';
 import { missing } from '../../cli/take/fonts.mjs';
 import { bench, idOf, numberOf } from './take-bench.mjs';
@@ -121,6 +122,14 @@ test('a save that ends without an answer is put back, and the history says how i
   assert.deepEqual([back.state, back.error], ['ROLLED BACK', 'the program ended in the middle: it died']);
   assert.deepEqual([saved.state, saved.crash, saved.written[0].revn], ['SAVED', true, 3]);
   assert.deepEqual([nothing.state, nothing.error], ['NOTHING WRITTEN', 'the program ended before it wrote anything: killed']);
+});
+
+test('one file that could not be written says that nothing was, and not that it was only tried', async t => {
+  const type = async (more, request) => writeOutcome(await bench(t, { uses: { 2: [1] }, ...more }).run({ file: idOf(2), ...request })).type;
+  const save = () => ({ state: 'NOTHING WRITTEN', why: 'the server did not take it' });
+  assert.equal(await type({ save }), 'nothing-written');
+  assert.equal(await type({ ends: { 2: guard } }), 'nothing-written');
+  assert.equal(await type({ ends: { 2: guard } }, { dry: true }), 'would-be-refused');
 });
 
 test('a save that broke, and so did what puts it back, says what is left and how it goes back', async t => {

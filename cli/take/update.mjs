@@ -63,11 +63,13 @@ export async function update({ file, from, project, dry = false, allow = [], ind
     if (independent && !lacks) leaveOut(ends, its, nameOf);
     const pieces = piecesOf(targets, ends, known), bad = pieces.filter(isBad);
     const isLeft = all && independent && !lacks && bad.length < pieces.length;
-    if (bad.length && !isLeft) return all ? fail(failure(pieces), { pieces, ...(lacks && { lacks }) }) : fail([...new Set(bad.filter(x => x.state === 'bad').map(x => x.why))].join('; '), { pieces, problems: bad.flatMap(x => x.problems ?? []), ...(lacks && { lacks }) });
+    // Pieces without a job say that it was only tried.
+    const tried = dry ? { pieces } : {};
+    if (bad.length && !isLeft) return all ? fail(failure(pieces), { pieces, ...(lacks && { lacks }) }) : fail([...new Set(bad.filter(x => x.state === 'bad').map(x => x.why))].join('; '), { ...tried, problems: bad.flatMap(x => x.problems ?? []), ...(lacks && { lacks }) });
     const left = bad.length ? failure(pieces, true) : undefined, more = { pieces, ...(left && { 'left-out': left }) };
     const worked = seconds(), reports = [...ends.values()].filter(x => !isBad(x) && x.did.changes).map(x => x.summary);
     const end = await saved(programs, 'save', { what: name, dry, allow, record: { ...record, ...(job && { id: job }), ...more }, ...saveOf(ends, local) });
-    if (end.error && end.state === nothing) { const { state: _, error, job: __, ...rest } = end; return fail(error, { ...rest, ...more }); }
+    if (end.error && end.state === nothing) { const { state: _, error, job: __, ...rest } = end; return fail(error, { ...rest, ...(all || dry ? more : {}) }); }
     if (job && end.state === 'NOTHING TO CHANGE') history.putRecord({ id: job, ...record, ...more, state: end.state });
     return { ...end, ...(all && !dry && { job }), ...more, reports, compute: worked, save: seconds() - worked, seconds: seconds() };
   } catch (error) {
