@@ -29,6 +29,8 @@ pub struct Commit {
     pub stacked: bool,
     /// Whether the components do not follow it.
     pub alone: bool,
+    /// Whether the page says that its layers only move, also when they do not.
+    pub moves: bool,
     pub group: Option<Uuid>,
     redo: Vec<Value>,
 }
@@ -122,6 +124,7 @@ impl Record {
             step: line.step,
             stacked: commit.get(Keyword::new("stack-undo?")).truthy(),
             alone: commit.get(Keyword::new("skip-component-sync?")).truthy(),
+            moves: commit.get(Keyword::new("translation?")).truthy(),
             group: commit.get(Keyword::new("undo-group")).as_uuid(),
             redo: commit.get(Keyword::new("redo")).items().unwrap_or_default().to_vec(),
         });

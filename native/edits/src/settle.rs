@@ -29,7 +29,11 @@ impl<W: Watch> Session<'_, W> {
             ];
             let waiting: Vec<Turn> = waiting.into_iter().filter(|(_, waits)| *waits).map(|(turn, _)| turn).collect();
             if waiting.is_empty() {
-                return Ok(());
+                let Some(changes) = self.watch.by_chance()? else { return Ok(()) };
+                let group = self.history.new_group();
+                self.commit_changes(By::Edit, group, &changes)?;
+                self.heard.clear();
+                continue;
             }
             match self.watch.turn(&waiting) {
                 Turn::Boards => self.lay_out()?,
