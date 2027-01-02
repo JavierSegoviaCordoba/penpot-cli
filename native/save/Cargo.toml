@@ -1,0 +1,42 @@
+[package]
+name = "penpot-save"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MPL-2.0"
+description = "Saves the changes of some Penpot files as one thing: all of them, read back and equal, or none"
+publish = false
+
+[lib]
+name = "penpot_save"
+path = "src/lib.rs"
+
+[[bin]]
+name = "penpot-save"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+penpot-checks = { path = "../checks" }
+penpot-sync-engine = { path = "../engine" }
+rustc-hash = "2.1.5"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.158"
+tungstenite = "0.30.0"
+unicode-normalization = "0.1.26"
+ureq = { version = "3.6.1", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+webpki-roots = "1"
+zstd = "0.14.6"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
+codegen-units = 4
