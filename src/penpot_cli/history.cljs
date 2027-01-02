@@ -2,6 +2,7 @@
 ;; `delta` compares two states of a file; `back` gives the changes that put the first one back in the file as it is now.
 (ns penpot-cli.history
   (:require
+   [penpot-cli.exactly :as exactly]
    [penpot-cli.numbers :as numbers]
    ["node:fs" :as fs]
    [app.common.data :as d]
@@ -131,7 +132,7 @@
          (quiet (:components delta)))))
 
 (defn exact? "Whether two states of a file are the same but for the dates." [a b]
-  (let [d (delta a b) quiet (fn [m] (every? (fn [[_ [a b]]] (and a b (= (dissoc a :modified-at) (dissoc b :modified-at)))) m))]
+  (let [d (delta a b) quiet (fn [m] (every? (fn [[_ [a b]]] (and a b (exactly/alike? (dissoc a :modified-at) (dissoc b :modified-at)))) m))]
     (and (every? #(contains? #{:pages :components} %) (keys d)) (every? (fn [p] (and (nil? (:page p)) (quiet (:objects p)))) (vals (:pages d))) (quiet (:components d)))))
 
 (declare back turned)

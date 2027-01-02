@@ -23,6 +23,7 @@
    [potok.v2.core :as ptk]
    [promesa.core :as p]
    [penpot-cli.design :as design]
+   [penpot-cli.exactly :as exactly]
    [penpot-cli.files :as files]
    [penpot-cli.following :refer [faults]]
    [penpot-cli.guard :as guard]
@@ -132,7 +133,7 @@
                     rows))
           end   (if @broken nil (data-now))
           here  (ch/process-changes (:data f) (into [] (mapcat :redo) rows) false)
-          odd   (into [] (comp (mapcat (fn [[pid p]] (map (fn [s] [pid s]) (vals (:objects p))))) (keep (fn [[pid s]] (let [x (get-in here [:pages-index pid :objects (:id s)])] (when-not (identical? x s) (when-let [k (seq (remove #(or (= :position-data %) (= (get s %) (get x %))) (keys s)))] [(:name s) (vec k)]))))) (take 5)) (:pages-index end))]
+          odd   (exactly/not-given (:pages-index here) (:pages-index end))]
     (say "compared")
     (when (seq odd) (no "the page has something that its changes do not give: " (pr-str odd)))
     (p/let [as-set (fn [m] (into {} (map (fn [[k v]] [(whole-key k) (into #{} (map keyword) v)])) m))
