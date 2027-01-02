@@ -12,9 +12,11 @@ use penpot_checks::verify::{Fault, Report};
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::transit;
 use penpot_sync_engine::value::{Map, Value};
+use serde_json::{Value as Json, json};
 
 use crate::clock::Clock;
 use crate::disk;
+use crate::json::plain;
 use crate::shared::Done;
 use crate::stopped::{Kind, Stopped};
 use crate::update::Asked;
@@ -93,6 +95,25 @@ fn peak_mb(peak: usize) -> (Keyword, Value) {
 pub fn write(path: &Path, shared: &Clock, files: Vec<Value>, peak: usize) -> Result<()> {
     let answer = Value::map([entry("parts", parts(shared)), peak_mb(peak), entry("files", Value::vector(files))]);
     disk::write(&answer, path).context("writing the answer")
+}
+
+/// The same in JSON, that says more: see `json_of_file`.
+pub fn write_json(path: &Path, files: &[Json], peak: usize) -> Result<()> {
+    let answer = json!({ "peak-mb": peak / 1_000_000, "files": files });
+    std::fs::write(path, answer.to_string()).context("writing the answer")
+}
+
+/// With the changes, and with the names of what a reason says by its id.
+pub fn json_of_file(file: &Path, done: &Result<Done>, named: impl Fn(&str) -> String) -> Json {
+    let mut answer = plain(&of_file(file, done));
+    match done {
+        Ok(done) => {
+            answer["changes"] = json!(done.changes);
+            answer["summary"] = json!(done.summary);
+        }
+        Err(why) => answer["refused"] = json!(named(&format!("{why:#}"))),
+    }
+    answer
 }
 
 #[cfg(test)]

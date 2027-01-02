@@ -10,8 +10,20 @@ use anyhow::Result;
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::value::Shape;
+use rustc_hash::FxHashSet;
 
 use crate::stopped::Stopped;
+
+/// The other files whose components or tokens this one uses.
+pub fn used(file: &File) -> FxHashSet<Uuid> {
+    let layers = file
+        .containers()
+        .flat_map(|container| container.objects.ids().filter_map(|id| container.objects.get(id)));
+    let mut used: FxHashSet<_> = layers.filter_map(|layer| layer.get(kw::COMPONENT_FILE).as_uuid()).collect();
+    used.extend(file.data(Keyword::new("tokens-source")).as_uuid());
+    used.remove(&file.id);
+    used
+}
 
 /// Whether every component and every token of the file is in `files`.
 pub fn check(file: &File, files: &Files) -> Result<()> {

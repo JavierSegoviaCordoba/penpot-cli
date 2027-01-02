@@ -3,7 +3,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 //! `penpot-update <job.json>`: takes the changes of a library in some files, without Penpot, and says how long each part took. What a job has is
-//! in `penpot_update::job`.
+//! in `penpot_update::job`. `penpot-update --needs <job.json>` only says what has to be brought before.
 
 use std::io::{BufReader, Write as _};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -17,6 +17,7 @@ use anyhow::{Context, Result};
 use penpot_renderer::usage::usage;
 use penpot_sync_engine::value::Value;
 use penpot_update::answer;
+use penpot_update::asks_for;
 use penpot_update::clock::Clock;
 use penpot_update::job::{Job, Wanted};
 use penpot_update::queue::Queue;
@@ -85,11 +86,20 @@ fn run(path: &str) -> Result<usize> {
     let queue = Queue::new(job, BufReader::new(std::io::stdin()));
     let refused = AtomicUsize::new(0);
     let answers = Mutex::new(vec![Value::Nil; job.files.len()]);
+    let in_json = Mutex::new(vec![serde_json::Value::Null; job.files.len()]);
+    let wants_json = job.answer.as_ref().is_some_and(|path| path.extension().is_some_and(|end| end == "json"));
     let work = || -> Result<()> {
         while let Some(next) = queue.next() {
             let start = Instant::now();
             let (name, done) = match next.wanted {
-                Ok(wanted) => (wanted.asked.clone(), update(&shared, &wanted)),
+                Ok(wanted) => {
+                    let done = update(&shared, &wanted);
+                    if wants_json {
+                        let answer = answer::json_of_file(&wanted.asked, &done, |why| shared.named(why, &wanted));
+                        in_json.lock().expect("the answers")[next.place] = answer;
+                    }
+                    (wanted.asked, done)
+                }
                 Err(why) => (next.line.into(), Err(why)),
             };
             refused.fetch_add(usize::from(done.is_err()), Ordering::Relaxed);
@@ -97,7 +107,9 @@ fn run(path: &str) -> Result<usize> {
                 answer_line(&name, &done)?;
             } else {
                 say(&name, &done, start.elapsed());
-                answers.lock().expect("the answers")[next.place] = answer::of_file(&name, &done);
+                if !wants_json {
+                    answers.lock().expect("the answers")[next.place] = answer::of_file(&name, &done);
+                }
             }
         }
         Ok(())
@@ -113,7 +125,11 @@ fn run(path: &str) -> Result<usize> {
     let refused = refused.into_inner();
     let peak = usage().peak_resident;
     if let Some(path) = &job.answer {
-        answer::write(path, &clock, answers.into_inner().expect("the answers"), peak)?;
+        if wants_json {
+            answer::write_json(path, &in_json.into_inner().expect("the answers"), peak)?;
+        } else {
+            answer::write(path, &clock, answers.into_inner().expect("the answers"), peak)?;
+        }
     }
     println!("{:>10.1} ms  in all, {refused} refused", millis(start.elapsed()));
     println!("{:>10} MB  at most", peak / 1_000_000);
@@ -126,6 +142,19 @@ fn main() -> ExitCode {
     if asked.as_deref() == Some("--version") {
         println!("{}", version::line());
         return ExitCode::SUCCESS;
+    }
+    if asked.as_deref() == Some("--needs") {
+        let path = std::env::args().nth(2).context("say the file of the job");
+        return match path.and_then(|path| asks_for::of(&Job::read(Path::new(&path))?)) {
+            Ok(needs) => {
+                println!("{needs}");
+                ExitCode::SUCCESS
+            }
+            Err(why) => {
+                eprintln!("{why:#}");
+                ExitCode::from(2)
+            }
+        };
     }
     let path = asked.context("say the file of the job");
     match path.and_then(|path| run(&path)) {

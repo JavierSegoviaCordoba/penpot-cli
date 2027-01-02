@@ -33,8 +33,11 @@ pub struct Job {
     /// More files come while these are done, as `queue` reads them, and each one is answered when it ends.
     #[serde(default)]
     pub more: bool,
-    /// Where what was done is written, as `answer` says it.
+    /// Where what was done is written, as `answer` says it: in JSON if its name ends in `.json`, and in transit if not.
     pub answer: Option<PathBuf>,
+    /// What changes in each file is said too, for a person, in an answer that is JSON.
+    #[serde(default)]
+    pub summary: bool,
     /// A folder with the files of the fonts.
     pub fonts: PathBuf,
     /// The ones of the team, also when there are none. Without this, a token with a font that is not known is refused.

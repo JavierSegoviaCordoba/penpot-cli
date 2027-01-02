@@ -27,7 +27,7 @@ use crate::job::{Job, Wanted};
 use crate::libraries::Libraries;
 use crate::needs::check;
 use crate::update::Asked;
-use crate::{Alone, Ask, Open, guarded, same_ids, team_fonts, unknown_fonts, update};
+use crate::{Alone, Ask, Open, guarded, reason, same_ids, summary, team_fonts, unknown_fonts, update};
 
 pub struct Shared {
     job: Job,
@@ -48,6 +48,9 @@ pub struct Done {
     pub asked: Asked,
     /// The layers that got their numbers back.
     pub given_back: usize,
+    /// How many changes were written.
+    pub changes: Option<usize>,
+    pub summary: Option<serde_json::Value>,
 }
 
 impl Shared {
@@ -91,6 +94,13 @@ impl Shared {
         &self.job
     }
 
+    /// Why a file was refused, for a person.
+    pub fn named(&self, why: &str, wanted: &Wanted) -> String {
+        let file = read(&wanted.file, &mut Pool::default()).ok();
+        let libraries = self.libraries.files.values().map(|library| &**library);
+        reason::named(why, file.iter().chain(libraries))
+    }
+
     pub fn update(&self, wanted: &Wanted) -> Result<Done> {
         let mut clock = Clock::default();
         let file = clock.time("reading the file", || read(&wanted.file, &mut Pool::default()))?;
@@ -130,15 +140,23 @@ impl Shared {
         if let Some(to) = &wanted.to {
             clock.time("writing the file", || write(&open.value()?, to))?;
         }
+        let mut changes = None;
         if let Some(to) = &wanted.changes {
-            clock.time("writing the changes", || write(&open.changes(&files)?, to))?;
+            clock.time("writing the changes", || {
+                let all = open.changes(&files)?;
+                changes = all.items().map(<[_]>::len);
+                write(&all, to)
+            })?;
         }
+        let summary = self.job.summary.then(|| clock.time("what changes", || summary::of(&open, &files[&id])));
         Ok(Done {
             clock,
             report,
             had,
             asked,
             given_back,
+            changes,
+            summary,
         })
     }
 }
