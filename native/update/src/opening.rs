@@ -43,8 +43,11 @@ impl Open<'_> {
         self.write_missing_positions()?;
         let stale = stale(&mut self.stage, &self.pages[page].objects)?;
         if !stale.is_empty() {
+            let before = self.now().clone();
             let (stage, mut layers) = self.split(page);
             resize_texts(stage, &mut layers, &stale)?;
+            // `:skip-component-sync?`
+            self.overlook(page, &before);
         }
         Ok(())
     }

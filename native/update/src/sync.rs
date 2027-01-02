@@ -15,10 +15,22 @@ use crate::open::Open;
 use crate::text_sizes::to_measure;
 
 /// What has to be laid out after a sync.
+#[derive(Default)]
 pub struct Synced {
     /// A page and a board of it.
     pub boards: Vec<(Uuid, Uuid)>,
     pub texts: Vec<Uuid>,
+}
+
+impl Synced {
+    pub fn is_empty(&self) -> bool {
+        self.boards.is_empty() && self.texts.is_empty()
+    }
+
+    pub fn extend(&mut self, other: Self) {
+        self.boards.extend(other.boards);
+        self.texts.extend(other.texts);
+    }
 }
 
 impl Open<'_> {
@@ -69,7 +81,13 @@ impl Open<'_> {
                 layers.follow(&ids, &tree)?;
             }
         }
+        let before = self.own.is_some().then(|| self.now().clone());
         let (stage, mut layers) = self.split(self.page);
-        resize_texts(stage, &mut layers, &texts)
+        resize_texts(stage, &mut layers, &texts)?;
+        if let Some(before) = before {
+            // `:skip-component-sync?`
+            self.overlook(self.page, &before);
+        }
+        Ok(())
     }
 }

@@ -28,7 +28,7 @@ use crate::job::{Job, Wanted};
 use crate::libraries::Libraries;
 use crate::needs::check;
 use crate::update::Asked;
-use crate::{Alone, Ask, Open, guarded, own_components, team_fonts, unknown_fonts, update};
+use crate::{Alone, Ask, Open, guarded, same_ids, team_fonts, unknown_fonts, update};
 
 pub struct Shared {
     job: Job,
@@ -99,6 +99,7 @@ impl Shared {
         files.insert(id, Arc::new(file));
 
         check(&files[&id], &files)?;
+        same_ids::check(&files[&id])?;
         let mut open = clock.time("starting the renderer", || {
             Open::new(files.clone(), id, Stage::new(&self.code, &self.catalog)?, &self.job.fonts)
         })?;
@@ -123,7 +124,6 @@ impl Shared {
         } else {
             0
         };
-        own_components::check(&open, &files)?;
         if self.job.team_fonts.is_none() {
             unknown_fonts::check(&open, &files)?;
         }

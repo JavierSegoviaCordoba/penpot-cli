@@ -18,6 +18,7 @@ use crate::clock::Clock;
 use crate::faults::Verify;
 use crate::open::Open;
 use crate::stopped::Stopped;
+use crate::sync::Synced;
 
 /// What has just ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,28 +93,37 @@ pub fn update(open: &mut Open, ask: &Ask, clock: &mut Clock, watch: &mut impl Wa
         take(open, *library, clock, watch)?;
     }
     if !ask.libraries.is_empty() {
-        clock.time("swapped pieces in their place", || open.put_swapped_in_place(&before))?;
+        clock.time("swapped pieces in their place", || {
+            open.put_swapped_in_place(&before)?;
+            open.follow_own(Synced::default())
+        })?;
         watch.after(Step::Swapped, open)?;
     }
     if let Some(rules) = ask.follow {
         on_purpose.followed = clock.time("layers that follow", || open.follow(rules))?;
+        open.follow_own(Synced::default())?;
     }
     let asked = clock.time("tokens", || open.write_tokens(ask.fonts))?;
     watch.after(Step::Tokens, open)?;
     clock.time("layout after the tokens", || {
+        open.follow_own(Synced::default())?;
         open.lay_out_tokens(&asked)?;
+        open.follow_own(Synced::default())?;
         open.write_positions()
     })?;
     watch.after(Step::TokensLaidOut, open)?;
 
     on_purpose.carried = clock.time("what is kept", || open.carry(&before, ask.keep))?.into_iter().collect();
+    open.follow_own(Synced::default())?;
     clock.time("alignments", || keep_alignments(open, &before))?;
     lay_out_changed(open, clock, watch)?;
     if let Some(rules) = ask.follow {
         on_purpose.followed.extend(follow_again(open, rules, clock, watch)?);
     }
     clock.time("own places", || open.keep_own_places(&before))?;
+    open.follow_own(Synced::default())?;
     clock.time("lines of new drawings", || thin_lines(open, &before))?;
+    open.follow_own(Synced::default())?;
     open.write_positions()?;
     clock.time("opening the pages once more", || open.visit())?;
     watch.after(Step::End, open)?;
@@ -130,6 +140,7 @@ fn lay_out_changed(open: &mut Open, clock: &mut Clock, watch: &mut impl Watch) -
         clock.time("laying out the pages again", || open.lay_out_again())?;
         watch.after(Step::PageLaidOut(page), open)?;
         clock.time("drawings in their frame", || open.frame_drawings())?;
+        open.follow_own(Synced::default())?;
         watch.after(Step::Drawings(page), open)?;
     }
     Ok(())
@@ -157,7 +168,7 @@ fn take(open: &mut Open, library: Uuid, clock: &mut Clock, watch: &mut impl Watc
     let synced = clock.time("sync: changing the file", || open.take(&changes))?;
     watch.after(Step::Synced, open)?;
     clock.time("sync: layout", || {
-        open.lay_out_synced(synced)?;
+        open.follow_own(synced)?;
         open.write_positions()
     })?;
     watch.after(Step::LaidOut, open)

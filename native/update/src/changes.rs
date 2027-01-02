@@ -14,7 +14,7 @@ use penpot_sync_engine::model::{Action, Change, ContainerId, Files, Objects, Ope
 use penpot_sync_engine::value::{Shape, Value};
 
 use crate::open::Open;
-use crate::page_data;
+use crate::{own_components, page_data};
 
 impl Open<'_> {
     /// From the file that was read to this one, as Penpot says them.
@@ -29,6 +29,8 @@ impl Open<'_> {
             all.extend(page_data::changes(&page_data::page_of(&data, page.id), page));
             all.extend(actions.into_iter().map(|action| Change { container, action }.to_value()));
         }
+        let touched = self.own.iter().flat_map(|own| &own.touched);
+        all.extend(touched.filter_map(|id| own_components::change(self.file(), *id, self.time)));
         Ok(Value::vector(all))
     }
 }

@@ -23,6 +23,10 @@
 //!   `color.old`, and its component `color.new`: the first time it only gets the colour, and a second time the token.
 //! - A shadow whose colour of the library becomes a gradient stops the whole page. Example: the colour "Shadow" goes from `#101010` to a gradient, and
 //!   the page that has a "Card" with it does not open again.
+//! - A page that opens mends the texts whose size is stale while the library is already being taken, so that now and then the size comes after the library
+//!   and not before. Example: the same file ends with the text "John Doe" 114 wide, or 114.000003. This program always does the texts before.
+//! - Two pages can have layers with the same id, and then the page writes what belongs to one of them in the other. Example: a page "Home" copied by hand
+//!   in the file with the ids it had. This program refuses the file, with the layer and the two pages.
 
 /// The ones that are done.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

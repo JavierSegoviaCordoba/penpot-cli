@@ -32,6 +32,7 @@ mod place;
 mod positions;
 pub mod queue;
 mod relayout;
+mod same_ids;
 pub mod shared;
 mod still;
 pub mod stopped;

@@ -19,6 +19,7 @@ use crate::differences::Differences;
 use crate::fonts::read_font;
 use crate::guides::Guides;
 use crate::layers::Layers;
+use crate::own_components::{Own, touched};
 use crate::page_data;
 
 pub struct Leaf {
@@ -45,15 +46,24 @@ pub struct Open<'a> {
     /// As they are now, in the order that a person sees.
     pub pages: Vec<Leaf>,
     pub stage: Stage<'a>,
+    /// The time, in milliseconds, for what is marked with it.
+    pub time: i64,
     /// The place of the open one.
     pub page: usize,
     /// The texts of the open page whose lines are not written yet.
     pub texts: FxHashSet<Uuid>,
     /// What goes first in each round when the page is laid out again.
     pub first: Vec<First>,
+    /// Nothing when the file has no components.
+    pub own: Option<Own>,
     /// None, as it starts, is exactly as Penpot.
     pub differences: Differences,
     fonts: &'a Path,
+}
+
+fn now() -> i64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |since| since.as_millis() as i64)
 }
 
 fn leaves(file: &File) -> Result<Vec<Leaf>> {
@@ -78,6 +88,7 @@ impl<'a> Open<'a> {
     pub fn new(files: Files, id: Uuid, stage: Stage<'a>, fonts: &'a Path) -> Result<Self> {
         let pages = leaves(files.get(&id).context("the file is not there")?)?;
         anyhow::ensure!(!pages.is_empty(), "the file has no pages");
+        let own = Own::of(pages.iter().map(|page| &page.objects));
         let mut open = Self {
             files,
             id,
@@ -86,6 +97,8 @@ impl<'a> Open<'a> {
             page: 0,
             texts: FxHashSet::default(),
             first: Vec::new(),
+            own,
+            time: now(),
             differences: Differences::NONE,
             fonts,
         };
@@ -167,7 +180,8 @@ impl<'a> Open<'a> {
             id: ContainerId::Page(page.id),
             objects: page.objects.clone(),
         });
-        let mut data = self.file().with_objects(&changed.collect::<Vec<_>>(), &[], 0);
+        let touched: Vec<Uuid> = touched(self.own.as_ref()).into_iter().collect();
+        let mut data = self.file().with_objects(&changed.collect::<Vec<_>>(), &touched, self.time);
         for page in &self.pages {
             if page.has_new_data() {
                 page_data::put(&mut data, page);
