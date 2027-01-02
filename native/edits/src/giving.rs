@@ -33,6 +33,9 @@ const PLUGIN: [(&str, &str); 13] = [
     ("font-families", "font-family"),
 ];
 
+/// `per-side-stroke-width-keys`
+const SIDES: [&str; 4] = ["stroke-width-top", "stroke-width-right", "stroke-width-bottom", "stroke-width-left"];
+
 const MOST_IN_ORDER: usize = 8;
 
 /// `expand-token-attrs`
@@ -41,13 +44,19 @@ pub fn attributes(asked: &Json) -> Result<Vec<Keyword>> {
     let mut found: Vec<Keyword> = Vec::new();
     for name in asked.as_array().map_or(one, Vec::as_slice) {
         let name = name.as_str().context("the attributes of a token are names")?;
-        if name == "stroke-width" {
-            bail!("a token for the four sides of a line is not done yet: say them one by one");
-        }
         let name = PLUGIN.iter().find(|(plugin, _)| *plugin == name).map_or(name, |(_, own)| *own);
         let name = Keyword::new(name);
         if !found.contains(&name) {
             found.push(name);
+        }
+    }
+    let line = Keyword::new("stroke-width");
+    if found.contains(&line) {
+        found.retain(|name| *name != line);
+        for side in SIDES.map(Keyword::new) {
+            if !found.contains(&side) {
+                found.push(side);
+            }
         }
     }
     if found.len() > MOST_IN_ORDER {

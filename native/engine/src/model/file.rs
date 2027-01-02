@@ -9,6 +9,7 @@ use std::sync::Arc;
 use rustc_hash::FxHashMap;
 
 use super::copies::Copies;
+use super::tree::with_children_ids;
 use super::{Change, ContainerId, Objects};
 use crate::apply::apply;
 use crate::cljs::{Keyword, Uuid, kw};
@@ -241,6 +242,54 @@ impl File {
         };
         self.components.insert(id, new);
         put_component(&mut self.value, id, change);
+        Ok(())
+    }
+
+    /// `app.common.types.file/delete-component`: it is marked, and it keeps the layers of its main as they are now.
+    pub fn delete_component(&mut self, id: Uuid) -> Result<()> {
+        let Some(component) = self.components.get(&id).cloned() else {
+            return Ok(());
+        };
+        let mut change = Map::default();
+        change.set(kw::DELETED, true);
+        if !component.has_objects {
+            let page = component.main_page.and_then(|page| self.page(page));
+            let mut kept = Map::default();
+            if let Some((page, main)) = page.zip(component.main_id) {
+                for id in with_children_ids(&page.objects, main) {
+                    if let Some(shape) = page.objects.get(id) {
+                        kept.insert(id.into(), Value::Shape(shape.clone()));
+                    }
+                }
+            }
+            let container = Container {
+                id: ContainerId::Component(id),
+                objects: Objects::new(Arc::new(kept.clone()))?,
+            };
+            let layers = container.objects.ids().filter_map(|id| container.objects.get(id));
+            layers.for_each(|shape| self.copies.add(shape, container.id));
+            self.with_objects.push((container, true));
+            change.set(kw::OBJECTS, Value::Map(kept.into()));
+        } else if let Some((_, deleted)) = self
+            .with_objects
+            .iter_mut()
+            .find(|(place, _)| place.id == ContainerId::Component(id))
+        {
+            *deleted = true;
+        }
+        let marked = Component {
+            deleted: true,
+            has_objects: true,
+            ..component
+        };
+        self.components.insert(id, marked);
+        if let Value::Map(file) = &mut self.value {
+            let mut data = file.get(kw::DATA).clone();
+            change_in(&mut data, kw::COMPONENTS, id, |entry| {
+                change.iter().for_each(|(key, value)| entry.insert(key.clone(), value.clone()));
+            });
+            Arc::make_mut(file).set(kw::DATA, data);
+        }
         Ok(())
     }
 

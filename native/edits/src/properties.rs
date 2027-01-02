@@ -60,7 +60,7 @@ pub fn with_new(component: &Value, name: &str, value: &str) -> Value {
 }
 
 /// A text and the number in parentheses at its end: `split-base-name-and-number`.
-fn base_and_number(text: &str) -> (&str, u32) {
+pub fn base_and_number(text: &str) -> (&str, u32) {
     let inside = text.strip_suffix(')').and_then(|text| text.rsplit_once('('));
     let number = inside.filter(|(_, number)| !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit()));
     match number.and_then(|(base, number)| Some((base, number.parse().ok()?))) {

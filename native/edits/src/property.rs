@@ -23,6 +23,8 @@ pub struct Property {
     pub component: Option<String>,
     /// Another property, with the name that Penpot gives or with this one.
     pub add: Option<Json>,
+    /// Its name or its place.
+    pub remove: Option<Json>,
     /// Its name or its place, and the new name.
     pub rename: Option<(Json, String)>,
     /// The value that each property has in this variant.
@@ -111,11 +113,14 @@ impl<W: Watch> Session<'_, W> {
                 None => Ok(()),
             };
         }
+        if let Some(which) = &asked.remove {
+            return self.remove_property(board, place(&own, which)?);
+        }
         if let Some((which, name)) = &asked.rename {
             return self.rename_property(board, place(&own, which)?, name);
         }
         let Some(values) = &asked.value else {
-            bail!("property: add, rename or value");
+            bail!("property: add, remove, rename or value");
         };
         for (name, value) in values {
             self.write_property(id, place(&own, &Json::String(name.clone()))?, &plain(value))?;

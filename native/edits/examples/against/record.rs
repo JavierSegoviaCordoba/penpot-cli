@@ -60,6 +60,7 @@ impl Commit {
         let mut changes = Vec::new();
         for change in &self.redo {
             match change.get(kw::TYPE).as_keyword().map(Keyword::name) {
+                Some("del-component") => file.delete_component(change.get(kw::ID).as_uuid().context("no component")?)?,
                 Some("set-token") => set_token(file, change)?,
                 Some("add-component" | "mod-component") => file.change_component(change)?,
                 Some("set-flow" | "set-guide" | "mod-page") => {}
@@ -147,7 +148,8 @@ impl Record {
     pub fn new_ids(&self) -> Vec<Uuid> {
         let of = |commit: &Commit, kind: &str| {
             let is = |change: &&Value| change.get(kw::TYPE).as_keyword().map(Keyword::name) == Some(kind);
-            let new = commit.redo.iter().filter(is);
+            let goes = |change: &&Value| kind == "set-flow" && change.get(Keyword::new("params")).is_nil();
+            let new = commit.redo.iter().filter(is).filter(|change| !goes(change));
             new.filter_map(|change| change.get(kw::ID).as_uuid()).collect::<Vec<_>>()
         };
         let commits = self.0.iter();
