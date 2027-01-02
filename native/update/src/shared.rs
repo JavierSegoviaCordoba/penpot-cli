@@ -26,6 +26,7 @@ use crate::fonts::known_fonts;
 use crate::job::{Job, Wanted};
 use crate::libraries::Libraries;
 use crate::needs::check;
+use crate::update::Asked;
 use crate::{Alone, Ask, Open, guarded, own_components, team_fonts, unknown_fonts, update};
 
 pub struct Shared {
@@ -44,6 +45,7 @@ pub struct Done {
     pub report: Option<Report>,
     /// The faults that a library had before.
     pub had: Option<Report>,
+    pub asked: Asked,
     /// The layers that got their numbers back.
     pub given_back: usize,
 }
@@ -107,7 +109,7 @@ impl Shared {
             follow: self.follow.as_ref(),
             keep: &self.job.keep,
         };
-        update(&mut open, &ask, &mut clock, &mut Alone)?;
+        let asked = update(&mut open, &ask, &mut clock, &mut Alone)?;
         clock.time("guard", || guarded(&open, &files, &self.libraries.before, &self.allow))?;
         let verify = self.verify.as_ref();
         let report = clock.time("faults at the end", || verify.map(|verify| open.faults(verify)).transpose())?;
@@ -133,6 +135,7 @@ impl Shared {
             clock,
             report,
             had,
+            asked,
             given_back,
         })
     }

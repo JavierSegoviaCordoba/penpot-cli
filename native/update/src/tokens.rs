@@ -31,13 +31,21 @@ impl Open<'_> {
             return Ok(asked);
         };
         let current = self.now().clone();
+        let guides_follow = self.differences.guides_in_every_page;
         let others = (0..self.pages.len()).filter(|page| *page != self.page);
         for place in std::iter::once(self.page).chain(others) {
             let page = &mut self.pages[place];
+            let before = (guides_follow && place != self.page && !page.guides.is_empty()).then(|| page.objects.clone());
             let written = write(&active, page.id, &current, &mut page.objects)?;
             // One that was given before stays: the page is read with it.
             page.background = written.background.or(page.background.take());
             page.guides.put(&written.guides);
+            for id in before.iter().flat_map(|_| &written.changed) {
+                let before = before.as_ref().and_then(|before| before.get(*id));
+                if let (Some(before), Some(after)) = (before, page.objects.get(*id)) {
+                    page.guides.follow(before, after);
+                }
+            }
             page.changed |= !written.changed.is_empty() || page.has_new_data();
             if place == self.page {
                 let is_text = |id: &Uuid| {

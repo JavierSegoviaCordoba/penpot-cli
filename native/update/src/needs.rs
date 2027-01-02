@@ -4,9 +4,12 @@
 
 //! What a file takes from a library that was not given: the update would be done as if it was empty.
 
+use std::sync::Arc;
+
 use anyhow::Result;
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::{File, Files};
+use penpot_sync_engine::value::Shape;
 
 use crate::stopped::Stopped;
 
@@ -22,12 +25,11 @@ pub fn check(file: &File, files: &Files) -> Result<()> {
     let layers = file
         .containers()
         .flat_map(|container| container.objects.ids().filter_map(|id| container.objects.get(id)));
-    let away: Vec<Uuid> = layers
-        .filter_map(|layer| layer.get(kw::COMPONENT_FILE).as_uuid().filter(is_away))
-        .collect();
+    let of = |layer: &Arc<Shape>| Some((layer.id(), layer.get(kw::COMPONENT_FILE).as_uuid().filter(is_away)?));
+    let away: Vec<(Uuid, Uuid)> = layers.filter_map(of).collect();
     match away.first() {
-        Some(library) => Err(Stopped::unsupported(format!(
-            "{} copies are of components of another library, as {library}, which was not given",
+        Some((layer, library)) => Err(Stopped::unsupported(format!(
+            "{} copies, as {layer}, are of components of the library {library}, which was not given",
             away.len()
         ))),
         None => Ok(()),

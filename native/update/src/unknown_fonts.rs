@@ -28,9 +28,9 @@ pub fn check(open: &Open, before: &Files) -> Result<()> {
             }
             let (was, now) = (old.map(|old| old.get(kw::CONTENT)).unwrap_or_default(), new.get(kw::CONTENT));
             if was != now && !unknown(&was) && unknown(&now) {
-                return Err(Stopped::unsupported(
-                    "a token gives a text a font that is neither of Penpot nor of Google, and the job does not say the ones of the team",
-                ));
+                return Err(Stopped::unsupported(format!(
+                    "a token gives the text {id} a font that is neither of Penpot nor of Google, and the job does not say the ones of the team"
+                )));
             }
         }
     }

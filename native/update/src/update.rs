@@ -67,7 +67,17 @@ pub struct Ask<'a> {
 /// The layers that do not follow can be others when these have followed.
 const MOST_ROUNDS: usize = 3;
 
-pub fn update(open: &mut Open, ask: &Ask, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
+/// What was changed on purpose, apart from the libraries and the tokens: the `:asked` of the program.
+#[derive(Default)]
+pub struct Asked {
+    /// Layers of before whose content is now in another one.
+    pub carried: FxHashSet<Uuid>,
+    /// Layers that follow their components again.
+    pub followed: FxHashSet<Uuid>,
+}
+
+pub fn update(open: &mut Open, ask: &Ask, clock: &mut Clock, watch: &mut impl Watch) -> Result<Asked> {
+    let mut on_purpose = Asked::default();
     clock.time("opening pages", || open.show())?;
     open.take_opened();
     let opened = open.files.clone();
@@ -86,7 +96,7 @@ pub fn update(open: &mut Open, ask: &Ask, clock: &mut Clock, watch: &mut impl Wa
         watch.after(Step::Swapped, open)?;
     }
     if let Some(rules) = ask.follow {
-        clock.time("layers that follow", || open.follow(rules))?;
+        on_purpose.followed = clock.time("layers that follow", || open.follow(rules))?;
     }
     let asked = clock.time("tokens", || open.write_tokens(ask.fonts))?;
     watch.after(Step::Tokens, open)?;
@@ -96,17 +106,18 @@ pub fn update(open: &mut Open, ask: &Ask, clock: &mut Clock, watch: &mut impl Wa
     })?;
     watch.after(Step::TokensLaidOut, open)?;
 
-    clock.time("what is kept", || open.carry(&before, ask.keep))?;
+    on_purpose.carried = clock.time("what is kept", || open.carry(&before, ask.keep))?.into_iter().collect();
     clock.time("alignments", || keep_alignments(open, &before))?;
     lay_out_changed(open, clock, watch)?;
     if let Some(rules) = ask.follow {
-        follow_again(open, rules, clock, watch)?;
+        on_purpose.followed.extend(follow_again(open, rules, clock, watch)?);
     }
     clock.time("own places", || open.keep_own_places(&before))?;
     clock.time("lines of new drawings", || thin_lines(open, &before))?;
     open.write_positions()?;
     clock.time("opening the pages once more", || open.visit())?;
-    watch.after(Step::End, open)
+    watch.after(Step::End, open)?;
+    Ok(on_purpose)
 }
 
 fn lay_out_changed(open: &mut Open, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
@@ -125,7 +136,7 @@ fn lay_out_changed(open: &mut Open, clock: &mut Clock, watch: &mut impl Watch) -
 }
 
 /// A piece that was just put in its place has the size of its component on its own, and only now it is seen.
-fn follow_again(open: &mut Open, rules: &Verify, clock: &mut Clock, watch: &mut impl Watch) -> Result<()> {
+fn follow_again(open: &mut Open, rules: &Verify, clock: &mut Clock, watch: &mut impl Watch) -> Result<FxHashSet<Uuid>> {
     let (mut left, mut known) = (MOST_ROUNDS, FxHashSet::default());
     while left > 0 {
         let now = clock.time("layers that follow", || open.follow(rules))?;
@@ -136,7 +147,7 @@ fn follow_again(open: &mut Open, rules: &Verify, clock: &mut Clock, watch: &mut 
         left = if now == known { 0 } else { left - 1 };
         known.extend(now);
     }
-    Ok(())
+    Ok(known)
 }
 
 /// The sync of a library, with what it moves.
@@ -157,8 +168,11 @@ fn keep_alignments(open: &Open, before: &Design) -> Result<()> {
     let all = Alignments::of(before);
     for page in &open.pages {
         let lost = before.page(open.id, page.id).map(|old| all.lost(old, &page.objects)).unwrap_or_default();
-        if !lost.is_empty() {
-            return Err(Stopped::unsupported(format!("{} texts lose the alignment that they had", lost.len())));
+        if let Some((text, _)) = lost.first() {
+            return Err(Stopped::unsupported(format!(
+                "{} texts, as {text}, lose the alignment that a person gave them, and to give it back is not done yet",
+                lost.len()
+            )));
         }
     }
     Ok(())

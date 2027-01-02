@@ -91,7 +91,10 @@ fn resize(stage: &mut Stage, layers: &mut Layers, piece: &impl Mend) -> Result<(
             continue;
         };
         if layer.kind() == Some(kw::TEXT) {
-            return Err(Stopped::unsupported(format!("the text {} gets another size", piece.layer())));
+            return Err(Stopped::unsupported(format!(
+                "the text {} gets another size by hand, and how it grows after that is not done yet",
+                piece.layer()
+            )));
         }
         let (width, height) = sides(layer, side.as_keyword() == Some(kw::WIDTH), length.max(LEAST));
         let modifiers = Modifiers::change_size(layer, width, height)?;

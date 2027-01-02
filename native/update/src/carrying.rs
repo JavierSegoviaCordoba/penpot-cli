@@ -41,7 +41,9 @@ const ROUNDS: [(Keep, Held); 4] = [
 
 impl Open<'_> {
     /// `before`: the file before the sync.
-    pub fn carry(&mut self, before: &Design, keep: &[Keep]) -> Result<()> {
+    ///
+    /// The layers of before that have their place.
+    pub fn carry(&mut self, before: &Design, keep: &[Keep]) -> Result<Vec<Uuid>> {
         let mut carried = Carried::default();
         for (_, held) in ROUNDS.into_iter().filter(|(kind, _)| keep.contains(kind)) {
             for page in 0..self.pages.len() {
@@ -55,7 +57,7 @@ impl Open<'_> {
                 }
             }
         }
-        Ok(())
+        Ok(carried.done().collect())
     }
 
     fn carry_pairs(&mut self, old: &Objects, pairs: &[(Uuid, Uuid)], held: Held, keeps_hidden: bool) -> Result<()> {
@@ -83,7 +85,7 @@ impl Open<'_> {
                 }
                 Held::Component if was.get(kw::COMPONENT_ID) != now.get(kw::COMPONENT_ID) => {
                     return Err(Stopped::unsupported(format!(
-                        "somebody swapped the piece \"{}\", and its component has made that place again",
+                        "somebody swapped the piece {from} (\"{}\"), its component has made that place again in {to}, and to swap it there is not done yet",
                         base_name(was)
                     )));
                 }
@@ -134,7 +136,8 @@ fn check_parent(objects: &Objects, layer: &Shape) -> Result<()> {
     let collapses = |side: &Keyword| is(parent, *side, kw::AUTO) && children().any(|child| is(child, *side, kw::FILL));
     if has_any_layout(parent) && [kw::LAYOUT_ITEM_H_SIZING, kw::LAYOUT_ITEM_V_SIZING].iter().any(collapses) {
         return Err(Stopped::unsupported(format!(
-            "\"{}\" is hidden again in a board that takes the size of what fills it",
+            "the layer {} (\"{}\") is hidden or shown again in a board that takes the size of what fills it, and what its sizes become is not done yet",
+            layer.id(),
             base_name(layer)
         )));
     }
@@ -145,7 +148,8 @@ fn check_tokens(layer: &Shape, attributes: &[Keyword]) -> Result<()> {
     let has_tokens = layer.get(kw::APPLIED_TOKENS).as_map().is_some_and(|tokens| !tokens.is_empty());
     if has_tokens && !attributes.is_empty() {
         return Err(Stopped::unsupported(format!(
-            "the words of \"{}\" go to a text with other styles and tokens",
+            "the words that a person wrote go to the text {} (\"{}\"), that has several styles and tokens, and which tokens stay is not done yet",
+            layer.id(),
             base_name(layer)
         )));
     }

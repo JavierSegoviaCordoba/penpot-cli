@@ -22,7 +22,7 @@ pub fn check(open: &Open, before: &Files) -> Result<()> {
         let Some(old) = file.page(page.id) else { continue };
         if let Some(main) = changed_main(&old.objects, &page.objects) {
             return Err(Stopped::unsupported(format!(
-                "the component {main} of the file itself changes, and its copies would not follow it"
+                "the component {main} of the file itself changes, and to make its copies in the same file follow it is not done yet"
             )));
         }
     }

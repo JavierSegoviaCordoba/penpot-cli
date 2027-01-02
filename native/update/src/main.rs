@@ -22,6 +22,7 @@ use penpot_update::job::{Job, Wanted};
 use penpot_update::queue::Queue;
 use penpot_update::shared::{Done, Shared};
 use penpot_update::stopped::{Kind, Stopped};
+use penpot_update::version;
 
 fn millis(took: Duration) -> f64 {
     took.as_secs_f64() * 1000.0
@@ -121,7 +122,12 @@ fn run(path: &str) -> Result<usize> {
 
 /// 0: everything was done, or each file was answered in its line. 1: some file was refused. 2: the job could not be done, and the reason is in the errors.
 fn main() -> ExitCode {
-    let path = std::env::args().nth(1).context("say the file of the job");
+    let asked = std::env::args().nth(1);
+    if asked.as_deref() == Some("--version") {
+        println!("{}", version::line());
+        return ExitCode::SUCCESS;
+    }
+    let path = asked.context("say the file of the job");
     match path.and_then(|path| run(&path)) {
         Ok(refused) => ExitCode::from(u8::from(refused > 0)),
         Err(why) => {

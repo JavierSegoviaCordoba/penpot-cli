@@ -43,6 +43,7 @@ pub mod tokens;
 mod unapplied;
 mod unknown_fonts;
 pub mod update;
+pub mod version;
 mod words;
 
 pub use guarded::guarded;

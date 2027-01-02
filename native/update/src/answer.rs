@@ -9,14 +9,15 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow};
 use penpot_checks::verify::{Fault, Report};
-use penpot_sync_engine::cljs::{Keyword, kw};
+use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::transit;
-use penpot_sync_engine::value::Value;
+use penpot_sync_engine::value::{Map, Value};
 
 use crate::clock::Clock;
 use crate::disk;
 use crate::shared::Done;
 use crate::stopped::{Kind, Stopped};
+use crate::update::Asked;
 
 fn entry(name: &str, value: impl Into<Value>) -> (Keyword, Value) {
     (Keyword::new(name), value.into())
@@ -29,6 +30,18 @@ fn parts(clock: &Clock) -> Value {
 }
 
 /// `file`: as the job says it.
+/// {layer [kind]}, the kinds as the guard names them.
+fn asked(asked: &Asked) -> Value {
+    let (carried, followed) = (&asked.carried, &asked.followed);
+    let kinds = |layer: &Uuid| {
+        let kinds = [("layers", carried.contains(layer)), ("tokens", followed.contains(layer))];
+        let kinds = kinds.into_iter().filter(|(_, is)| *is).map(|(kind, _)| Keyword::new(kind).into());
+        (Value::from(*layer), Value::vector(kinds.collect()))
+    };
+    let all: Map = carried.union(followed).map(kinds).collect();
+    Value::Map(all.into())
+}
+
 /// What tells a fault from the others, [layer kind attribute] of each one.
 fn had(report: &Report) -> Value {
     let one = |fault: &Fault| {
@@ -43,6 +56,7 @@ pub fn of_file(file: &Path, done: &Result<Done>) -> Value {
     match done {
         Ok(done) => {
             entries.push(entry("parts", parts(&done.clock)));
+            entries.push(entry("asked", asked(&done.asked)));
             entries.push(entry("given-back", done.given_back as f64));
             entries.extend(done.report.as_ref().map(|report| entry("report", report.to_value())));
             entries.extend(done.had.as_ref().map(|report| entry("had", had(report))));
