@@ -6,8 +6,9 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::thread;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use penpot_checks::guard::{Allow, Problem};
 use penpot_sync_engine::cljs::{Keyword, Uuid};
 use penpot_sync_engine::model::File;
@@ -48,18 +49,36 @@ fn with_problems(problems: &[(String, Problem)]) -> Vec<Json> {
     problems.iter().map(say).collect()
 }
 
-fn after(job: &SaveFile, before: &State) -> Result<After> {
+/// A file as it was read and how it has to end. They are big, so that when both are on the disk they are read at the same time.
+fn open(job: &SaveFile, id: Uuid, shelf: &Shelf) -> Result<(Arc<File>, State, After)> {
+    let before = || {
+        let file = match &job.before {
+            Some(path) => read(path)?,
+            None => shelf.download(id)?,
+        };
+        let file = Arc::new(File::new(file)?);
+        ensure!(file.id == id, "the file of before is another one");
+        let state = State::of(&file)?;
+        anyhow::Ok((file, state))
+    };
     match (&job.changes, &job.after) {
         (Some(path), None) => {
+            let (file, state) = before()?;
             let changes = read(path)?;
-            After::changes(before, changes.items().context("the changes are not a list")?.to_vec())
+            let after = After::changes(&state, changes.items().context("the changes are not a list")?.to_vec())?;
+            Ok((file, state, after))
         }
         (None, Some(path)) => {
-            let after = State::read(&read(path)?)?;
-            ensure!(after.id()? == before.id()?, "the file of after is another one");
-            Ok(After::file(after))
+            let (before, after) = thread::scope(|scope| {
+                let after = scope.spawn(|| State::read(&read(path)?));
+                (before(), after.join())
+            });
+            let (file, state) = before?;
+            let after = after.map_err(|_| anyhow!("the file of after could not be read"))??;
+            ensure!(after.id()? == id, "the file of after is another one");
+            Ok((file, state, After::file(after)))
         }
-        _ => anyhow::bail!("a file has either its changes or how it has to be"),
+        _ => bail!("a file has either its changes or how it has to be"),
     }
 }
 
@@ -67,15 +86,8 @@ impl Preparing<'_> {
     fn prepare(&mut self, job: &SaveFile, is_used: bool, writer: &mut Writer) -> Result<Option<Ready>> {
         let id = job::id(&job.id)?;
         writer.watch(id);
-        let file = match &job.before {
-            Some(path) => read(path)?,
-            None => self.shelf.download(id)?,
-        };
-        let file = Arc::new(File::new(file)?);
-        ensure!(file.id == id, "the file of before is another one");
-        let before = State::of(&file)?;
+        let (file, before, after) = open(job, id, &self.shelf)?;
         writer.server.say(&format!("making \"{}\" ready", before.name()));
-        let after = after(job, &before)?;
         let ends = File::new(after.state.to_value())?;
         let mut files = self.shelf.libraries(&[&ends, &file])?;
         if is_used {
@@ -120,8 +132,14 @@ impl Preparing<'_> {
             }
         };
         self.before.insert(id, path);
-        let path = self.tools.fresh("after");
-        crate::server::write(&after.value, &path)?;
+        let path = match &job.after {
+            Some(path) => path.clone(),
+            None => {
+                let path = self.tools.fresh("after");
+                crate::server::write(&after.value, &path)?;
+                path
+            }
+        };
         self.shelf.put(id, path);
         Ok(())
     }

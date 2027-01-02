@@ -28,6 +28,7 @@ a record as `WRITING` without a clock, and the next one puts it back.
 
 ## The order of a save
 
+0. **Cut ones first**: a write of the same files that a program left in the middle goes back before they are read.
 1. **Ready**, one file after another, and each one is let go: the file as it was, its changes, the guard, how each layer ends (`forward`), and the messages. What
    is worked out waits on the disk. Any problem: nothing is written.
 2. **Free and as it was**: nobody has any of the files open, and each one has the revision that it was read with.
@@ -54,3 +55,5 @@ a record as `WRITING` without a clock, and the next one puts it back.
 
 - What is read back is compared with no tolerance. Only the dates, and the id that the server gives to a picture of another file, may be others.
 - Going back has worked when every number is the one of before, and not only near.
+- A save that is too big is cut by its boards. Penpot's own validation of a file is not ported: the tree of layers is looked at in the same way, and everything
+  that components, copies and variants join has to be wholly before or wholly after in each step. It is stricter, so what it cannot cut goes whole, and says why.

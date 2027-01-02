@@ -87,8 +87,8 @@ fn is_same_layer(one: Option<&Shape>, other: Option<&Shape>) -> bool {
 }
 
 fn is_same_component(one: &Value, other: &Value) -> bool {
-    let is_same = |name: &&str| one.get(Keyword::new(name)) == other.get(Keyword::new(name));
-    one.is_nil() == other.is_nil() && OF_A_COMPONENT.iter().all(|name| is_same(&name))
+    let is_same = |name: &str| one.get(Keyword::new(name)) == other.get(Keyword::new(name));
+    one.is_nil() == other.is_nil() && OF_A_COMPONENT.iter().all(|name| is_same(name))
 }
 
 /// `None` when it does not change.
