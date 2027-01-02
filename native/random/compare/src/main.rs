@@ -9,6 +9,7 @@ mod assets;
 mod boolean;
 mod counts;
 mod geometry;
+mod layout;
 mod same;
 mod shrink;
 mod texts;
@@ -28,12 +29,18 @@ fn ask(function: &str, args: &[Value]) -> Result<Value> {
     let answer = texts::ask(function, args)
         .or_else(|| assets::ask(function, args))
         .or_else(|| geometry::ask(function, args))
-        .or_else(|| boolean::ask(function, args));
+        .or_else(|| boolean::ask(function, args))
+        .or_else(|| layout::ask(function, args));
     answer.unwrap_or_else(|| panic!("nobody answers to {function}"))
 }
 
 fn plain(line: &str) -> Value {
     read(line, &mut Pool::default()).unwrap_or_else(|error| panic!("{error}: {line}"))
+}
+
+/// Whether what Penpot answers leaves a layer without a place: a number that is not one, or no size at all.
+fn breaks(answer: &str) -> bool {
+    answer.contains("~zNaN") || answer.contains(&format!("[{}]", ["null"; 8].join(",")))
 }
 
 /// The function, what happens and why.
@@ -48,6 +55,7 @@ fn compare(asked: &str, answer: &str) -> (String, Kind, String) {
     let (kind, why) = match (answer.strip_prefix("threw "), ask(&function, &args)) {
         (Some(_), Err(refused)) => (Kind::BothFail, refused.0),
         (Some(error), Ok(_)) => (Kind::NotSeen, error.to_owned()),
+        (None, Err(refused)) if breaks(answer) => (Kind::NotANumber, refused.0),
         (None, Err(refused)) => (Kind::Refused, refused.0),
         (None, Ok(ours)) if same::same(&ours, &plain(answer)) => (Kind::Equal, String::new()),
         (None, Ok(ours)) => (Kind::Different, format!("{ours:?}")),

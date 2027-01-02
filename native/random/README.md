@@ -10,6 +10,7 @@ node build.mjs                      # compiles the functions of Penpot into buil
 node run.mjs assets                 # 1,000 rounds with each of the seeds 1 to 4
 node run.mjs assets 2500 5 6 7 8    # other rounds and seeds; a seed always gives the same things
 node run.mjs geometry               # moving and resizing layers, and the constraints of what is inside
+node run.mjs layout                 # boards with a flex layout or a grid, one inside of another, when some of their layers change
 node run.mjs boolean                # the outline of booleans, and the sine and the cosine that turn them
 ```
 
@@ -18,8 +19,9 @@ It ends with an error if an answer is different, and shows the first one of each
 | Column | |
 |---|---|
 | equal | The same answer |
-| both fail | Penpot throws and the engine refuses |
+| both fail | Penpot throws, or does not end in five seconds, and the engine refuses |
 | refused | Penpot answers and the engine refuses, with the reasons below the table |
+| no number | The engine refuses, and the answer of Penpot has a number that is not one, which would leave the layer without a place |
 | not seen | Penpot throws and the engine answers: a fault |
 | different | Another answer: a fault |
 

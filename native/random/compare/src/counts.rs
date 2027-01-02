@@ -13,15 +13,18 @@ pub enum Kind {
     BothFail,
     /// Penpot answers and the engine refuses.
     Refused,
+    /// The same, when what Penpot answers has a number that is not one.
+    NotANumber,
     /// Penpot throws and the engine answers.
     NotSeen,
     Different,
 }
 
-const KINDS: [(Kind, &str); 5] = [
+const KINDS: [(Kind, &str); 6] = [
     (Kind::Equal, "equal"),
     (Kind::BothFail, "both fail"),
     (Kind::Refused, "refused"),
+    (Kind::NotANumber, "no number"),
     (Kind::NotSeen, "not seen"),
     (Kind::Different, "different"),
 ];
@@ -54,7 +57,7 @@ impl Counts {
     }
 
     pub fn print(&self) {
-        let row = |name: &str, cells: [String; 5]| println!("{name:32}{}", cells.map(|cell| format!("{cell:>11}")).concat());
+        let row = |name: &str, cells: [String; 6]| println!("{name:32}{}", cells.map(|cell| format!("{cell:>11}")).concat());
         row("", KINDS.map(|(_, name)| name.to_owned()));
         for (function, found) in &self.functions {
             row(function, KINDS.map(|(kind, _)| found.get(&kind).copied().unwrap_or_default().to_string()));

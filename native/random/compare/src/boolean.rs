@@ -8,7 +8,7 @@ use penpot_sync_engine::apply::boolean::draw;
 use penpot_sync_engine::boolean::{cut as cut_by, outline, outline_with, without_closes, without_repeated};
 use penpot_sync_engine::cljs::kw;
 use penpot_sync_engine::geom::{cube_root, sine_cosine};
-use penpot_sync_engine::path::{Command, Segment, extent, read, with_previous};
+use penpot_sync_engine::path::{Command, NO_SIZE, Segment, extent, read, with_previous};
 use penpot_sync_engine::refused::Result;
 use penpot_sync_engine::value::{Point, Value};
 
@@ -62,7 +62,10 @@ fn segments(lines: &Value) -> Vec<Segment> {
 fn cut(one: &Value, other: &Value) -> Result<Value> {
     let (one, other) = (without_closes(&read(one)?), without_closes(&read(other)?));
     let (one, other) = (with_previous(one, None), with_previous(other, None));
-    let (in_one, in_other) = (cut_by(&one, &other, extent(&other)?)?, cut_by(&other, &one, extent(&one)?)?);
+    let (in_one, in_other) = (
+        cut_by(&one, &other, extent(&other).unwrap_or(NO_SIZE))?,
+        cut_by(&other, &one, extent(&one).unwrap_or(NO_SIZE))?,
+    );
     Ok(Value::vector(vec![plain(&in_one), plain(&in_other)]))
 }
 

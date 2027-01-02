@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use penpot_sync_engine::cljs::{Uuid, kw};
-use penpot_sync_engine::geom::{Bounds, Modifiers, Resize, child_modifiers, follow_tree, in_parent};
+use penpot_sync_engine::geom::{Bounds, Modifiers, Resize, Tree, child_modifiers, follow_tree, in_parent};
 use penpot_sync_engine::model::Objects;
 use penpot_sync_engine::refused::Result;
 use penpot_sync_engine::value::{Map, Matrix, Point, Rect, Shape, Value};
@@ -40,7 +40,7 @@ fn corners(value: &Value) -> Bounds {
     points(value).try_into().expect("four corners")
 }
 
-fn modifiers(steps: &Value) -> Result<Modifiers> {
+pub fn modifiers(steps: &Value) -> Result<Modifiers> {
     steps.items().expect("steps").iter().try_fold(Modifiers::default(), |done, step| {
         let [what, of_parent, x, y, how] = step.items().expect("a step") else {
             panic!("a step has five things")
@@ -134,8 +134,10 @@ pub fn page(shapes: &[Value]) -> Result<(Objects, Vec<Uuid>)> {
 
 fn follow(shapes: &[Value], steps: &Value) -> Result<Value> {
     let (objects, ids) = page(shapes)?;
-    let tree = follow_tree(&objects, ids[0], modifiers(steps)?)?;
-    Ok(Value::vector(
-        ids.iter().map(|id| of_matrix(tree.get(id).map(Modifiers::matrix))).collect(),
-    ))
+    Ok(matrices(&follow_tree(&objects, ids[0], modifiers(steps)?)?, &ids))
+}
+
+/// What each layer moves, if it does.
+pub fn matrices(tree: &Tree, ids: &[Uuid]) -> Value {
+    Value::vector(ids.iter().map(|id| of_matrix(tree.get(id).map(Modifiers::matrix))).collect())
 }

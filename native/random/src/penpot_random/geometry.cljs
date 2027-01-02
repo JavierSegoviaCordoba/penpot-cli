@@ -11,13 +11,13 @@
    [app.common.uuid :as uuid]
    [penpot-random.choose :refer [below chance id one-of]]))
 
-(defn- of-matrix [m] (when m (mapv #(get m %) [:a :b :c :d :e :f])))
+(defn of-matrix [m] (when m (mapv #(get m %) [:a :b :c :d :e :f])))
 (defn- of-points [points] (mapv (juxt :x :y) points))
 (defn- of-shape [s]
   [(of-points (:points s)) (mapv #(get (:selrect s) %) [:x :y :width :height :x1 :y1 :x2 :y2]) (of-matrix (:transform s)) (of-matrix (:transform-inverse s))
    (:flip-x s) (:flip-y s) (:rotation s)])
 
-(defn- modifiers "[what of-parent x y [origin-x origin-y transform inverse]], one after the other." [steps]
+(defn modifiers "[what of-parent x y [origin-x origin-y transform inverse]], one after the other." [steps]
   (reduce (fn [m [what parent? x y [ox oy t i]]]
             (let [by (gpt/point x y)]
               (case what
@@ -49,12 +49,13 @@
   (cond-> s
     (chance 40) (gsh/apply-transform (gmt/rotate-matrix (one-of [90 45 180 30 -12.5 270 0.001 (below 360)]) (gsh/shape->center s)))
     (chance 10) (gsh/transform-shape (ctm/resize (ctm/empty) (gpt/point (one-of [-1 1 0.7]) (one-of [-1 1])) (gpt/point (number) (number))))))
-(defn- layer [n parent frame kind]
+(defn layer [n parent frame kind]
   (turned (cond-> (cts/setup-shape {:type kind :x (number) :y (number) :width (size) :height (size)})
             true (assoc :id (id n) :parent-id parent :frame-id frame)
             (chance 70) (assoc :constraints-h (one-of [:left :right :leftright :center :scale])) (chance 70) (assoc :constraints-v (one-of [:top :bottom :topbottom :center :scale]))
             (chance 5) (assoc :hidden true) (chance 10) (assoc :layout-item-absolute true))))
-(defn- steps [s n]
+(defn with-id [s id] (assoc s :id id))
+(defn steps [s n]
   (vec (repeatedly (below (inc n))
                    #(if (chance 40) ["move" (chance 20) (number) (number) nil]
                         (let [p (if (chance 70) (first (:points s)) (gpt/point (number) (number)))]

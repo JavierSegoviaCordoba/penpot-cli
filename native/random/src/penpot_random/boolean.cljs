@@ -45,13 +45,18 @@
     (turned (cond-> (cts/setup-shape {:type kind :x (place) :y (place) :width (size) :height (size)})
               (and (not= kind :circle) (chance 50)) (merge (if (chance 50) (let [r (place)] {:r1 r :r2 r :r3 r :r4 r}) {:r1 (place) :r2 (place) :r3 (place) :r4 (place)}))))))
 
+(defn- broken "Seldom, a layer with a place that is not a number." [s]
+  (cond (not (chance 2)) s
+        (= :path (:type s)) (assoc s :content (path/content [{:command :move-to :params {:x 0 :y 0}} {:command :line-to :params {:x ##NaN :y 10}} {:command :line-to :params {:x 20 :y 0}}]))
+        :else (-> s (assoc :x ##NaN) (assoc-in [:selrect :x] ##NaN))))
+
 (defn- joined [n inside]
   (assoc (turned (cts/setup-shape {:type :bool :x 0 :y 0 :width 100 :height 100}))
          :id (id n) :parent-id uuid/zero :frame-id uuid/zero :shapes (mapv id inside) :bool-type (one-of [:union :difference :intersection :exclude])))
 
 (defn- layers "A boolean, its layers and, at times, a group or another boolean with more." []
   (let [inside (range 2 (+ 2 (if (chance 5) (below 2) (+ 2 (below 3))))) nested (when (and (seq inside) (chance 25)) (range 6 (+ 6 (below 4))))
-        layer (fn [n parent] (cond-> (assoc (of-kind (one-of [:path :path :rect :circle :rect :image])) :id (id n) :parent-id (id parent) :frame-id uuid/zero) (chance 5) (assoc :hidden true)))]
+        layer (fn [n parent] (cond-> (assoc (broken (of-kind (one-of [:path :path :rect :circle :rect :image]))) :id (id n) :parent-id (id parent) :frame-id uuid/zero) (chance 5) (assoc :hidden true)))]
     (-> [(joined 1 inside)]
         (into (map #(layer % 1)) inside)
         (cond-> nested (-> (assoc 1 (cond-> (joined 2 nested) (chance 50) (-> (assoc :type (one-of [:group :frame])) (dissoc :bool-type))))
