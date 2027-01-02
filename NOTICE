@@ -13,6 +13,9 @@ This program is made with parts of Penpot (https://github.com/penpot/penpot, Cop
 - native/oracle calls the shared code of Penpot to record its answers; `component` in native/oracle/src/penpot_oracle/world.cljs is adapted from its
   common/src/app/common/test_helpers/components.cljc, and `run` in sync.cljs from the event `sync-file` of its page.
 
+- The programs in Rust (native/) are ported from the shared code and the page of Penpot, and from tokenscript-interpreter (MPL 2.0): the sync of a library, its geometry, its tokens and how a
+  text is laid out. Each folder says what it is the port of. They are under the same licence, MPL 2.0.
+
 Also downloaded and compiled in the build:
 
 - datoteka (https://github.com/funcool/datoteka, BSD 2-Clause)
@@ -21,5 +24,9 @@ Also downloaded and compiled in the build:
   (https://github.com/penpot/tokenscript-interpreter, MPL 2.0): what the page of Penpot is made with, at the commits that its own deps.edn has
 - beicon (https://github.com/funcool/beicon, BSD 2-Clause), the same
 - garden (https://github.com/noprompt/garden, Eclipse Public License 1.0), the same. Its source is not changed here.
+
+- The crates that native/update is made with, and the ones that those bring, all under MIT or Apache License 2.0 but for the ones with their licence here: anyhow, hashbrown, libm, rayon, regex,
+  rustc-hash, serde, serde_json, windows-sys, ryu-js (Apache License 2.0 or BSL 1.0), and wasmtime (https://wasmtime.dev, Apache License 2.0 with LLVM exception). Of the others, foldhash is under
+  zlib, aho-corasick, memchr, termcolor and winapi-util under MIT or the Unlicense, and unicode-ident also under Unicode 3.0. `cargo tree --format '{p} {l}'` in native/update says each one.
 
 The packages of package.json and shadow-cljs.edn keep their own licences.
