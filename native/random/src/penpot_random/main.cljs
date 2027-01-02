@@ -12,9 +12,10 @@
    [penpot-random.cells :as cells]
    [penpot-random.choose :as r]
    [penpot-random.geometry :as geometry]
-   [penpot-random.layout :as layout]))
+   [penpot-random.layout :as layout]
+   [penpot-random.lines :as lines]))
 
-(def groups "{name [functions round]}" {"applied" [applied/functions applied/ask] "assets" [assets/functions assets/ask] "geometry" [geometry/functions geometry/ask] "boolean" [boolean/functions boolean/ask] "cells" [cells/functions cells/ask] "layout" [layout/functions layout/ask]})
+(def groups "{name [functions round]}" {"applied" [applied/functions applied/ask] "assets" [assets/functions assets/ask] "geometry" [geometry/functions geometry/ask] "boolean" [boolean/functions boolean/ask] "cells" [cells/functions cells/ask] "layout" [layout/functions layout/ask] "lines" [lines/functions lines/ask]})
 
 (defn- shrink "Without the keys that begin with zz-, which leaves small maps of the type of the big ones." [v]
   (walk/postwalk (fn [v] (if (and (map? v) (not (record? v))) (reduce (fn [m k] (if (and (keyword? k) (str/starts-with? (name k) "zz-")) (dissoc m k) m)) v (keys v)) v)) v))

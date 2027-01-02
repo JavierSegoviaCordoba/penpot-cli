@@ -4,6 +4,7 @@
 
 //! The lines of a path, on the bytes of `app.common.types.path.impl`: 28 for each segment, with its numbers as float32.
 
+use super::plain_path::{self, Written};
 use crate::refused::{Refused, Result};
 use crate::value::{Matrix, Point, Value};
 
@@ -39,9 +40,39 @@ fn bytes(content: &Value) -> Result<&[u8]> {
     }
 }
 
+/// `path-data`: the bytes of the lines that are written as a list. A nil has none.
+pub fn path_data(content: &Value) -> Result<Value> {
+    Ok(match content {
+        Value::Path(_) => content.clone(),
+        Value::Nil => Value::Path(Vec::new().into()),
+        Value::Vector(items) | Value::List(items) => {
+            let segments = plain_path::read(items)?;
+            let bytes = segments.iter().flat_map(|segment| path_segment(segment.0, plain_path::numbers(segment)));
+            Value::Path(bytes.collect::<Vec<u8>>().into())
+        }
+        _ => return Err(Refused::new("a path is not written as path data")),
+    })
+}
+
+/// The lines as Penpot reads them one by one, in any of its two forms: the number of the command, the two handles and the point.
+pub fn path_as_written(content: &Value) -> Result<Vec<Written>> {
+    if let Value::Vector(items) | Value::List(items) = content {
+        return plain_path::read(items);
+    }
+    let written = |segment: &[u8; SEGMENT]| {
+        let mut params = [None; 6];
+        for at in places(command(segment)).iter().flat_map(|at| [*at, at + 4]) {
+            params[at / 4 - 1] = Some(clamped(segment, at));
+        }
+        (command(segment), params)
+    };
+    Ok(read(content)?.into_iter().map(written).collect())
+}
+
 /// `transform-content`.
 pub fn transform_content(content: &Value, matrix: &Matrix) -> Result<Value> {
-    let mut moved = bytes(content)?.to_vec();
+    let content = path_data(content)?;
+    let mut moved = bytes(&content)?.to_vec();
     for segment in moved.as_chunks_mut::<SEGMENT>().0 {
         for at in places(command(segment)) {
             let to = Point::new(number(segment, *at), number(segment, at + 4)).transform(matrix);
@@ -62,15 +93,13 @@ pub fn move_content(content: &Value, by: Point) -> Result<Value> {
 
 /// `content-close?`: the same segments with their numbers almost equal.
 pub fn content_close(one: &Value, other: &Value) -> Result<bool> {
-    let (one, other) = (read(one)?, read(other)?);
-    let close = |(a, b): (&[u8; SEGMENT], &[u8; SEGMENT])| {
-        command(a) == command(b)
-            && places(command(a))
-                .iter()
-                .flat_map(|at| [*at, at + 4])
-                .all(|at| super::number::close(clamped(a, at), clamped(b, at)))
+    let (one, other) = (path_as_written(one)?, path_as_written(other)?);
+    let close = |(a, b): (Option<f64>, Option<f64>)| match (a, b) {
+        (Some(a), Some(b)) => super::number::close(a, b),
+        (a, b) => a.is_none() && b.is_none(),
     };
-    Ok(one.len() == other.len() && one.into_iter().zip(other).all(close))
+    let same = |((a, one), (b, other)): (Written, Written)| a == b && one.into_iter().zip(other).all(close);
+    Ok(one.len() == other.len() && one.into_iter().zip(other).all(same))
 }
 
 /// The segments that Penpot knows. The others are not in the list that it makes of a path.
@@ -130,6 +159,6 @@ mod tests {
         assert_eq!(move_content(&before, Point::new(10.0, -1.0)).unwrap(), after);
         assert!(content_close(&before, &before).unwrap());
         assert!(!content_close(&before, &after).unwrap());
-        assert!(move_content(&Value::Nil, Point::new(1.0, 1.0)).is_err());
+        assert_eq!(move_content(&Value::Nil, Point::new(1.0, 1.0)).unwrap(), path(&[]));
     }
 }

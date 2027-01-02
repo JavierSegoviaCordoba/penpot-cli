@@ -6,12 +6,13 @@
 
 use super::{extent, read};
 use crate::cljs::kw;
-use crate::geom::{points_center, set_points, transform_content, transform_points};
+use crate::geom::{path_data, points_center, set_points, transform_content, transform_points};
 use crate::refused::{Refused, Result};
 use crate::value::{Matrix, Point, Rect, Shape, Value};
 
 /// Gives some lines to a layer, which takes its size from them.
 pub fn measure(shape: &mut Shape, content: Value) -> Result<()> {
+    let content = path_data(&content)?;
     let transform = flipped(shape, shape.get(kw::TRANSFORM).as_matrix().unwrap_or(Matrix::UNIT));
     let inverse = shape.get(kw::TRANSFORM_INVERSE).as_matrix().unwrap_or(Matrix::UNIT);
     let inverse = flipped(shape, Matrix::UNIT).times(&inverse);

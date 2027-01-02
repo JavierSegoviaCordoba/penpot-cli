@@ -3,7 +3,7 @@
 It gives the changes that Penpot 2.20.0 works out when a file takes the update of a library: what `generate-sync-file-changes` of
 `app.common.logic.libraries` returns. Progress is counted here.
 
-**270 functions, 6,523 lines of Clojure. State: 257 proven, 12 ported, 1 refused, 0 to do.**
+**270 functions, 6,523 lines of Clojure. State: 258 proven, 12 ported, 0 refused, 0 to do.**
 
 The flex layout and the one of the grids (`src/flex`) give the same as Penpot with the random boards of `native/random`, one inside of another,
 with layers without a place and boards without layers.
@@ -292,7 +292,7 @@ The line is the one of the source of Penpot 2.20.0, under `common/src/app/common
 | `impl-transform-segment` | 78 | 37 | proven |
 | `impl-transform` | 115 | 14 | proven |
 | `read-segment` | 260 | 44 | proven |
-| `from-plain` | 678 | 48 | refused |
+| `from-plain` | 678 | 48 | proven |
 
 ### `types/path/segment.cljc`
 

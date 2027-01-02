@@ -4,13 +4,11 @@
 
 //! The box of a path. From `app.common.types.path.segment`.
 
+use penpot_sync_engine::geom::{Written, path_as_written};
 use penpot_sync_engine::refused::{Refused, Result};
 use penpot_sync_engine::value::{Point, Rect, Value};
 
 use super::curve;
-
-/// The bytes of a segment in `app.common.types.path.impl`.
-const SEGMENT: usize = 28;
 
 #[derive(Clone, Copy)]
 enum Segment {
@@ -20,28 +18,24 @@ enum Segment {
     Close,
 }
 
-fn point(segment: &[u8; SEGMENT], at: usize) -> Point {
-    let number = |at: usize| {
-        let bytes = [segment[at], segment[at + 1], segment[at + 2], segment[at + 3]];
-        f64::from(f32::from_le_bytes(bytes)).clamp(-2_147_483_648.0, 2_147_483_647.0)
-    };
-    Point::new(number(at), number(at + 4))
-}
-
 impl Segment {
-    /// Nil when it is not one that Penpot knows: it is not in the list that it makes of a path.
-    fn read(segment: &[u8; SEGMENT]) -> Option<Self> {
-        match u16::from_le_bytes([segment[0], segment[1]]) {
-            1 => Some(Self::Move(point(segment, 20))),
-            2 => Some(Self::Line(point(segment, 20))),
-            3 => Some(Self::Curve {
-                first: point(segment, 4),
-                second: point(segment, 12),
-                to: point(segment, 20),
-            }),
-            4 => Some(Self::Close),
-            _ => None,
-        }
+    fn read((command, [c1x, c1y, c2x, c2y, x, y]): Written) -> Result<Self> {
+        let point = |x: Option<f64>, y: Option<f64>| {
+            let (Some(x), Some(y)) = (x, y) else {
+                return Err(Refused::new("a path has a line without its points"));
+            };
+            Ok(Point::new(x, y))
+        };
+        Ok(match command {
+            1 => Self::Move(point(x, y)?),
+            2 => Self::Line(point(x, y)?),
+            3 => Self::Curve {
+                first: point(c1x, c1y)?,
+                second: point(c2x, c2y)?,
+                to: point(x, y)?,
+            },
+            _ => Self::Close,
+        })
     }
 
     fn end(self) -> Option<Point> {
@@ -91,10 +85,7 @@ fn extremities(content: &[Segment]) -> Result<Vec<Point>> {
 
 /// `content->selrect`.
 pub fn selrect_of(content: &Value) -> Result<Rect> {
-    let Value::Path(bytes) = content else {
-        return Err(Refused::new("a path is not written as path data"));
-    };
-    let segments: Vec<_> = bytes.as_chunks::<SEGMENT>().0.iter().filter_map(Segment::read).collect();
+    let segments = path_as_written(content)?.into_iter().map(Segment::read).collect::<Result<Vec<_>>>()?;
     let mut found = extremities(&segments)?;
     if found.is_empty() {
         found = segments.into_iter().filter_map(Segment::end).collect();
@@ -104,6 +95,8 @@ pub fn selrect_of(content: &Value) -> Result<Rect> {
 
 #[cfg(test)]
 mod tests {
+    use penpot_sync_engine::geom::write_plain_path;
+
     use super::*;
 
     fn path(segments: &[(u16, [f32; 6])]) -> Value {
@@ -119,6 +112,13 @@ mod tests {
         let arch = path(&[(1, [0.0; 6]), (3, [0.0, 8.0, 10.0, 8.0, 10.0, 0.0])]);
         let rect = selrect_of(&arch).unwrap();
         assert_eq!((rect.x, rect.y, rect.width, rect.height), (0.0, 0.0, 10.0, 6.0));
+    }
+
+    #[test]
+    fn a_list_of_lines_has_the_box_of_its_bytes() {
+        let arch = path(&[(1, [0.0; 6]), (3, [0.0, 8.0, 10.0, 8.0, 10.0, 0.0]), (4, [0.0; 6])]);
+        let plain = write_plain_path(&path_as_written(&arch).unwrap());
+        assert_eq!(selrect_of(&Value::vector(plain)).unwrap(), selrect_of(&arch).unwrap());
     }
 
     #[test]
