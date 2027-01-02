@@ -27,6 +27,7 @@ pub enum Step {
     Synced,
     LaidOut,
     Swapped,
+    Followed,
     Tokens,
     TokensLaidOut,
     /// A page of the file, by its place.
@@ -102,6 +103,7 @@ pub fn update(open: &mut Open, ask: &Ask, clock: &mut Clock, watch: &mut impl Wa
     if let Some(rules) = ask.follow {
         on_purpose.followed = clock.time("layers that follow", || open.follow(rules))?;
         open.follow_own(Synced::default())?;
+        watch.after(Step::Followed, open)?;
     }
     let asked = clock.time("tokens", || open.write_tokens(ask.fonts))?;
     watch.after(Step::Tokens, open)?;

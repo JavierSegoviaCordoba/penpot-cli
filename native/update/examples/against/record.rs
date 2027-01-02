@@ -104,6 +104,7 @@ impl Record {
                 let last = self.0.iter().rposition(|commit| commit.part == SWAPPED);
                 self.take(last.map_or(0, |last| last + 1), |_| true)
             }
+            Step::Followed => self.take(usize::MAX, |commit| commit.part != TOKENS),
             Step::Tokens => self.take(usize::MAX, |commit| {
                 commit.part == TOKENS && commit.origin.ends_with("update-shapes-buffer")
             }),

@@ -19,8 +19,6 @@
 //!   the text "John Doe", and both change at once: now and then "Card" ends with the width that the text had before.
 //! - A text of a copy does not say that somebody aligned it. Example: the title of one card is aligned to the right by hand, and the next update aligns
 //!   it again as its component. The program in ClojureScript gives it back, and this one refuses the file.
-//! - A layer that is not as its component and gets the colour of a token loses that token in the same step. Example: the fill of "Button" has the token
-//!   `color.old`, and its component `color.new`: the first time it only gets the colour, and a second time the token.
 //! - A shadow whose colour of the library becomes a gradient stops the whole page. Example: the colour "Shadow" goes from `#101010` to a gradient, and
 //!   the page that has a "Card" with it does not open again.
 //! - A page that opens mends the texts whose size is stale while the library is already being taken, so that now and then the size comes after the library

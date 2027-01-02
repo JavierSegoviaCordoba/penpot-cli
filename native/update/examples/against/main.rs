@@ -4,9 +4,9 @@
 
 //! Does an update while it looks at what the page of Penpot did in the same one, commit by commit, and says the first differences of each step.
 //!
-//! against <file before> <library> <folder of the run> <build/native/renderer> [theirs]
+//! against <file before> <library> <folder of the run> <build/native/renderer> [theirs] [follow]
 //!
-//! With `theirs`, each step starts from what Penpot had, so a difference is of that step alone.
+//! With `theirs`, each step starts from what Penpot had, so a difference is of that step alone. With `follow`, the run was asked to follow the components.
 
 mod differences;
 mod record;
@@ -28,6 +28,7 @@ use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::transit::read_from;
 use penpot_sync_engine::value::{Pool, Value};
 use penpot_update::clock::Clock;
+use penpot_update::faults::{Said, Verify};
 use penpot_update::fonts::known_fonts;
 use penpot_update::{Ask, Open, update};
 
@@ -47,8 +48,8 @@ fn main() -> Result<()> {
     let file = File::new(read(Path::new(before), &mut pool)?)?;
     let library = File::new(read(Path::new(library), &mut pool)?)?;
     let (id, library_id) = (file.id, library.id);
-    let follow = options.iter().any(|one| one == "theirs");
-    let mut theirs = theirs::Theirs::new(file.clone(), record::Record::read(run)?, follow);
+    let asked = |name: &str| options.iter().any(|one| one == name);
+    let mut theirs = theirs::Theirs::new(file.clone(), record::Record::read(run)?, asked("theirs"));
     let files: Files = [file, library].into_iter().map(|file| (file.id, Arc::new(file))).collect();
 
     let catalog = Catalog::read(&std::fs::read_to_string(renderer.join("google-fonts.json"))?, &[])?;
@@ -56,13 +57,13 @@ fn main() -> Result<()> {
     let known = known_fonts(&std::fs::read_to_string(renderer.join("google-fonts.json"))?)?;
     let fonts = run.join("assets");
     let mut open = Open::new(files.clone(), id, Stage::new(&code, &catalog)?, &fonts)?;
-    let only_tokens = options.iter().any(|one| one == "tokens");
-    let taken: Vec<_> = (!only_tokens).then_some(library_id).into_iter().collect();
+    let taken: Vec<_> = (!asked("tokens")).then_some(library_id).into_iter().collect();
+    let rules = Verify::new(&Said::default())?;
     let mut clock = Clock::default();
     let ask = Ask {
         libraries: &taken,
         fonts: &known,
-        follow: None,
+        follow: asked("follow").then_some(&rules),
         keep: &[],
     };
     update(&mut open, &ask, &mut clock, &mut theirs)?;

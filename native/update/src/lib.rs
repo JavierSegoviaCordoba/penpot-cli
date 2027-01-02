@@ -41,7 +41,6 @@ pub mod sync;
 pub mod team_fonts;
 pub mod text_sizes;
 pub mod tokens;
-mod unapplied;
 mod unknown_fonts;
 pub mod update;
 pub mod version;

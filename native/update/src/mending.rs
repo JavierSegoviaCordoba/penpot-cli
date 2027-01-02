@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! Layers that get what they should have, page by page: the `update-shapes` and `update-dimensions` that several steps of the program ask for.
+//! Layers that get what they should have, page by page: the `update-shapes` and `update-dimensions` that several steps of the program ask for. They say `:ignore-touched`,
+//! so a layer keeps the token of what changes, that Penpot takes away when it is a person who changes it.
 
 use std::sync::Arc;
 
@@ -16,7 +17,6 @@ use crate::frames::modify;
 use crate::layers::Layers;
 use crate::open::Open;
 use crate::stopped::Stopped;
-use crate::unapplied::unapply;
 
 /// A map with no more than these is walked as it was written.
 const SMALL_MAP: usize = 8;
@@ -62,8 +62,7 @@ impl Open<'_> {
                 let Some(layer) = layers.objects.get(piece.layer()) else {
                     continue;
                 };
-                let mut mended = piece.mended(layer)?;
-                unapply(layer, &mut mended);
+                let mended = piece.mended(layer)?;
                 if mended.get(kw::HIDDEN) != layer.get(kw::HIDDEN) {
                     shown.push(piece.layer());
                 }
