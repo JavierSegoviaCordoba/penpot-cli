@@ -44,8 +44,10 @@
         (let [{:keys [there theirs! name-of]} (both)]
           ;; the server says no to ours just when it takes two of somebody else, so its count of saves goes up all the same
           (p/let [r (fake/with there {["update-file" 1] :refuse ["create-file-snapshot" 1] #(do (theirs!) (theirs!))} #(write! there [(colour)]))]
-            (is (= "ROLLED BACK" (:state r)))
+            (is (= "NOTHING WRITTEN" (:state r)))
             (is (re-find #"not on the server as they were sent \(Ours :colors\)" (str (:error r))))
+            (is (re-find #"with what somebody else saved meanwhile" (str (:error r))))
+            (is (not (re-find #"As it was before" (str (:error r)))))
             (is (= "Theirs" (name-of :two)))))))))
 
 (deftest two-saves-at-the-same-time-are-both-there

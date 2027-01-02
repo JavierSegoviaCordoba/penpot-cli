@@ -175,7 +175,7 @@
   [{:keys [id name version revn n answer state] :as entry} delta & [lists]]
   (p/let [_      (test-hook! :die-while-return n)
           ours   (fn [{:keys [f]}] (if lists (count (take-while #(history/there? (:data f) delta %) lists)) 1)) ; one message is there whole, or there is nothing to put back
-          answer (or answer (when (= "saved" state) "taken"))
+          answer (if (= "saved" state) "taken" answer) ; it was read back, whatever the server said
           first' (look id delta)
           sent   (ours first')
           alone  (= (:revn first') (+ revn sent))
@@ -240,12 +240,13 @@
 
 (defn- send-all!
   "The messages of one file, one after another. Before each one but the first, nobody may have the file open. Without an answer the server is asked what it
-  has; nothing is sent twice. Resolves to {:hears :others :sure} or {:stop why :sure}. `:sure`: nothing is on its way, as the server answered or nothing was sent."
+  has; nothing is sent twice. Resolves to {:hears :others :answer} or {:stop why :answer}. `:answer`: what it said, \"taken\" or \"refused\", or nil when something may still be on its way. After an error,
+  the save that is seen there may be of somebody else."
   [file n bodies mark!]
   (let [total (count bodies) say (fn [i text] (cond->> text (> total 1) (str "part " (inc i) " of " total ": ")))]
-    (p/loop [i 0 others nil hears true sizes [] sure true]
+    (p/loop [i 0 others nil hears true sizes [] answer "taken"]
       (if (= i total)
-        {:hears hears :others (seq others) :sizes sizes :sure sure}
+        {:hears hears :others (seq others) :sizes sizes :answer answer}
         (p/let [why   (when (pos? i) (if-not hears "after the part before, the server does not say who has a file open any more"
                                              (->> (files/check-free! file) (p/fmap (fn [_] nil)) (p/merr (fn [e] (p/resolved (ex-message e)))))))
                 k     (str n "." (inc i)) _ (test-hook! :die-before-part k) t (log/now)
@@ -257,13 +258,13 @@
                 _     (test-hook! :die-after-part k)
                 _     (when (test? :wait-after-part k) (p/loop [t 0] (when-not (or (> t 300) (fs/existsSync "go")) (p/let [_ (later 100)] (p/recur (inc t))))))
                 row   (when (:error sent) (row-after file (+ i (:revn file)) (:error sent)))
-                sure  (and sure (or (nil? (:error sent)) (answered? (:error sent))))]
-          (cond why {:stop (say i why) :sure sure}
+                answer (cond (or why (nil? (:error sent))) answer (answered? (:error sent)) (when answer "refused"))]
+          (cond why {:stop (say i why) :answer (when answer "refused")}
                 (and (:error sent) (nil? row)) {:stop (say i "the server does not answer")}
-                (and (:error sent) (= (:revn row) (+ i (:revn file)))) {:stop (say i (let [m (ex-message (:error sent))] (str "the server did not take it: " (subs m 0 (min 300 (count m)))))) :sure sure}
+                (and (:error sent) (= (:revn row) (+ i (:revn file)))) {:stop (say i (let [m (ex-message (:error sent))] (str "the server did not take it: " (subs m 0 (min 300 (count m)))))) :answer answer}
                 :else (p/do (when (> total 1) (mark! {:part (str (inc i) " of " total)}))
                             (p/recur (inc i) (into (vec others) (remove #(= files/my-session (:session-id %))) (:lagged (:answer sent))) (:hears sent)
-                                     (conj sizes {:mb (mb (nth bodies i)) :seconds (:saved sent) :hears (:heard sent)}) sure))))))))
+                                     (conj sizes {:mb (mb (nth bodies i)) :seconds (:saved sent) :hears (:heard sent)}) answer))))))))
 
 (defn- data-of "What a file of the write will have inside: what is given, or what the job has at rest." [{:keys [data now]}] (or data (:data now)))
 
@@ -276,7 +277,7 @@
           _     (test-hook! :die-before-write n)
           sent  (send-all! file n (cond-> bodies (test? :refuse n) (assoc 0 (body-of file (conj redo {:type :mod-page :id "no"})))) mark!)
           _     (test-hook! :die-after-write n)
-          _     (when (:sure sent) (mark! {:answer (if (:stop sent) "refused" "taken")}))
+          _     (when (:answer sent) (mark! (select-keys sent [:answer])))
           _     (when (test? :wait-after-write n) (p/loop [k 0] (when-not (or (> k 300) (fs/existsSync "go")) (p/let [_ (later 100)] (p/recur (inc k))))))
           t     (log/now)
           ;; Without an answer the server is asked what it has; nothing is sent twice.
