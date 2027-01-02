@@ -9,6 +9,7 @@ use chrono::Utc;
 use serde_json::json;
 
 use super::Writer;
+use super::give_back::Answer;
 use super::send::Refused;
 use crate::history::{FileEntry, FileState, Record};
 use crate::ready::Ready;
@@ -46,7 +47,8 @@ impl Writer<'_> {
         self.hooks.break_down("break-after-write", n);
         self.hooks.wait("wait-after-write", n);
         let answer = match &sent {
-            Ok(sent) => sent.is_sure.then_some(TAKEN),
+            Ok(sent) if sent.answer == Answer::Taken => Some(TAKEN),
+            Ok(sent) => (sent.answer == Answer::Refused).then_some(REFUSED),
             Err(error) => error.is::<Refused>().then_some(REFUSED),
         };
         if let Some(answer) = answer {

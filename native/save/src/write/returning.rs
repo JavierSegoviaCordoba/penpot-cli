@@ -23,9 +23,10 @@ struct End {
 
 fn touched(entry: &FileEntry) -> Result<Touched> {
     let answer = match entry.more.get(ANSWER).and_then(|answer| answer.as_str()) {
+        // It was read back, whatever it said.
+        _ if entry.state == FileState::Saved => Answer::Taken,
         Some(REFUSED) => Answer::Refused,
         Some(TAKEN) => Answer::Taken,
-        _ if entry.state == FileState::Saved => Answer::Taken,
         _ => Answer::Unknown,
     };
     Ok(Touched {

@@ -11,6 +11,7 @@ use penpot_sync_engine::cljs::{Keyword, Uuid};
 use penpot_sync_engine::value::Value;
 use serde::Serialize;
 
+use super::give_back::Answer;
 use super::{Writer, wrong_change};
 use crate::message::Message;
 use crate::ready::Ready;
@@ -31,13 +32,13 @@ pub struct Sent {
     pub hears: f64,
 }
 
-pub struct SentAll {
+pub(super) struct SentAll {
     /// Whether the server still says who has the file open.
     pub hears: bool,
     /// Whether somebody else saved meanwhile, as the server says it.
     pub others: bool,
-    /// Whether the server answered every message. Without an answer, the save that is seen there may be of somebody else, and ours still on its way.
-    pub is_sure: bool,
+    /// What it said of them. After an error, the save that is seen there may be of somebody else.
+    pub answer: Answer,
     pub sent: Vec<Sent>,
 }
 
@@ -104,7 +105,7 @@ impl Writer<'_> {
         let mut all = SentAll {
             hears: true,
             others: false,
-            is_sure: true,
+            answer: Answer::Taken,
             sent: Vec::new(),
         };
         for (part, message) in file.messages.iter().enumerate() {
@@ -116,14 +117,21 @@ impl Writer<'_> {
                     why
                 }
             };
-            let refused = |why: String| anyhow::Error::new(Refused(say(why)));
+            // With a message of before that nobody answered, something may still be on its way.
+            let refused = |why: String, answer: Answer| match answer {
+                Answer::Unknown => anyhow::anyhow!(say(why)),
+                _ => anyhow::Error::new(Refused(say(why))),
+            };
             if !all.hears {
                 return Err(refused(
                     "after the part before, the server does not say who has a file open any more".into(),
+                    all.answer,
                 ));
             }
             if part > 0 {
-                self.presence.check_free(file.id, &file.name).map_err(|why| refused(why.to_string()))?;
+                self.presence
+                    .check_free(file.id, &file.name)
+                    .map_err(|why| refused(why.to_string(), all.answer))?;
             }
             self.hooks.die("die-before-part", &place);
             let began = self.server.clock.now();
@@ -137,11 +145,15 @@ impl Writer<'_> {
                     let revn = file.revn + part as u64;
                     let row = self.server.row_after(file.project, file.id, revn, &error);
                     let row = row.ok_or_else(|| anyhow::anyhow!(say("the server does not answer".into())))?;
-                    all.is_sure &= error.is_answer();
+                    all.answer = if !error.is_answer() || all.answer == Answer::Unknown {
+                        Answer::Unknown
+                    } else {
+                        Answer::Refused
+                    };
                     if row.revn() == revn {
                         let why: String = error.to_string().chars().take(MOST_SAID).collect();
                         let why = format!("the server did not take it: {why}");
-                        return Err(if error.is_answer() { refused(why) } else { anyhow::anyhow!(say(why)) });
+                        return Err(refused(why, all.answer));
                     }
                 }
             }

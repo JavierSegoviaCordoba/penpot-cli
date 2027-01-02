@@ -190,3 +190,21 @@ fn a_save_of_somebody_is_not_taken_for_ours_that_is_on_its_way() {
     expected.apply(&other, 1).unwrap();
     assert_same(&bench.file(1), &expected.to_value());
 }
+
+/// The server says no, and the save that is seen there is of somebody else.
+#[test]
+fn a_save_of_somebody_beside_one_that_was_refused_stays_and_is_said() {
+    let bench = Bench::new([file(1)]);
+    let other = vec![rename(page_of(1, 2), quiet(), "Of John Doe")];
+    bench.penpot.fail("create-file-snapshot", 1, Fault::After(somebody(other.clone())));
+    bench.penpot.fail(UPDATE, 1, Fault::Says(500));
+    let ended = bench
+        .save(&[(1, some_changes(1))])
+        .is("NOTHING WRITTEN")
+        .because("with what somebody else saved meanwhile: File 1");
+    assert!(!ended.why().contains("As it was before"), "{}", ended.answer);
+    assert_eq!(bench.penpot.world().faults.count("restore-file-snapshot"), 0);
+    let mut expected = State::read(&file(1)).unwrap();
+    expected.apply(&other, 1).unwrap();
+    assert_same(&bench.file(1), &expected.to_value());
+}

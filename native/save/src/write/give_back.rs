@@ -32,7 +32,7 @@ pub(super) struct Touched {
 pub(super) enum Answer {
     /// The server took it.
     Taken,
-    /// The server did not take it, or it was not sent: it cannot arrive any more.
+    /// The server said that it did not take it, or it was not sent: it cannot arrive any more. It may be there all the same, as a server can fail once it is done.
     Refused,
     /// Nobody knows: it may still be on its way.
     Unknown,
