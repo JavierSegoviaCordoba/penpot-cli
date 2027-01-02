@@ -167,12 +167,14 @@ impl<W: Watch> Session<'_, W> {
         Ok(id)
     }
 
-    /// `goto!`
+    /// `goto!`. The page writes the lines of its texts a while later, and by then it is another one: it does not find them, and they stay as they
+    /// were.
     pub(crate) fn go_to(&mut self, page: usize) -> Result<()> {
         if page == self.open.page {
             return Ok(());
         }
-        self.end()?;
+        self.settle()?;
+        self.open.texts.clear();
         let group = self.history.new_group();
         self.commit(By::Lines, group, |session| session.open.go_to(page))?;
         self.heard.clear();
