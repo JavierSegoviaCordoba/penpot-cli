@@ -25,6 +25,9 @@ pub trait Page {
     /// `apply-wasm-modifiers` from the answer of the renderer on. `asked` are the layers that had something to do, also the ones that do not move.
     fn transform(&mut self, asked: &[Uuid], moved: &[(Uuid, Matrix)]) -> Result<()>;
 
+    /// What comes after it when some layer does more than move: the grids among these layers put theirs in their cells.
+    fn settle_grids(&mut self, ids: &[Uuid]) -> Result<()>;
+
     /// Layers with their numbers cleaned.
     fn replace(&mut self, layers: Vec<Shape>) -> Result<()>;
 }
@@ -70,23 +73,29 @@ pub fn lay_out_page(stage: &mut Stage, page: &mut impl Page, first: &[First]) ->
 /// `resize-wasm-text-all`: these texts get the size that they need, and what depends on them follows.
 pub fn resize_texts(stage: &mut Stage, page: &mut impl Page, texts: &[Uuid]) -> Result<()> {
     let sizes = measure(stage, page, texts)?;
-    apply(stage, page, &sizes)
+    let other_size = sizes.iter().any(|(_, ask)| matches!(ask, Ask::Transform(_)));
+    apply(stage, page, &sizes, other_size)
 }
 
 /// `:layout/update` in the page that is open.
 pub fn lay_out_boards(stage: &mut Stage, page: &mut impl Page, boards: &[Uuid]) -> Result<()> {
     let known = boards.iter().filter(|id| page.objects().contains(**id));
     let boards: Vec<_> = known.map(|id| (*id, Ask::LayOut)).collect();
-    apply(stage, page, &boards)
+    apply(stage, page, &boards, true)
 }
 
-fn apply(stage: &mut Stage, page: &mut impl Page, asked: &[(Uuid, Ask)]) -> Result<()> {
+/// `settles`: not `translation?`
+fn apply(stage: &mut Stage, page: &mut impl Page, asked: &[(Uuid, Ask)], settles: bool) -> Result<()> {
     if asked.is_empty() {
         return Ok(());
     }
     let moved = stage.lay_out(asked, Rounding::WholePoints)?;
     let asked: Vec<Uuid> = asked.iter().map(|(id, _)| *id).collect();
     page.transform(&asked, &moved)?;
+    if settles {
+        let ids: Vec<Uuid> = asked.into_iter().chain(moved.iter().map(|(id, _)| *id)).collect();
+        page.settle_grids(&ids)?;
+    }
     stage.update(page.objects())
 }
 

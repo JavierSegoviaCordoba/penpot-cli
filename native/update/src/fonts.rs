@@ -6,9 +6,11 @@
 
 use std::fs::{read, read_dir};
 use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use penpot_renderer::fonts::Source;
+use penpot_renderer::booleans::draw_with;
+use penpot_renderer::fonts::{Catalog, Source};
 use penpot_tokens::fonts::{Font, Fonts, Variant};
 use serde::Deserialize;
 
@@ -26,6 +28,12 @@ pub fn read_font(folder: &Path, source: &Source) -> Result<Vec<u8>> {
         .find(|path| path.file_name().is_some_and(|name| name.to_string_lossy().ends_with(&end)));
     let path = found.ok_or_else(|| Stopped::error(Kind::Missing, format!("there is no file for the font {address}")))?;
     Ok(read(path)?)
+}
+
+/// The engine draws booleans with this renderer and with the fonts of a folder.
+pub fn draw_booleans(renderer: &Path, catalog: &Arc<Catalog>, folder: &Path) {
+    let folder = folder.to_owned();
+    draw_with(renderer, catalog.clone(), move |source| read_font(&folder, source));
 }
 
 #[derive(Deserialize)]

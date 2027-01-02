@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use penpot_renderer::page::Page;
-use penpot_sync_engine::apply::resize_parents;
+use penpot_sync_engine::apply::{resize_parents, settle_grids, writes_order};
 use penpot_sync_engine::cljs::{Uuid, kw};
 use penpot_sync_engine::geom::{Tree, apply_transform};
 use penpot_sync_engine::model::Objects;
@@ -31,28 +31,38 @@ pub struct Layers<'a> {
 impl Layers<'_> {
     /// `update-shapes`: only what is not equal counts.
     pub fn put(&mut self, layer: Shape) {
+        self.change(layer);
+    }
+
+    /// The same, and it says whether the layer is another one.
+    fn change(&mut self, layer: Shape) -> bool {
         let Some(before) = self.objects.get(layer.id()) else {
-            return;
+            return false;
         };
         if **before == layer {
-            return;
+            return false;
         }
         if layer.kind() == Some(kw::TEXT) {
             self.texts.insert(layer.id());
         }
         *self.changed = true;
         self.objects.set(layer.id(), layer);
+        true
     }
 
-    /// Each layer with its transform, and then the groups of all of them.
+    /// Each layer with its transform, and then the groups of all of them, unless nothing changed: then Penpot does not look at them.
     pub fn move_each(&mut self, moved: impl IntoIterator<Item = (Uuid, Matrix)>, ids: &[Uuid]) -> Result<()> {
+        let mut changes = writes_order(self.objects, ids);
         for (id, matrix) in moved {
             let Some(layer) = self.objects.get(id) else {
                 continue;
             };
             let mut layer = layer.as_ref().clone();
             apply_transform(&mut layer, &matrix)?;
-            self.put(layer);
+            changes |= self.change(layer);
+        }
+        if !changes {
+            return Ok(());
         }
         let groups = resize_parents(self.objects, ids)?;
         *self.changed |= !groups.is_empty();
@@ -65,7 +75,8 @@ impl Layers<'_> {
         moved.extend(tree.iter().map(|(id, modifiers)| (*id, modifiers.matrix())));
         moved.remove(&Uuid::ZERO);
         let ids: Vec<Uuid> = moved.keys().copied().collect();
-        self.move_with_guides(moved.into_iter().collect(), &ids)
+        self.move_with_guides(moved.into_iter().collect(), &ids)?;
+        self.settle_grids(&ids)
     }
 
     fn move_with_guides(&mut self, moved: Vec<(Uuid, Matrix)>, ids: &[Uuid]) -> Result<()> {
@@ -92,6 +103,11 @@ impl Page for Layers<'_> {
     fn transform(&mut self, asked: &[Uuid], moved: &[(Uuid, Matrix)]) -> Result<()> {
         let ids: Vec<Uuid> = asked.iter().copied().chain(moved.iter().map(|(id, _)| *id)).collect();
         self.move_with_guides(moved.to_vec(), &ids)
+    }
+
+    fn settle_grids(&mut self, ids: &[Uuid]) -> Result<()> {
+        *self.changed |= settle_grids(self.objects, ids)?;
+        Ok(())
     }
 
     fn replace(&mut self, layers: Vec<Shape>) -> Result<()> {

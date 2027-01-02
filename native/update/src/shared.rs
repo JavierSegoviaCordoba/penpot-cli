@@ -10,7 +10,6 @@ use anyhow::{Context, Result};
 use penpot_checks::design::Design;
 use penpot_checks::guard::Allow;
 use penpot_checks::verify::Report;
-use penpot_renderer::booleans::draw_with;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
@@ -23,7 +22,7 @@ use crate::clock::Clock;
 use crate::differences::Differences;
 use crate::disk::{read, write};
 use crate::faults::{Said, Verify};
-use crate::fonts::known_fonts;
+use crate::fonts::{draw_booleans, known_fonts};
 use crate::job::{Job, Wanted};
 use crate::libraries::Libraries;
 use crate::needs::check;
@@ -33,7 +32,7 @@ use crate::{Alone, Ask, Open, guarded, same_ids, team_fonts, unknown_fonts, upda
 pub struct Shared {
     job: Job,
     libraries: Libraries,
-    catalog: Catalog,
+    catalog: Arc<Catalog>,
     known: Fonts,
     code: Code,
     verify: Option<Verify>,
@@ -53,7 +52,6 @@ pub struct Done {
 
 impl Shared {
     pub fn new(job: Job, clock: &mut Clock) -> Result<Self> {
-        draw_with(&job.renderer);
         let libraries = clock.time("reading the library", || Libraries::read(&job))?;
         clock.time("starting", || {
             let google = std::fs::read_to_string(job.renderer.join("google-fonts.json"))?;
@@ -74,9 +72,11 @@ impl Shared {
                 let rules = job.rules.clone();
                 Verify::new(&Said { rules, ..Said::default() })
             });
+            let catalog = Arc::new(Catalog::read(&google, &team_fonts::custom(team)?)?);
+            draw_booleans(&job.renderer, &catalog, &job.fonts);
             Ok(Self {
                 libraries,
-                catalog: Catalog::read(&google, &team_fonts::custom(team)?)?,
+                catalog,
                 known,
                 code: Code::open(&job.renderer, &job.renderer.join("compiled"))?,
                 verify: verify.transpose()?,

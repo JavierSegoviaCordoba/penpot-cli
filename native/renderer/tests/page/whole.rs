@@ -38,6 +38,10 @@ impl Page for Changing {
         Ok(())
     }
 
+    fn settle_grids(&mut self, _: &[Uuid]) -> anyhow::Result<()> {
+        Ok(())
+    }
+
     fn replace(&mut self, layers: Vec<Shape>) -> anyhow::Result<()> {
         for layer in layers {
             self.objects.set(layer.id(), layer);

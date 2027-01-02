@@ -12,7 +12,6 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use penpot_edits::{Alone, Session, operation::Operation};
-use penpot_renderer::booleans::draw_with;
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
@@ -22,7 +21,7 @@ use penpot_sync_engine::value::Pool;
 use penpot_update::Open;
 use penpot_update::clock::Clock;
 use penpot_update::disk::{read, write};
-use penpot_update::fonts::known_fonts;
+use penpot_update::fonts::{draw_booleans, known_fonts};
 use penpot_update::needs::check;
 use serde::Deserialize;
 
@@ -55,9 +54,9 @@ fn run(arguments: &[String]) -> Result<()> {
     drop(pool);
     check(&files[&id], &files)?;
     let google = std::fs::read_to_string(renderer.join("google-fonts.json"))?;
-    let (catalog, known) = (Catalog::read(&google, &[])?, known_fonts(&google)?);
+    let (catalog, known) = (Arc::new(Catalog::read(&google, &[])?), known_fonts(&google)?);
     let code = clock.time("starting", || Code::open(renderer, &renderer.join("compiled")))?;
-    draw_with(renderer);
+    draw_booleans(renderer, &catalog, Path::new(fonts));
     let mut open = Open::new(files, id, Stage::new(&code, &catalog)?, Path::new(fonts))?;
     clock.time("opening the first page", || open.show())?;
 

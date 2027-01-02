@@ -32,6 +32,10 @@ impl Page for Noted<'_> {
         self.layers.transform(asked, moved)
     }
 
+    fn settle_grids(&mut self, ids: &[Uuid]) -> Result<()> {
+        self.layers.settle_grids(ids)
+    }
+
     fn replace(&mut self, layers: Vec<Shape>) -> Result<()> {
         self.layers.replace(layers)
     }
