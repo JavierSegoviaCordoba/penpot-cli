@@ -15,7 +15,7 @@ import { Refusal } from './print.mjs';
 
 const ours = path.join(import.meta.dirname, '..', 'build', 'program');
 /** How long is waited, in ms: for `stop`, that never cuts a write, and for a page that is asked who it is. */
-export const limits = { stop: 120_000, answer: 30_000 };
+export const limits = { start: 120_000, stop: 120_000, answer: 30_000 };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** The version of this program, and the one of Penpot whose code it was built with. */
@@ -54,8 +54,13 @@ export function program({ design, engine: asked, built = ours, ...account }) {
     fs.closeSync(log);
     running.unref();
     fullSpeed(running.pid);
-    for (let i = 0; i < 150; i += 1) { await wait(100); try { return await connect(); } catch { /* not yet */ } }
-    throw new Error(`the program did not start: ${words.why(0)}`);
+    // One that ended may have left its place to another that started at the same time, so that one is asked for a while too.
+    let ended;
+    running.once('exit', () => { ended = Date.now(); });
+    for (const since = Date.now(); Date.now() - since < limits.start && !(Date.now() - ended > 3000);) { await wait(100); try { return await connect(); } catch { /* not yet */ } }
+    if (ended) throw new Error(`the program did not start: ${words.why(0)}`);
+    running.kill();
+    throw new Error(`the program did not start in ${limits.start / 1000} s and was stopped: this computer may have too much work now`);
   }
 
   async function send(request) {
