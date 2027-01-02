@@ -242,6 +242,9 @@ that is free at that moment has room for it, with some left for the other progra
 is run again with half of the others beside it, and at last alone: nothing is written to the server there, so it can be repeated. Only when one does not fit even
 alone does the command end, and it says how much it needs and how much there is. A piece with a `script` is not repeated by itself, as it may have sent pictures.
 
+In a job of more than six files, each one that is done is looked at, made ready to be sent and left on the disk of the user until it is its turn to be saved, and no more than some are worked
+out at once: what it takes in memory is that of the biggest ones, and not of all.
+
 ## Downloaded files
 
 A file is downloaded once and kept on the disk of the user, compressed. Before each use the server is asked, in a request of some KB, which number of change the

@@ -7,6 +7,7 @@
    [app.common.uuid :as uuid]
    [clojure.string :as str]
    [penpot-cli.disk :as disk]
+   [penpot-cli.files :as files]
    [penpot-cli.native :as native]
    [penpot-cli.needs :refer [blocked from? gives in-order not-tried uses]]
    [promesa.core :as p]))
@@ -133,6 +134,11 @@
       (-> st (update-in [:w :names] merge (:names answer))
           (cond-> (:faults answer) (assoc-in [:w :faults file] {:now (:faults answer) :had (:had answer)}))))))
 
+(defn- many? "Whether the job has more files than the ones that stay in memory." [{:keys [links-of]}] (> (count links-of) files/most-files))
+
+(defn- at-rest "A file that is done does not wait for the others in memory, unless it is a library of them." [{:keys [rest!]} {:keys [w links-of] :as st} file]
+  (if (and rest! (many? st) (not-any? #(some #{file} %) (vals links-of))) (p/fmap #(assoc st :w %) (p/do (rest! w file))) st))
+
 (defn- settle-item [doors st {:keys [file item] :as run} answer]
   (p/let [doors (cond-> doors (:was-file answer) (update :look (fn [look] (fn [w id] (if (and (= id file) (nil? (get-in w [:now id]))) (:was-file answer) (look w id))))))
           was ((:look doors) (:w st) file) st (ended doors (assoc st :foreign []) run answer)
@@ -141,7 +147,7 @@
                        (update st :queue add-item {:file lid :pieces [{:path (str (:path piece) ": update main") :do "changes" :redo redo :allow (:allow piece)}] :update {}}))
                      st (:foreign st))]
     ;; with a bad piece nothing will be written: only what was asked is still looked at
-    (if (or (:alone st) (some #(not= "good" (:state %)) (:rows st))) st (goes-on doors st was file allow))))
+    (if (or (:alone st) (some #(not= "good" (:state %)) (:rows st))) st (p/fmap #(at-rest doors % file) (goes-on doors st was file allow)))))
 
 ;; --- the order
 
@@ -162,16 +168,23 @@
     (or (some (fn [x] (when-let [r (ready st x)] (cons x r))) l)
         (when (and (empty? running) (seq queue)) (let [x (first queue)] [x x nil])))))
 
+(defn- full?
+  "Whether a job of many files has enough of them in memory to be worked out. Each one takes as long to be read as the program in Rust to do it, so more of them would only wait: two that
+  are big, or four."
+  [{:keys [running] :as st}]
+  (and (many? st) (native/asked?) (or (>= (count running) 4) (and (>= (count running) 2) (> (transduce (map disk/bytes-of) + (keys running)) 1.5e8)))))
+
 (defn- start "Everything that waits for no library goes to the queue of the processes, that starts what this computer has room for." [{:keys [links look] :as doors} st opts]
   (p/loop [st st]
     (p/let [new   (remove #(contains? (:links-of st) %) (map :file (:queue st)))
             rows  (p/all (mapv (fn [id] (p/fmap (fn [l] [id (mapv :id (remove :is-indirect l))]) (links id))) new))
             st    (update st :links-of into rows)
-            [x now later] (next-item st)
+            full  (full? st)
+            [x now later] (when-not full (next-item st))
             f     (when x (look (:w st) (:file now)))
             stop  (fn [piece] (when-let [why (blocked st (:file now) piece)] (merge {:piece (:path piece) :do (:do piece) :file (str (:file now)) :name (:name f)} (not-tried piece why))))]
       (cond
-        (nil? x) st
+        (or full (nil? x)) st
         (some stop (:pieces now))
         (p/let [rows (keep stop (:pieces now)) now (update now :pieces #(into [] (remove stop) %))]
           (p/recur (-> st (update :rows into rows)

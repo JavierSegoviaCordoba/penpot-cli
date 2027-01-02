@@ -93,10 +93,9 @@
   [id]
   (let [l (conj (into [] (remove #{id}) @recent) id) old (drop-last most-files l)]
     (reset! recent (vec (take-last most-files l)))
-    (doseq [o old] (swap! in-memory dissoc o) (disk/forget! o) (some-> (get @watchers o) :ws (.close)))))
+    (doseq [o old] (swap! in-memory dissoc o) (some-> (get @watchers o) :ws (.close)))))
 
 (defn let-go! "Nothing stays in memory: what is asked for later is read again." []
-  (doseq [id (keys @in-memory)] (disk/forget! id))
   (reset! in-memory {})
   (design/forget!))
 

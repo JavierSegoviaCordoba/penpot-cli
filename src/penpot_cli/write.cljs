@@ -14,6 +14,7 @@
    [penpot-cli.history :as history]
    [penpot-cli.log :as log]
    [penpot-cli.parts :as parts]
+   [penpot-cli.resting :as resting]
    [penpot-cli.server :as server]
    [penpot-cli.together :as together]
    [penpot-cli.turn :as turn]
@@ -105,14 +106,13 @@
 (defn- read-whole "The file as the server has it now." [id] (->> (patient #(server/rpc "get-file" {:id id})) (p/fmap files/plain)))
 
 (defn- read-back
-  "What the server has against `data` where `delta` changed something: only the pages, when nothing else did."
+  "What the server has against what was sent, `data`, a function, where `delta` changed something: only the pages, when nothing else did. Both are made at the same time."
   [id data delta]
   (if (and (= [:pages] (keys (dissoc delta :components))) (every? nil? (map :page (vals (:pages delta)))) (empty? (:components delta)))
-    (p/fmap #(into [] (mapcat identity) %)
-            (p/all (mapv (fn [page] (->> (patient #(server/rpc "get-page" {:file-id id :page-id page}))
-                                         (p/fmap (fn [{:keys [objects]}] (unlike (get-in data [:pages-index page :objects]) (into {} objects))))))
-                         (keys (:pages delta)))))
-    (p/fmap #(differences data (:data %)) (read-whole id))))
+    (let [pages (mapv (fn [page] [page (patient #(server/rpc "get-page" {:file-id id :page-id page}))]) (keys (:pages delta))) data (data)]
+      (p/fmap #(into [] (mapcat identity) %)
+              (p/all (mapv (fn [[page there]] (p/fmap (fn [{:keys [objects]}] (unlike (get-in data [:pages-index page :objects]) (into {} objects))) there)) pages))))
+    (let [there (read-whole id) data (data)] (p/fmap #(differences data (:data %)) there))))
 
 (defn- few [bad] (apply str (interpose ", " (map (fn [[_ n k]] (str n " " (pr-str k))) (take 5 bad)))))
 
@@ -241,9 +241,11 @@
                             (p/recur (inc i) (into (vec others) (remove #(= files/my-session (:session-id %))) (:lagged (:answer sent))) (:hears sent)
                                      (conj sizes {:mb (mb (nth bodies i)) :seconds (:saved sent) :hears (:heard sent)})))))))))
 
+(defn- data-of "What a file of the write will have inside: what is given, or what the job has at rest." [{:keys [data now]}] (or data (:data now)))
+
 (defn- write-one!
   "One file: version, write, read back. Resolves to {:revn ...} or to {:failed why}."
-  [{:keys [file data redo delta what n bodies mb whole]} mark!]
+  [{:keys [file now redo delta what n bodies mb whole] :as job} mark!]
   (p/let [id    (:id file)
           snap  (server/rpc "create-file-snapshot" {:file-id id :label (str "before penpot-cli " (when what (str what " ")) (subs (.toISOString (js/Date.)) 0 16))})
           _     (mark! {:state "sent" :version (str (:id snap))})
@@ -260,12 +262,12 @@
       :else
       (p/let [others (or (seq (:others sent)) (> (:revn row) (+ (:revn file) (count bodies))))
               ;; What cannot be read is never taken for saved, whoever else saved.
-              bad    (p/catch (if others (p/fmap #(together/missing delta (:data %)) (read-whole id)) (read-back id data delta)) (fn [e] [[nil (ex-message e) :unread]]))]
+              bad    (p/catch (if others (p/fmap #(together/missing delta (:data %)) (read-whole id)) (read-back id #(data-of job) delta)) (fn [e] [[nil (ex-message e) :unread]]))]
         (log/log! "read back" (:name file) (log/secs t) (pr-str (take 5 bad)))
         (if (seq bad)
           {:failed (str (count bad) " layers are not on the server as they were sent (" (few bad) ")")}
-          (do (if (or others (some #(str/includes? % "mtype") bodies)) (swap! files/in-memory dissoc id) ; the server gives its own id to a picture that comes from another file: it is read again
-                  (swap! files/in-memory assoc id (assoc file :data data :revn (:revn row) :vern (:vern row))))
+          (do (if (or others (resting/resting? now) (some #(str/includes? % "mtype") bodies)) (swap! files/in-memory dissoc id) ; the server gives its own id to a picture that comes from another file: it is read again
+                  (swap! files/in-memory assoc id (assoc file :data (data-of job) :revn (:revn row) :vern (:vern row))))
               {:now (:revn row) :read-back (log/secs t) :mb mb :parts (:sizes sent) :hears (:hears sent) :note (not-empty (str/join "; " (remove nil? [(when whole (str "it could not be cut (" whole ") and went whole, as the page sends it"))
                                                                 (when others "somebody else saved the same file at the same time; both changes are there")])))}))))))
 
@@ -294,34 +296,48 @@
           (assoc job :bodies [body] :mb (mb body) :whole whole)
           (assoc job :bodies bodies :mb (reduce + (map mb bodies)) :lists (mapv (fn [l] (into #{} (keep (fn [c] (when (and (:page-id c) (:id c)) [(:page-id c) (:id c)]))) l)) cut)))))))
 
+(defn- now-of [{:keys [file data now]}] (if data (assoc file :data data) now))
+
 (defn- with-libs
-  "The files of `jobs` as they would be and every library that they use, as the server has them."
-  [jobs]
-  (let [mine (into {} (map (fn [{:keys [file data]}] [(:id file) (assoc file :data data)])) jobs)]
-    (p/loop [l (vals mine) libs mine]
-      (if-let [f (first l)] (p/let [more (work/libs-of f {:now mine})] (p/recur (next l) (merge more libs))) libs))))
+  "`mine`, the files as they would be, and every library that the ones of `jobs` use, as the server has them."
+  [jobs mine]
+  (p/loop [l (map (comp mine :id :file) jobs) libs mine]
+    (if-let [f (first l)] (p/let [more (work/libs-of f {:now mine})] (p/recur (next l) (merge more libs))) libs)))
 
 (defn- guarded
-  "What the guard finds in all the files, without the kinds allowed by name. In a job each page process has looked at its steps already; this is the last
-  look, at the whole of it, and the only one for a write that comes from elsewhere (an undo)."
-  [jobs allow libs]
-  (let [was (into {} (map (fn [{:keys [file]}] [(:id file) (:data file)])) jobs)]
-    (into []
-          (comp (mapcat (fn [{:keys [file data asked]}] (map #(assoc % :file (:name file)) (guard/problems file (assoc file :data data) libs asked was))))
-                (remove #(guard/allowed? allow %)) (map #(dissoc % :in)))
-          jobs)))
+  "What the guard finds in a file. In a job each page process has looked at its steps already; this is the last look, at the whole of it, and the only one for a write that
+  comes from elsewhere (an undo)."
+  [{:keys [file data asked]} libs was]
+  (mapv #(assoc % :file (:name file)) (guard/problems file (assoc file :data data) libs asked was)))
+
+(defn- stilled "What only moved by rounding stays as it was. An undo has the values of before to the last decimal already." [{:keys [file redo exact] :as job}]
+  (let [data (data-of job) back (when (and (seq redo) (not exact)) (history/still (:data file) data))]
+    (cond-> (assoc job :data data) (seq back) (assoc :data (ch/process-changes data back false) :redo (into (vec redo) back)))))
+
+(defn- ready "A file with what the guard finds in it and, if it has something to send, its messages." [{:keys [file data redo exact] :as job} libs was]
+  (let [problems (guarded job libs was) delta (when (seq redo) (history/delta (:data file) data))
+        nothing? (or (empty? redo) (if exact (history/exact? (:data file) data) (history/nothing? delta)))]
+    (cond-> (assoc job :problems problems) nothing? (assoc :nothing true) (not nothing?) (-> (assoc :delta delta) (in-parts libs)))))
+
+(defn ahead
+  "A file of a job made ready before the others are done: {:of its changes, :libs the ids of the ones that it uses, :job}. It is of use if it is not changed after, nor any of them."
+  [{:keys [file redo] :as job}]
+  (p/let [id (:id file) job (stilled job) libs (with-libs [job] {id (now-of job)})]
+    {:of redo :libs (disj (into #{} (keys libs)) id) :job (ready job libs {id (:data file)})}))
 
 (defn- prepared
   "What a write would send, looked at by the guard and counted: {:jobs :problems}."
   [jobs allow]
-  (p/let [jobs   (mapv (fn [{:keys [file data redo exact] :as job}]
-                         (let [back (when (and (seq redo) (not exact)) (history/still (:data file) data))] ; an undo gives the values of before to the last decimal
-                           (cond-> job (seq back) (assoc :data (ch/process-changes data back false) :redo (into (vec redo) back))))) jobs)
-        libs     (with-libs jobs)
-        problems (guarded jobs allow libs)
-        jobs     (into [] (comp (filter #(seq (:redo %))) (map #(assoc % :delta (history/delta (:data (:file %)) (:data %)))) (remove #(if (:exact %) (history/exact? (:data (:file %)) (:data %)) (history/nothing? (:delta %))))) jobs)
-        jobs     (vec (map-indexed (fn [i j] (assoc (in-parts j libs) :n (inc i))) jobs))]
-    {:jobs jobs :problems problems}))
+  (p/let [id-of  (comp :id :file) ids (into #{} (map id-of) jobs)
+          early? (fn [{:keys [ahead redo]}] (boolean (and ahead (identical? redo (:of ahead)) (not-any? ids (:libs ahead)))))
+          early  (into [] (comp (filter early?) (map #(merge % (:job (:ahead %))))) jobs)
+          late   (into [] (comp (remove early?) (map stilled)) jobs)
+          libs   (with-libs late (into {} (map (juxt id-of now-of)) (into late early)))
+          was    (into {} (comp (filter #(contains? libs (id-of %))) (map (juxt id-of (comp :data :file)))) (if (seq late) (into late early) []))
+          done   (into {} (map (juxt id-of identity)) (into early (map #(ready % libs was)) late))
+          all    (mapv (comp done id-of) jobs)]
+    {:jobs     (vec (map-indexed (fn [i job] (assoc job :n (inc i))) (remove :nothing all)))
+     :problems (into [] (comp (mapcat :problems) (remove #(guard/allowed? allow %)) (map #(dissoc % :in))) all)}))
 
 (defn- write-each!
   "The files one after the other, and the end of the write: the answer of the command, or an error with its last word."
@@ -351,7 +367,7 @@
 
 (defn write-all!
   "Writes one file or several as one thing: all are looked at before the first is written and, if one fails, the ones already written go back.
-  `jobs`: [{:file as it was read, :data, :redo, :asked {id #{kinds}}, :what}]. `allow`: kinds of the guard that may happen anywhere.
+  `jobs`: [{:file as it was read, :data, or :now, the file that has it, :ahead if there is one, :redo, :asked {id #{kinds}}, :what}]. `allow`: kinds of the guard that may happen anywhere.
   `after`: what is done once everything is saved and read back (the mark of a library). `record`: more to keep in the history."
   [jobs & {:keys [allow after record]}]
   (p/let [{:keys [jobs problems]} (prepared jobs allow)

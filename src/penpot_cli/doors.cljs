@@ -7,6 +7,7 @@
    [penpot-cli.libraries :as libraries]
    [penpot-cli.log :as log]
    [penpot-cli.looking :as looking]
+   [penpot-cli.rests :as rests]
    [penpot-cli.server :as server]
    [penpot-cli.tree :as tree]
    [penpot-cli.work :as work]
@@ -16,11 +17,11 @@
 (defn end-of
   "Writes what a job in memory has, all its files as one thing."
   [w what {:keys [kinds-of-pieces] :as opts}]
-  (write/finish (mapv (fn [[id f]] {:file f :data (get-in w [:now id :data]) :redo (get-in w [:redo id]) :asked (get-in w [:asked id]) :what what}) (:first w))
+  (write/finish (mapv (fn [[id f]] {:file f :now (get-in w [:now id]) :ahead (get-in w [:ahead id]) :redo (get-in w [:redo id]) :asked (get-in w [:asked id]) :what what}) (:first w))
           (assoc opts :allow (into (vec (:allow opts)) kinds-of-pieces) :after (fn [] (p/all (mapv #(%) (:after w)))))))
 
 (def ^:private tree-doors
-  {:look work/look :free! files/seems-free! :put work/put-in :users-of libraries/users-of :links libraries/links :changed libraries/changed-assets :behind libraries/behind :stale? libraries/old-values? :odd looking/odd-copies
+  {:look work/look :rest! rests/rest! :free! files/seems-free! :put work/put-in :users-of libraries/users-of :links libraries/links :changed libraries/changed-assets :behind libraries/behind :stale? libraries/old-values? :odd looking/odd-copies
    :source-of (fn [f] (cfo/get-effective-tokens-source (:data f)))
    :with-pictures work/with-pictures :mark! (fn [file library] (server/rpc "update-file-library-sync-status" {:file-id file :library-id library}))})
 
@@ -35,4 +36,4 @@
    :known (fn [ids] (p/let [l (p/all (mapv (fn [id] (p/let [f (files/read-file (uuid/uuid id)) libs (libraries/links (:id f))] [id f (mapv (comp str :id) libs)])) ids))]
                       {:files (into {} (map (fn [[id f]] [id f])) l) :libraries (into {} (map (fn [[id _ libs]] [id libs])) l)}))
    :verify (fn [w id] (looking/verify-in-job w (uuid/uuid id)))
-   :report (fn [w] (mapv (fn [[id f]] (work/report f (:data f) (get-in w [:now id :data]) (get-in w [:redo id]) [])) (:first w)))})
+   :report (fn [w] (mapv (fn [[id f]] (or (rests/report-of w id) (work/report f (:data f) (get-in w [:now id :data]) (get-in w [:redo id]) []))) (:first w)))})
