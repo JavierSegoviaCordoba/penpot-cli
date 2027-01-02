@@ -8,9 +8,9 @@ use std::collections::VecDeque;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use penpot_sync_engine::cljs::{Keyword, Uuid};
+use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::{Change, ContainerId};
-use penpot_sync_engine::value::Pool;
+use penpot_sync_engine::value::{Pool, Value};
 use penpot_update::Step;
 use serde::Deserialize;
 
@@ -38,6 +38,12 @@ impl Commit {
     }
 }
 
+/// What a page says of itself is looked at when all ends, in `rest`.
+fn is_of_layers(change: &Value) -> bool {
+    let kind = change.get(kw::TYPE).as_keyword().map(Keyword::name);
+    !matches!(kind, Some("set-guide" | "mod-page"))
+}
+
 pub struct Record(VecDeque<Commit>);
 
 impl Record {
@@ -48,7 +54,12 @@ impl Record {
         let all = all.items().context("the commits are not a list")?;
         let commits = lines.into_iter().zip(all).map(|(line, commit)| {
             let changes = commit.get(Keyword::new("redo"));
-            let changes = changes.items().unwrap_or_default().iter().map(Change::from_value);
+            let changes = changes
+                .items()
+                .unwrap_or_default()
+                .iter()
+                .filter(|change| is_of_layers(change))
+                .map(Change::from_value);
             Ok(Commit {
                 part: line.part,
                 origin: line.origin,
@@ -86,7 +97,7 @@ impl Record {
 
     pub fn of(&mut self, step: Step, page: Uuid) -> Vec<Commit> {
         match step {
-            Step::Opened => self.take(usize::MAX, |commit| commit.part != SYNC),
+            Step::Opened => self.take(usize::MAX, |commit| ![SYNC, TOKENS].contains(&&*commit.part)),
             Step::Synced => self.take(1, |_| true),
             Step::LaidOut => self.take(usize::MAX, |commit| commit.part == SYNC),
             Step::Swapped => {

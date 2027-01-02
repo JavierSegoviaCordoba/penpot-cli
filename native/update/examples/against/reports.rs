@@ -16,12 +16,13 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 struct Task {
-    verify: Said,
+    verify: Option<Said>,
 }
 
 pub fn compare(open: &Open, run: &Path) -> Result<()> {
     let task: Task = serde_json::from_str(&std::fs::read_to_string(run.join("task.json"))?)?;
-    let ours = open.faults(&Verify::new(&task.verify)?)?.to_value();
+    let Some(said) = task.verify else { return Ok(()) };
+    let ours = open.faults(&Verify::new(&said)?)?.to_value();
     let answer = crate::read(&run.join("answer.transit"), &mut Pool::default())?;
     let theirs = answer.get(Keyword::new("faults"));
     for name in ["copies", "layers", "content"].map(Keyword::new) {

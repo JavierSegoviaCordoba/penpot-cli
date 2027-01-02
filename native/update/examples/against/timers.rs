@@ -17,6 +17,7 @@ const ROUNDS: usize = 2;
 pub fn find(open: &mut Open, theirs: &Objects) -> Result<()> {
     let page = open.page;
     let (objects, changed, texts) = (open.now().clone(), open.pages[page].changed, open.texts.clone());
+    let guides = open.pages[page].guides.clone();
     let all = (0..1 << ROUNDS).map(|bits| {
         let of_round = |round| if bits >> round & 1 == 1 { First::Texts } else { First::Boards };
         (0..ROUNDS).map(of_round).collect::<Vec<_>>()
@@ -29,6 +30,7 @@ pub fn find(open: &mut Open, theirs: &Objects) -> Result<()> {
         compare(open.now(), theirs, &mut differences);
         open.pages[page].objects = objects.clone();
         open.pages[page].changed = changed;
+        open.pages[page].guides = guides.clone();
         open.texts.clone_from(&texts);
         open.stage.load(&objects)?;
         if differences.is_none() {
