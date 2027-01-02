@@ -67,8 +67,16 @@ impl Clock {
         }
     }
 
-    /// The same for what has to come from outside.
-    pub fn limit(&self, time: Duration) -> Duration {
+    /// How long the server has to answer. It works in real time, also when the waits do not last.
+    pub fn for_server(&self, time: Duration) -> Duration {
+        match self.pace {
+            Pace::Times(_) => self.limit(time),
+            Pace::Waited(_) => time,
+        }
+    }
+
+    /// The same for what another thread gives.
+    fn limit(&self, time: Duration) -> Duration {
         time.min(self.real_time(time).max(LEAST))
     }
 

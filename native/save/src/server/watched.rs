@@ -24,7 +24,7 @@ const EVERY: Duration = Duration::from_secs(5);
 impl Server {
     /// Whether Penpot answers now.
     pub fn is_there(&self) -> bool {
-        self.door.is_there(self.clock.limit(EVERY))
+        self.door.is_there(self.clock.for_server(EVERY))
     }
 
     pub(super) fn ask(&self, method: &'static str, path: &str, body: Body, take: Take) -> Result<Answer, Failed> {
