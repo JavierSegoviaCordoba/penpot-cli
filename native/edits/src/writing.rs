@@ -187,11 +187,16 @@ impl<W: Watch> Session<'_, W> {
         self.go_to(page)
     }
 
-    /// A page by its id, or by the name that an operation gave it.
+    /// A page by its id, by the name that an operation gave it, or by its own name when only one has it.
     pub(crate) fn page_id(&self, page: &str) -> Result<Uuid> {
-        let named = self.names.get(page).copied();
-        let id = named.or_else(|| Uuid::parse(page)).context("a page goes by its id")?;
-        anyhow::ensure!(self.open.pages.iter().any(|known| known.id == id), "no page with that id");
+        let pages = || self.open.pages.iter().map(|page| page.id);
+        if let Some(id) = self.names.get(page).copied().or_else(|| Uuid::parse(page)) {
+            anyhow::ensure!(pages().any(|known| known == id), "no page with that id");
+            return Ok(id);
+        }
+        let mut called = pages().filter(|id| self.in_page(*id).get(kw::NAME).as_text() == Some(page));
+        let id = called.next().with_context(|| format!("no page {page}"))?;
+        anyhow::ensure!(called.next().is_none(), "several pages called {page}: say the id of one");
         Ok(id)
     }
 }
