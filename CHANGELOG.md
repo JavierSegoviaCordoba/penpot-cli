@@ -54,6 +54,7 @@ Nothing here is a release yet: the repository has no tags.
 
 ### Fixed
 
+- `fonts` reads only the texts of each file, so it takes seconds and not minutes in a folder with many big files.
 - `undo`, and what puts back a save that fails, leave every number exactly as it was: what had moved less than 0.001 of a pixel stayed where the write left it.
 - In a computer with a lot of work the program had 15 seconds to start, and after them it was said that it had ended. Now it is waited for while it is alive, up to two minutes.
 - `--dry` with nothing to write says `NOTHING TO CHANGE`, and a file that has nothing to take from its libraries says it. In `--json`, `error` has the reasons of the first pieces that failed too.

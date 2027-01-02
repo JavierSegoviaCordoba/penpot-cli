@@ -10,6 +10,7 @@
    [penpot-cli.design :as design]
    [penpot-cli.engine :as engine]
    [penpot-cli.files :as files]
+   [penpot-cli.font-texts :as texts]
    [penpot-cli.server :as server]
    [promesa.core :as p]))
 
@@ -17,12 +18,13 @@
   "Brings to the folder `design` the fonts of its files that are not there yet. The ones that somebody has uploaded need `fonts/variants.json`, that says which
   are of each file."
   [{:keys [design]}]
-  (p/let [ids  (mapv :id (design/listed design))
+  (p/let [rows (design/listed design)
+          ids  (mapv :id rows)
           vars (p/all (mapv (fn [id] (p/fmap (fn [l] [id (vec l)]) (server/rpc "get-font-variants" {:file-id id}))) ids))
           _    (fs/mkdirSync (path/join design "fonts") #js {:recursive true})
           _    (fs/writeFileSync (path/join design "fonts" "variants.json") (json/encode (into {} (map (fn [[id l]] [(str id) l])) vars)))
           vars (into {} vars)
-          all  (into #{} (mapcat (fn [id] (engine/font-addresses (get vars id) (mapcat #(vals (:objects %)) (vals (:pages-index (:data (design/read-file design id)))))))) ids)
+          all  (into #{} (mapcat (fn [{:keys [id file]}] (engine/font-addresses (get vars id) [(texts/of-file (path/join design file))]))) rows)
           none (remove string? all)
           _    (when (seq none) (throw (ex-info (str "refused: fonts without a file: " (pr-str (vec none))) {})))
           new  (into [] (remove #(fs/existsSync (design/font-file design %))) all)]
