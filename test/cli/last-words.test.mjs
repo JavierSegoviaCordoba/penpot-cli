@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { program } from '../../cli/program.mjs';
+import { limits, program } from '../../cli/program.mjs';
 import { reasonIn } from '../../src/penpot_cli/reason.js';
 
 /** A program that answers `after-crash` as the real one, and with any other command does what `dies` says. */
@@ -58,6 +58,15 @@ test('a program that does not start says why', async t => {
   t.after(() => fs.rmSync(built, { recursive: true, force: true }));
   fs.writeFileSync(path.join(built, 'program.js'), 'throw new Error("no renderer here")');
   await assert.rejects(program({ design: built, built }).ask({ cmd: 'fixes' }), /did not start: Error: no renderer here/);
+});
+
+test('a slow program is waited for, and one that never listens is stopped and said', async t => {
+  const built = fs.mkdtempSync(path.join(os.tmpdir(), 'penpot-cli-deadly-')), start = limits.start;
+  t.after(() => { limits.start = start; fs.rmSync(built, { recursive: true, force: true }); });
+  assert.ok(start >= 60_000);
+  limits.start = 500;
+  fs.writeFileSync(path.join(built, 'program.js'), 'setTimeout(() => {}, 20000)');
+  await assert.rejects(program({ design: built, built }).ask({ cmd: 'fixes' }), /did not start in 0\.5 s and was stopped/);
 });
 
 test('the reason is found among the rest of what it wrote', () => {

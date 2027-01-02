@@ -55,6 +55,7 @@ Nothing here is a release yet: the repository has no tags.
 ### Fixed
 
 - `undo`, and what puts back a save that fails, leave every number exactly as it was: what had moved less than 0.001 of a pixel stayed where the write left it.
+- In a computer with a lot of work the program had 15 seconds to start, and after them it was said that it had ended. Now it is waited for while it is alive, up to two minutes.
 - `--dry` with nothing to write says `NOTHING TO CHANGE`, and a file that has nothing to take from its libraries says it. In `--json`, `error` has the reasons of the first pieces that failed too.
 - After an `undo` or a `restore`, `update` takes the libraries again. Penpot keeps the date at which a file took them and it does not go back, so it was said that there was nothing to change.
 - `duplicate-page` left the layers of both pages with the same ids, as Penpot does, so a change by id was of two layers. Each layer of the new page has its own, and the
