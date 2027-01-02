@@ -39,6 +39,7 @@ mod positions;
 pub mod queue;
 mod reason;
 mod relayout;
+pub mod room;
 mod same_ids;
 pub mod shared;
 mod still;

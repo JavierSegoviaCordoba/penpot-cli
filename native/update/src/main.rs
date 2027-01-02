@@ -21,6 +21,7 @@ use penpot_update::asks_for;
 use penpot_update::clock::Clock;
 use penpot_update::job::{Job, Wanted};
 use penpot_update::queue::Queue;
+use penpot_update::room::Room;
 use penpot_update::shared::{Done, Shared};
 use penpot_update::stopped::{Kind, Stopped};
 use penpot_update::version;
@@ -84,12 +85,15 @@ fn run(path: &str) -> Result<usize> {
     }
 
     let queue = Queue::new(job, BufReader::new(std::io::stdin()));
+    let room = Room::new(job.room);
     let refused = AtomicUsize::new(0);
     let answers = Mutex::new(vec![Value::Nil; job.files.len()]);
     let in_json = Mutex::new(vec![serde_json::Value::Null; job.files.len()]);
     let wants_json = job.answer.as_ref().is_some_and(|path| path.extension().is_some_and(|end| end == "json"));
     let work = || -> Result<()> {
         while let Some(next) = queue.next() {
+            let bytes = |wanted: &Wanted| std::fs::metadata(&wanted.file).map_or(0, |about| about.len() as usize);
+            let _place = room.take(next.wanted.as_ref().map_or(0, bytes));
             let start = Instant::now();
             let (name, done) = match next.wanted {
                 Ok(wanted) => {

@@ -67,6 +67,8 @@ pub struct Job {
     /// How many files at once.
     #[serde(default = "one")]
     pub at_once: usize,
+    /// And how many MB they can take together. One that is bigger goes alone.
+    pub room: Option<usize>,
     /// Where the file of the job is.
     #[serde(skip)]
     folder: PathBuf,
