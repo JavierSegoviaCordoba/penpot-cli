@@ -11,6 +11,7 @@ use penpot_sync_engine::flex::reflow;
 
 use crate::commit::By;
 use crate::history::Group;
+use crate::noted::Noted;
 use crate::session::{Boards, Session, Texts};
 use crate::text_size::same_sizes;
 use crate::watch::{Turn, Watch};
@@ -70,6 +71,7 @@ impl<W: Watch> Session<'_, W> {
 
     fn lay_out_page(&mut self, page: usize, ids: &[Uuid]) -> Result<()> {
         let is_open = page == self.open.page;
+        let order = &mut self.order;
         let (stage, mut layers) = self.open.split(page);
         let mut known = Vec::new();
         for id in ids.iter().filter(|id| **id != Uuid::ZERO && layers.objects.contains(**id)) {
@@ -78,7 +80,7 @@ impl<W: Watch> Session<'_, W> {
             }
         }
         if is_open {
-            return lay_out_boards(stage, &mut layers, &known);
+            return lay_out_boards(stage, &mut Noted { layers, order }, &known);
         }
         let tree = reflow(layers.objects, &known).context("a page that is not open")?;
         layers.follow(&known, &tree)
@@ -101,8 +103,9 @@ impl<W: Watch> Session<'_, W> {
         let same = same_sizes(&mut self.open.stage, &self.open.pages[self.open.page].objects, ids)?;
         let heard = self.heard.len();
         self.commit(by, group, |session| {
-            let (stage, mut layers) = session.open.split(session.open.page);
-            resize_texts(stage, &mut layers, ids)
+            let (stage, layers) = session.open.split(session.open.page);
+            let order = &mut session.order;
+            resize_texts(stage, &mut Noted { layers, order }, ids)
         })?;
         if alone || same {
             self.heard.truncate(heard);

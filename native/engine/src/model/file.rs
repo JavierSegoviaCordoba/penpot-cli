@@ -240,6 +240,7 @@ impl File {
             ..old
         };
         self.components.insert(id, new);
+        put_component(&mut self.value, id, change);
         Ok(())
     }
 
@@ -273,6 +274,34 @@ fn page_id(page: &Container) -> Uuid {
     match page.id {
         ContainerId::Page(id) | ContainerId::Component(id) => id,
     }
+}
+
+/// Writes a component in the file as it is read. What a change does not say goes away, except what a component always has.
+fn put_component(file: &mut Value, id: Uuid, change: &Value) {
+    const ALWAYS: [&str; 5] = ["name", "path", "main-instance-id", "main-instance-page", "modified-at"];
+    const SOMETIMES: [&str; 4] = ["objects", "annotation", "variant-id", "variant-properties"];
+    let Value::Map(file) = file else { return };
+    let Value::Map(mut data) = file.get(kw::DATA).clone() else { return };
+    let Value::Map(mut components) = data.get(kw::COMPONENTS).clone() else {
+        return;
+    };
+    let mut component = match components.get(id) {
+        Value::Map(component) => component.as_ref().clone(),
+        _ => Map::default(),
+    };
+    component.set(kw::ID, id);
+    for (names, always) in [(&ALWAYS[..], true), (&SOMETIMES[..], false)] {
+        for key in names.iter().map(|name| Keyword::new(name)) {
+            match change.get(key) {
+                Value::Nil if always => {}
+                Value::Nil => component.remove(&key.into()),
+                value => component.set(key, value),
+            }
+        }
+    }
+    Arc::make_mut(&mut components).insert(id.into(), Value::Map(Arc::new(component)));
+    Arc::make_mut(&mut data).set(kw::COMPONENTS, Value::Map(components));
+    Arc::make_mut(file).set(kw::DATA, Value::Map(data));
 }
 
 /// Changes one entry of one of the maps of the data. Nothing happens when it is not there.

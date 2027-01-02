@@ -13,9 +13,38 @@ use crate::watch::Watch;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Operation {
-    Token { set: String, name: String, value: String },
+    Token {
+        set: String,
+        name: String,
+        value: String,
+    },
     Set(Set),
     Text(Box<Text>),
+    Remove {
+        id: Option<String>,
+        #[serde(default)]
+        ids: Vec<String>,
+    },
+    /// All the layers of a board, in another order.
+    Order {
+        id: String,
+        children: Vec<String>,
+    },
+    AddVariant(AddVariant),
+}
+
+impl Operation {
+    /// The layers that it says by their id or their name.
+    pub(crate) fn layers(&self) -> Vec<&String> {
+        match self {
+            Self::Token { .. } => Vec::new(),
+            Self::Set(set) => vec![&set.id],
+            Self::Text(text) => text.as_name.iter().collect(),
+            Self::Remove { id, ids } => id.iter().chain(ids).collect(),
+            Self::Order { id, .. } => vec![id],
+            Self::AddVariant(variant) => variant.id.iter().chain(&variant.as_name).collect(),
+        }
+    }
 }
 
 impl<W: Watch> Session<'_, W> {
@@ -24,6 +53,10 @@ impl<W: Watch> Session<'_, W> {
             Operation::Token { set, name, value } => self.token(set, name, value)?,
             Operation::Set(set) => self.set(set)?,
             Operation::Text(text) => self.text(text)?,
+            Operation::Remove { ids, .. } if !ids.is_empty() => self.remove(ids)?,
+            Operation::Remove { id, .. } => self.remove(id.as_slice())?,
+            Operation::Order { id, children } => self.order(id, children)?,
+            Operation::AddVariant(variant) => self.add_variant(variant)?,
         }
         self.settle()
     }
@@ -39,6 +72,18 @@ pub struct Set {
     pub tokens: serde_json::Map<String, serde_json::Value>,
 }
 
+/// One more variant, as the one that is said, by its component or by a layer of it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddVariant {
+    pub component: Option<String>,
+    pub id: Option<String>,
+    /// What is not as in the first one.
+    pub props: Option<serde_json::Map<String, serde_json::Value>>,
+    #[serde(rename = "as")]
+    pub as_name: Option<String>,
+}
+
 /// A new text. Without `to` it goes to the page.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -46,7 +91,7 @@ pub struct Text {
     pub text: String,
     pub to: Option<String>,
     pub page: Option<String>,
-    /// The place among the layers of the board, from the last one that is painted.
+    /// The place among the layers of the board, from the first one of the list that a person sees.
     pub index: Option<usize>,
     /// The name for the operations that come after it.
     #[serde(rename = "as")]

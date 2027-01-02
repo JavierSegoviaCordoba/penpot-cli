@@ -110,11 +110,17 @@ impl Record {
         self.0.pop_front()
     }
 
-    /// The ids of what is new, in order.
+    /// The ids of what is new, in the order in which they are made: the one of a component goes before the ones of its layers.
     pub fn new_ids(&self) -> Vec<Uuid> {
-        let changes = self.0.iter().flat_map(|commit| &commit.redo);
-        let new = |change: &&Value| matches!(change.get(kw::TYPE).as_keyword().map(Keyword::name), Some("add-obj" | "add-component"));
-        changes.filter(new).filter_map(|change| change.get(kw::ID).as_uuid()).collect()
+        let of = |commit: &Commit, kind: &str| {
+            let is = |change: &&Value| change.get(kw::TYPE).as_keyword().map(Keyword::name) == Some(kind);
+            let new = commit.redo.iter().filter(is);
+            new.filter_map(|change| change.get(kw::ID).as_uuid()).collect::<Vec<_>>()
+        };
+        let commits = self.0.iter();
+        commits
+            .flat_map(|commit| [of(commit, "add-component"), of(commit, "add-obj")].concat())
+            .collect()
     }
 
     /// The commits of a step that nobody took.

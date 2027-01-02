@@ -34,7 +34,7 @@ fn kind(commit: &record::Commit) -> Option<By> {
         "update-shapes" if commit.stacked => By::Boards,
         "update-shapes" => By::Texts,
         "sync-file" => By::Sync,
-        "undefined" => By::Lines,
+        "undefined" | "update-page-position-data" => By::Lines,
         _ => return None,
     })
 }

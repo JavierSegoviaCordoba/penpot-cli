@@ -9,13 +9,13 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use penpot_sync_engine::cljs::{Keyword, Uuid, kw};
 use penpot_sync_engine::model::{Action, Change, ContainerId, Objects, tree};
-use penpot_sync_engine::value::ordered;
+use penpot_sync_engine::value::{Value, ordered};
 use penpot_tokens::fonts::Fonts;
 use penpot_update::Open;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::commit::{By, Commit};
-use crate::components::{of_changes, of_layers};
+use crate::components::{SMALL_SET, of_changes, of_layers};
 use crate::history::{Group, History};
 use crate::watch::Watch;
 
@@ -66,6 +66,10 @@ pub struct Session<'a, W> {
     pub(crate) rewritten: Vec<Uuid>,
     /// The components that are marked as changed when the file is written.
     pub(crate) touched: FxHashSet<Uuid>,
+    /// The deleted components whose own layers are not as they were read.
+    pub(crate) old_components: FxHashSet<Uuid>,
+    /// The layers that the commit of now is asked to move, in the order of the page.
+    pub(crate) order: Vec<Uuid>,
     /// The pages whose layers are not yet in the file.
     dirty: Vec<bool>,
 }
@@ -86,6 +90,8 @@ impl<'a, W: Watch> Session<'a, W> {
             names: FxHashMap::default(),
             rewritten: Vec::new(),
             touched: FxHashSet::default(),
+            old_components: FxHashSet::default(),
+            order: Vec::new(),
             dirty,
         }
     }
@@ -123,11 +129,16 @@ impl<'a, W: Watch> Session<'a, W> {
     /// Does something that only changes layers, and makes a commit for each page where it changed some.
     pub(crate) fn commit(&mut self, by: By, group: Group, work: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
         let before = self.snapshot();
+        self.order.clear();
         work(self)?;
         for page in self.pages() {
             let (old, now) = (&before[page], &self.open.pages[page].objects);
             let layers = now.unsettled().filter(|id| old.get(*id) != now.get(*id));
-            let layers = ordered(layers, true, |id| Some(id.hash_code())).unwrap_or_default();
+            let mut layers = ordered(layers, true, |id| Some(id.hash_code())).unwrap_or_default();
+            if self.order.len() <= SMALL_SET {
+                let place = |id: &Uuid| self.order.iter().position(|known| known == id);
+                layers.sort_by_key(|id| place(id).unwrap_or(SMALL_SET));
+            }
             if layers.is_empty() {
                 continue;
             }
@@ -136,11 +147,18 @@ impl<'a, W: Watch> Session<'a, W> {
                 self.rewritten.extend(layers.iter().filter(|id| is_rewritten(old, now, **id)));
             }
             self.open.pages[page].objects.settle();
+            self.open.pages[page].changed = true;
             self.dirty[page] = true;
             let layers = layers.into_iter().map(|id| (page, id)).collect();
             self.hear(Commit { by, group, layers }, components)?;
         }
         Ok(())
+    }
+
+    /// What a page says apart from its layers, which are old here.
+    pub(crate) fn in_page(&self, page: Uuid) -> Value {
+        let pages = self.open.file().data(kw::PAGES_INDEX);
+        pages.as_map().map_or(Value::Nil, |pages| pages.get(page).clone())
     }
 
     /// Makes a commit with changes that can add layers, and take them away.
@@ -150,6 +168,10 @@ impl<'a, W: Watch> Session<'a, W> {
         self.put_layers();
         let file = self.open.files.get_mut(&self.open.id).context("the file is not there")?;
         Arc::make_mut(file).apply(changes)?;
+        self.old_components.extend(changes.iter().filter_map(|change| match change.container {
+            ContainerId::Component(id) => Some(id),
+            ContainerId::Page(_) => None,
+        }));
         let mut layers = Vec::new();
         for (at, page) in self.open.pages.iter_mut().enumerate() {
             let mut seen = FxHashSet::default();

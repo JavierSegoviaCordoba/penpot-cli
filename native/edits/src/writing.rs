@@ -68,7 +68,7 @@ impl<W: Watch> Session<'_, W> {
         Ok(())
     }
 
-    fn here(&self) -> ContainerId {
+    pub(crate) fn here(&self) -> ContainerId {
         ContainerId::Page(self.open.pages[self.open.page].id)
     }
 
@@ -93,7 +93,8 @@ impl<W: Watch> Session<'_, W> {
         Ok(id)
     }
 
-    /// `appendChild` and `insertChild`, with `relocate-shapes`, for a layer that is new. The plugins count the places from the end.
+    /// `appendChild` and `insertChild`, with `relocate-shapes`, for a layer that is new. The program asks for
+    /// `naturalChildOrdering`, and the layers of a flex are kept from the last one.
     fn put_in(&mut self, id: Uuid, board: Uuid, index: Option<usize>) -> Result<()> {
         let objects = self.open.now();
         let parent = objects.get(board).context("the board is not there")?;
@@ -106,7 +107,15 @@ impl<W: Watch> Session<'_, W> {
         if parent.get(Keyword::new("is-variant-container")).truthy() || parent.get(Keyword::new("blocked")).truthy() {
             bail!("a new layer in the board of some variants, or in a blocked one, is not done yet");
         }
-        let index = index.map_or(0, |index| parent.children().len().saturating_sub(index));
+        let count = parent.children().len();
+        if index.is_some_and(|index| index > count) {
+            bail!("index is after the last layer of the board");
+        }
+        let index = if has_layout(parent, kw::FLEX) {
+            index.map_or(0, |index| count - index)
+        } else {
+            index.unwrap_or(count)
+        };
         let container = self.here();
         let constraint = |attribute, value| Operation::untouched(attribute, Keyword::new(value));
         let moved = Action::Move {
@@ -258,6 +267,6 @@ impl<W: Watch> Session<'_, W> {
 }
 
 /// As `String` of JavaScript does, for a text or a number.
-fn plain(value: &serde_json::Value) -> String {
+pub(crate) fn plain(value: &serde_json::Value) -> String {
     value.as_str().map_or_else(|| value.to_string(), str::to_owned)
 }

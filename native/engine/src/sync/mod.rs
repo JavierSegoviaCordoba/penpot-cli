@@ -10,6 +10,7 @@ mod children;
 mod clone;
 mod component;
 mod container;
+mod duplicate;
 mod find;
 mod flex;
 mod follow;
@@ -21,6 +22,7 @@ mod same;
 mod text;
 mod tokens;
 
+pub use duplicate::{New, duplicate_main};
 pub use outcome::{Outcome, frames, outcome};
 
 use std::collections::VecDeque;

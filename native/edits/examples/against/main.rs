@@ -4,7 +4,10 @@
 
 //! Does the operations of a job while it looks at what the page of Penpot did in the same one, commit by commit, and says the first differences of each one.
 //!
-//! against <file before> <folder of the run> <build/native/renderer> <first step> <last step>
+//! against <file before> <folder of the run> <build/native/renderer> <first step> <last step> [<new file> [own-order]]
+//!
+//! The new file is for `oracle.js files`, which compares it whole. With `own-order` nobody looks: the work goes in its usual order, only with the ids
+//! of Penpot.
 
 #[path = "../../../update/examples/against/differences.rs"]
 mod differences;
@@ -16,7 +19,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use penpot_edits::{Session, operation::Operation};
+use penpot_edits::{Alone, Session, operation::Operation};
 use penpot_renderer::fonts::Catalog;
 use penpot_renderer::module::Code;
 use penpot_renderer::page::Stage;
@@ -24,7 +27,7 @@ use penpot_sync_engine::cljs::use_these_ids;
 use penpot_sync_engine::model::{File, Files};
 use penpot_sync_engine::value::Pool;
 use penpot_update::Open;
-use penpot_update::disk::read;
+use penpot_update::disk::{read, write};
 use penpot_update::fonts::known_fonts;
 use serde::Deserialize;
 
@@ -35,12 +38,15 @@ struct Task {
 
 #[derive(Deserialize)]
 struct Step {
-    ops: Vec<serde_json::Value>,
+    ops: Vec<Operation>,
 }
 
 fn main() -> Result<()> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let [before, run, renderer, first, last] = &arguments[..] else {
+    let (arguments, to) = arguments.split_at(arguments.len().min(5));
+    let own_order = to.get(1).is_some_and(|word| word == "own-order");
+    let to = to.first().map(Path::new);
+    let [before, run, renderer, first, last] = arguments else {
         anyhow::bail!("say the file, the folder of the run, the one of the renderer, and the first and the last step");
     };
     let (run, renderer) = (Path::new(run), Path::new(renderer));
@@ -64,16 +70,22 @@ fn main() -> Result<()> {
     open.show()?;
 
     let task: Task = serde_json::from_str(&std::fs::read_to_string(run.join("task.json"))?)?;
-    let mut session = Session::new(open, &known, theirs);
-    for (number, step) in task.steps.into_iter().enumerate().take(last + 1).skip(first) {
-        let start = Instant::now();
-        for operation in step.ops {
-            let operation: Operation = serde_json::from_value(operation)?;
-            session.run(&operation).with_context(|| format!("step {number}"))?;
+    let steps = || task.steps.iter().enumerate().take(last + 1).skip(first);
+    if !own_order {
+        let mut session = Session::new(open, &known, theirs);
+        for (number, step) in steps() {
+            let start = Instant::now();
+            session.step(&step.ops).with_context(|| format!("step {number}"))?;
+            println!("== step {number}: {:.1} s with the comparison", start.elapsed().as_secs_f64());
+            session.watch().end(number);
         }
-        session.end()?;
-        println!("== step {number}: {:.1} s with the comparison", start.elapsed().as_secs_f64());
-        session.watch().end(number);
+        return to.map_or(Ok(()), |to| write(&session.finish(0)?, to));
     }
+    let to = to.context("say the new file")?;
+    let mut session = Session::new(open, &known, Alone);
+    for (number, step) in steps() {
+        session.step(&step.ops).with_context(|| format!("step {number}"))?;
+    }
+    write(&session.finish(0)?, to)?;
     Ok(())
 }

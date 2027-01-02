@@ -12,7 +12,7 @@ use penpot_sync_engine::value::{Shape, ordered};
 use rustc_hash::FxHashSet;
 
 /// A set with no more than these is walked as it was made.
-const SMALL_SET: usize = 8;
+pub const SMALL_SET: usize = 8;
 
 /// A set of ids in the order in which ClojureScript walks it.
 #[derive(Default)]

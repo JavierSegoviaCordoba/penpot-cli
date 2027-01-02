@@ -11,6 +11,10 @@ publish = false
 name = "penpot_edits"
 path = "src/lib.rs"
 
+[[bin]]
+name = "penpot-edits"
+path = "src/main.rs"
+
 [dependencies]
 anyhow = "1"
 penpot-checks = { path = "../checks" }

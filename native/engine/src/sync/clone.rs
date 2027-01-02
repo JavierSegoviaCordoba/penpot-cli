@@ -59,7 +59,8 @@ fn clone_layer(copied: &Copied<'_>, main: &Arc<Shape>, parent: Uuid, frame: Opti
         shape.set(kw::SHAPES, Value::vector(children));
     }
     if has_layout(&shape, kw::GRID) {
-        let cells = remap_cells(&shape.get(kw::LAYOUT_GRID_CELLS), &layers[place + 1..]);
+        let new: Vec<_> = layers[place + 1..].iter().map(|(main, layer)| (*main, layer.id())).collect();
+        let cells = remap_cells(&shape.get(kw::LAYOUT_GRID_CELLS), &new);
         shape.set(kw::LAYOUT_GRID_CELLS, cells);
     }
     let mut shape = reposition(&shape, copied.roots.main, copied.roots.copy)?;
@@ -73,10 +74,10 @@ fn clone_layer(copied: &Copied<'_>, main: &Arc<Shape>, parent: Uuid, frame: Opti
 }
 
 /// `remap-grid-cells`: the cells have the new layers.
-fn remap_cells(cells: &Value, layers: &[(Uuid, Arc<Shape>)]) -> Value {
+pub(super) fn remap_cells(cells: &Value, layers: &[(Uuid, Uuid)]) -> Value {
     let new = |id: &Value| {
         let found = layers.iter().find(|(main, _)| id.as_uuid() == Some(*main));
-        found.map_or_else(|| id.clone(), |(_, layer)| layer.id().into())
+        found.map_or_else(|| id.clone(), |(_, layer)| (*layer).into())
     };
     let cells = cells.as_map().into_iter().flat_map(Map::iter).map(|(id, cell)| {
         let mut cell = cell.clone();

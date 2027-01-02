@@ -7,15 +7,22 @@
 
 mod commit;
 mod components;
+mod dangling;
 mod following;
 mod giving;
 mod history;
 mod lettering;
+mod noted;
 pub mod operation;
+mod ordering;
+mod properties;
+mod removing;
 mod session;
 mod settle;
+mod steps;
 mod text_size;
 mod tokens;
+mod variants;
 mod watch;
 mod writing;
 
